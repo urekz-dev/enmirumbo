@@ -7,9 +7,9 @@
 // Worker var UMAMI_WEBSITE_ID. The script and the collector are Umami Cloud's,
 // fixed by ADR 0014, so the content security policy lists exactly those
 // origins (src/lib/security-headers.ts). The measurement is on only when the
-// environment is `prod` and the Website ID is one: empty, as it is in every
-// environment until the launch, nothing is loaded and no request leaves the
-// site. A value that is not a Website ID, or a Website ID outside `prod`, is
+// environment is `prod` and the Website ID is valid. Production is configured
+// for the cut-over; local, dev and stage stay empty and unmeasured. With an
+// empty ID nothing is loaded. A value that is not a Website ID, or one outside `prod`, is
 // ignored and logged once per isolate.
 //
 // The admin panel and the edit mode of the management link stay out of the

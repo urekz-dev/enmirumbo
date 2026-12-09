@@ -22,7 +22,7 @@ All notable changes to this product are documented here. Format: [Keep a Changel
 
 ### Changed
 
-- Production is open to search engines from the launch: open robots, the announced sitemap and indexable legal pages. Dev and stage stay closed; the coming-soon home is never indexed (EMR-61).
+- Production is open to search engines from the launch: open robots, the announced sitemap and indexable legal pages. Dev and stage stay closed; the coming-soon home is never indexed. From the cut-over, production measures visits and the two WhatsApp events with Umami Cloud (ADR 0014), never the panel or the edit mode (EMR-61).
 
 - Production now uses `enmirumbo.com` as a Custom Domain with `workers_dev` off; `www.enmirumbo.com` permanently redirects to the apex through Cloudflare. The production monitor checks the apex, and every deployed environment has a Custom Domain matching `SITE_URL` (EMR-61).
 - While no locality is active, the coming-soon home and root 404 omit the footer links to the draft legal pages. The legal pages remain prerendered and directly reachable (EMR-61).

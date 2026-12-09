@@ -144,8 +144,8 @@ describe("Three deployed environments, each with its own Worker, bindings and va
   );
 
   // base-layout, "Cookieless measurement is loaded only in production and only
-  // when configured (v2)": only prod may carry a Website ID, which the launch
-  // sets; until then it is empty too.
+  // when configured (v2)": only prod may carry a Website ID, configured for
+  // the cut-over. Local, dev and stage stay empty and unmeasured.
   it("only prod may carry an Umami Website ID", () => {
     for (const env of [undefined, "dev", "stage"]) {
       expect(read(env).vars["UMAMI_WEBSITE_ID"], env ?? "local").toBe("");

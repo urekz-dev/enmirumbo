@@ -27,3 +27,5 @@ Amended on 2026-10-18 (EMR-45), by decision of the product owner:
 ## Consequences
 
 Ad blockers undercount; if an exact contact count is ever needed, a redirect route in the Worker can count it server-side. Moving to the Pro plan (20 USD per month) adds websites for `stage` and longer retention.
+
+Amended at the cut-over (EMR-61) by decision of the product owner: the production Website ID is configured in `env.prod.vars.UMAMI_WEBSITE_ID` of `wrangler.jsonc`, so production measures visits and the two WhatsApp events from the cut-over. The value is public, not a secret. The top level, dev and stage keep the variable empty; the panel and edit mode remain outside measurement.

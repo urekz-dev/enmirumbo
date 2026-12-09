@@ -93,8 +93,7 @@
     // local Worker serves the local bucket on its own origin instead.
     "MEDIA_URL": "",
     // The Website ID of the site at Umami Cloud (ADR 0014). Only prod ever
-    // loads the measurement, and only with a Website ID; empty everywhere
-    // until the launch, so nothing is measured and no request leaves the site.
+    // loads measurement from the cut-over. Local, dev and stage stay empty.
     "UMAMI_WEBSITE_ID": "",
     // The public site key of the Turnstile widget of the registration and edit
     // forms (ADR 0012). Locally, Cloudflare's always-pass test site key, whose
@@ -275,9 +274,9 @@
         "SITE_URL": "https://enmirumbo.com",
         // The media hostname (ADR 0011).
         "MEDIA_URL": "https://media.enmirumbo.com",
-        // Measurement stays off until the launch: the Website ID arrives with
-        // the cut-over (ADR 0014).
-        "UMAMI_WEBSITE_ID": "",
+        // Public Website ID: visits and the two WhatsApp events are measured
+        // from the cut-over, excluding the panel and edit mode (ADR 0014).
+        "UMAMI_WEBSITE_ID": "c01f7f3b-02bd-4cb7-816b-970569649255",
         // The public site key of the Turnstile widget enmirumbo (managed, for
         // the production hostname). The deploy refuses a placeholder and a
         // test key.

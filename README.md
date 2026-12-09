@@ -268,7 +268,7 @@ The images were made once, on 2026-10-15, without any tool kept in the repositor
 
 ### Measurement
 
-Umami Cloud measures production only ([ADR 0014](docs/adr/0014-analytics-with-umami-cloud.md)), cookieless and without a banner. The only configuration is `UMAMI_WEBSITE_ID`, the Website ID of the site at Umami Cloud, in `env.prod.vars` of `wrangler.jsonc`: it is not a secret (it travels in every measured page) and changing it takes a release. It is empty everywhere until the launch, so no page loads a script and no request leaves the site. With a Website ID, every page of production except the panel (`/admin` and below) and the edit mode (`/{estado}/{municipio}/editar/` and below) loads `https://cloud.umami.is/script.js`, deferred, with `data-exclude-search="true"` (`src/lib/analytics.ts`); a value elsewhere, or one that is not a Website ID, loads nothing and is logged once. The content security policy then allows Umami's script and collectors, and only then.
+Umami Cloud measures production only ([ADR 0014](docs/adr/0014-analytics-with-umami-cloud.md)), cookieless and without a banner. The only configuration is `UMAMI_WEBSITE_ID`, the Website ID of the site at Umami Cloud, in `env.prod.vars` of `wrangler.jsonc`: it is not a secret (it travels in every measured page) and changing it takes a release. The production Website ID is configured for the cut-over; the top level, dev and stage stay empty and unmeasured. With a Website ID, every page of production except the panel (`/admin` and below) and the edit mode (`/{estado}/{municipio}/editar/` and below) loads `https://cloud.umami.is/script.js`, deferred, with `data-exclude-search="true"` (`src/lib/analytics.ts`); a value elsewhere, or one that is not a Website ID, loads nothing and is logged once. The content security policy then allows Umami's script and collectors, and only then.
 
 The two events are `ANALYTICS_EVENTS` in `src/lib/analytics.ts`: `whatsapp-listing` and `whatsapp-card` (ADR 0014, amended on 2026-10-15 and on 2026-10-18). An element declares one with `eventAttributes`, which gives the locality (`{estado}/{municipio}`) and the category slug as its only properties, and nothing while the measurement is off. The WhatsApp button of the listing card declares `whatsapp-listing` and "Enviar WhatsApp" on a card `whatsapp-card`, each with the business's own category; the card's other buttons declare no event. The two stay apart because most contacts may start from a listing, while the card's clicks over its views are a metric of their own. A card view is the page view Umami records by itself. The registration is not an event: Umami sends one on a click, and a click on the form's button also counts a submission that comes back with errors. To read its funnel, compare in Umami the page views of `/{estado}/{municipio}/registro/gracias` with those of `/{estado}/{municipio}/registro`; the exact count of registrations is the database's. A search with no results is not an event either: its page view carries the tag `search-no-results` (`ANALYTICS_TAGS`), which `BaseLayout` writes as the `data-tag` of the script when a page passes it as `analyticsTag`. To read it, filter the page views of `/{estado}/{municipio}/buscar` by that tag in Umami and compare them with all the views of that page. Before taking the PRD's metrics as good, check in Umami's panel that bot filtering is on.
 
@@ -376,7 +376,7 @@ Worker variables:
 | `ACCESS_AUD`         | The AUD tag of the `enmirumbo admin` Access application. While it is empty, `/admin` answers 403.                                                    |
 | `SITE_URL`           | The public URL of the environment, without a trailing slash: the base of every absolute URL.                                                         |
 | `MEDIA_URL`          | The https origin of the environment's media hostname (ADR 0011), allowed by the CSP. Empty locally.                                                  |
-| `UMAMI_WEBSITE_ID`   | `prod` only: the Website ID of Umami Cloud. Empty until the launch, so nothing is measured.                                                          |
+| `UMAMI_WEBSITE_ID`   | `prod` only: the public Website ID of Umami Cloud, configured for the cut-over. Empty locally and in dev and stage.                                  |
 | `TURNSTILE_SITE_KEY` | The public site key of the Turnstile widget: `enmirumbo` on `prod`, `enmirumbo-dev` on `dev` and `stage`, Cloudflare's always-pass test key locally. |
 | `DEPLOY_BRANCH`      | `dev` only: the branch deployed, set by `deploy-dev.yml` and shown in the page footer.                                                               |
 | `DEPLOY_COMMIT`      | `dev` only: the commit deployed, set by `deploy-dev.yml` and shown in the page footer.                                                               |
@@ -441,14 +441,14 @@ Every response, in every environment, carries the headers of `src/lib/security-h
 | `X-Frame-Options`         | `DENY`                                                                                                            |
 | `Referrer-Policy`         | `strict-origin-when-cross-origin`; `strict-origin` on the panel, whose paths can point to a person's registration |
 
-The content security policy of production without a Website ID (each directive on its own line here; the header is one line separated by `; `):
+The content security policy of production with its configured Website ID (each directive on its own line here; the header is one line separated by `; `):
 
 ```text
 default-src 'self'
-script-src 'self' https://challenges.cloudflare.com
+script-src 'self' https://challenges.cloudflare.com https://cloud.umami.is
 style-src 'self'
 img-src 'self' https://media.enmirumbo.com
-connect-src 'self'
+connect-src 'self' https://gateway.umami.is https://cloud.umami.is
 frame-src https://challenges.cloudflare.com
 frame-ancestors 'none'
 object-src 'none'
@@ -456,7 +456,7 @@ base-uri 'none'
 form-action 'self'
 ```
 
-`img-src` takes the `MEDIA_URL` of the environment (none locally, where the photos come from the site itself). Turnstile needs only `https://challenges.cloudflare.com` in `script-src` and `frame-src` ([Cloudflare's reference](https://developers.cloudflare.com/turnstile/reference/content-security-policy/)): its styles live in its own frame, so `style-src` stays `'self'`, and `connect-src` would need `'self'` only for pre-clearance, which the widgets do not use. With a Website ID, production adds `https://cloud.umami.is` to `script-src`, and `https://gateway.umami.is https://cloud.umami.is` to `connect-src`. On the panel, `form-action` also allows `https://urekz.cloudflareaccess.com`, where Access sends a submission whose session expired. No inline script or style is allowed, so the build keeps every stylesheet and script in a file (`build.inlineStylesheets: "never"` and `assetsInlineLimit: 0` in `astro.config.mjs`), and no page may carry a `style` attribute or an `is:inline` script of its own. The one exception is a card's Schema.org block, `<script type="application/ld+json">`: a data block that the browser never runs, so the policy does not apply to it. `vp run dev` leaves the policy out, because Vite's development pages need inline styles; `vp run preview` and every build send it.
+`img-src` takes the `MEDIA_URL` of the environment (none locally, where the photos come from the site itself). Turnstile needs only `https://challenges.cloudflare.com` in `script-src` and `frame-src` ([Cloudflare's reference](https://developers.cloudflare.com/turnstile/reference/content-security-policy/)): its styles live in its own frame, so `style-src` stays `'self'`, and `connect-src` would need `'self'` only for pre-clearance, which the widgets do not use. Production alone allows `https://cloud.umami.is` in `script-src`, and `https://gateway.umami.is https://cloud.umami.is` in `connect-src`. On the panel, `form-action` also allows `https://urekz.cloudflareaccess.com`, where Access sends a submission whose session expired. No inline script or style is allowed, so the build keeps every stylesheet and script in a file (`build.inlineStylesheets: "never"` and `assetsInlineLimit: 0` in `astro.config.mjs`), and no page may carry a `style` attribute or an `is:inline` script of its own. The one exception is a card's Schema.org block, `<script type="application/ld+json">`: a data block that the browser never runs, so the policy does not apply to it. `vp run dev` leaves the policy out, because Vite's development pages need inline styles; `vp run preview` and every build send it.
 
 To read the headers of a deployed environment, for a page of the Worker and for a static asset:
 
