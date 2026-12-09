@@ -714,7 +714,7 @@ The Worker configuration (`wrangler.jsonc`) MUST declare the deployed environmen
 
 Added in v2 — source: ADR 0008, ADR 0005, ADR 0016. Amended on 2026-10-15 by EMR-36: the check of the quota counter. Amended on 2026-10-18 by EMR-35: the check of the media bucket and `MEDIA_URL`, and the upload of the seed's photos on `dev` and `stage`. Amended on 2026-10-18 by EMR-42: the check of Turnstile's site key and secret, and the Worker secrets uploaded with the deploy (ADR 0020). Amended on 2026-10-18 by EMR-48: the check names every Worker secret the Worker reads, and the Deploy step passes the two of the media hostname's cache. Amended on 2026-10-19 (EMR-73): each deploy checks the catalogue URLs of its target database plus the pending migrations before applying them. Amended on 2026-10-29 (EMR-63): the build check validates dev and stage Custom Domains and production's no-route state.
 
-Every deploy MUST build for its target with `CLOUDFLARE_ENV=<env>` and deploy, with the project's Wrangler, the configuration that build generated; a build is never promoted between environments and the top-level Worker is never deployed. Before it changes anything —a database or Cloudflare— the workflow MUST check the ref and the generated configuration, and stop, naming every problem, when the ref is not one the environment accepts, the build targets another environment, its Worker name, variables, hostname exposure and routes, Version URLs or triggers are not the ones of that environment, `observability` is not Workers Logs and traces off with every key `false`, a Hyperdrive binding is missing, shares its id with the other, or still has a placeholder id, `QUOTA_COUNTER` is not bound to `QuotaCounter` or `exports` does not declare it as a Durable Object with SQLite storage, `MEDIA` is not bound to the media bucket of that environment (`enmirumbo-media` for `prod`, `enmirumbo-media-dev` for `dev` and `stage`) or `MEDIA_URL` is not an https origin, `TURNSTILE_SITE_KEY` is not a real Turnstile site key (`0x` and its characters: never a placeholder or one of Cloudflare's test keys) or `secrets.required` does not name each of `TURNSTILE_SECRET_KEY`, `MEDIA_ZONE_ID` and `MEDIA_CACHE_PURGE_TOKEN`, or the `_headers` file of its static assets does not give every one of them `X-Robots-Tag: noindex` (`base-layout`, "Deployed environments stay out of search engines until the cut-over (v2)") and the security headers ("Every response carries the security headers and the content security policy (v2)"). An empty `ACCESS_AUD` is only a warning.
+Every deploy MUST build for its target with `CLOUDFLARE_ENV=<env>` and deploy, with the project's Wrangler, the configuration that build generated; a build is never promoted between environments and the top-level Worker is never deployed. Before it changes anything —a database or Cloudflare— the workflow MUST check the ref and the generated configuration, and stop, naming every problem, when the ref is not one the environment accepts, the build targets another environment, its Worker name, variables, hostname exposure and routes, Version URLs or triggers are not the ones of that environment, `observability` is not Workers Logs and traces off with every key `false`, a Hyperdrive binding is missing, shares its id with the other, or still has a placeholder id, `QUOTA_COUNTER` is not bound to `QuotaCounter` or `exports` does not declare it as a Durable Object with SQLite storage, `MEDIA` is not bound to the media bucket of that environment (`enmirumbo-media` for `prod`, `enmirumbo-media-dev` for `dev` and `stage`) or `MEDIA_URL` is not an https origin, `TURNSTILE_SITE_KEY` is not a real Turnstile site key (`0x` and its characters: never a placeholder or one of Cloudflare's test keys) or `secrets.required` does not name each of `TURNSTILE_SECRET_KEY`, `MEDIA_ZONE_ID` and `MEDIA_CACHE_PURGE_TOKEN`, or the `_headers` file of its static assets lacks the noindex rule for `dev` or `stage`, carries a noindex rule for `prod` (`base-layout`, "Dev, stage and unknown environments stay out of search engines (v2)"), or does not give every asset the security headers ("Every response carries the security headers and the content security policy (v2)"). An empty `ACCESS_AUD` is only a warning.
 
 The Worker secrets travel with the deploy (ADR 0020): the deploy step gets each secret the build names in `secrets.required` from the GitHub Environment, through its own `env:`, and MUST stop before deploying, naming them, when one is missing or empty, or when the build targets another environment. It writes them as JSON to a file of the runner's temporary directory that only its owner can read, takes them out of Wrangler's environment, deploys with `wrangler deploy --secrets-file` and removes the file however the deploy ends; no value is ever an argument or printed (`scripts/deploy/deploy-worker.sh`).
 
@@ -728,7 +728,7 @@ The build prerenders the legal pages in a local workerd with the bindings of its
 
 On `dev` and `stage` the seed draws its photos into a directory (`data-model`, "The demo seed draws its photos and writes them where its environment serves media (v2)"), and a step of its own uploads them to `enmirumbo-media-dev` through R2's S3 API with an R2 token that can read and write that bucket only. That step gets the token and no database secret; the seed's step gets the database and no token. The upload refuses production, a build of another environment, a build without its `MEDIA` binding and any object outside the target environment's photo folder, puts each object with its media type, its caching and its Content-MD5, and fails unless R2 then holds each object's size.
 
-After each deploy a smoke test MUST request the site URL and fail unless the home answers 200, following its redirects only over https, with `X-Robots-Tag: noindex` and the security headers on the page the redirects end at, `/aviso-de-privacidad`, a prerendered page that Cloudflare serves without the Worker, answers 200 with `X-Robots-Tag: noindex` and the security headers, and `/robots.txt` closes the site, retrying for about a minute while the new version spreads. The home redirects while one locality is active (`public-directory`, "While there is one active locality, the root redirects to it (v2)"), as on `dev` and `stage` once the fictitious seed turns Tizayuca on. Two deploys of the same environment never run at the same time, and a running deploy is never cancelled.
+After each deploy a smoke test MUST request the site URL and fail unless the home answers 200, following its redirects only over https, with the security headers on the page the redirects end at, and `/aviso-de-privacidad`, a prerendered page that Cloudflare serves without the Worker, answers 200 with the security headers. The workflow MUST pass its environment explicitly: on `dev` and `stage`, both pages MUST carry `X-Robots-Tag: noindex` and `/robots.txt` MUST close the site; on `prod`, both pages MUST lack a noindex header and `/robots.txt` MUST be open with `User-agent: *`, the `/admin` exclusion and `Sitemap: <SITE_URL>/sitemap.xml`. Checks retry for about a minute while the new version spreads. Amended at the cut-over (EMR-61) by decision of the product owner: production is open to search engines from the launch. The home redirects while one locality is active (`public-directory`, "While there is one active locality, the root redirects to it (v2)"), as on `dev` and `stage` once the fictitious seed turns Tizayuca on. Two deploys of the same environment never run at the same time, and a running deploy is never cancelled.
 
 #### Scenario: a conflicting catalogue URL before the migrations
 
@@ -762,7 +762,7 @@ After each deploy a smoke test MUST request the site URL and fail unless the hom
 
 #### Scenario: the smoke test
 
-- **WHEN** after a deploy the home, following its redirects over https, does not answer 200, the page it ends at does not carry `X-Robots-Tag: noindex` or a security header, `/aviso-de-privacidad` does not answer 200 with `X-Robots-Tag: noindex` and the security headers, or `/robots.txt` does not close the site
+- **WHEN** after a deploy the home, following its redirects over https, does not answer 200, the page it ends at lacks a security header, `/aviso-de-privacidad` does not answer 200 with security headers, or either page or `/robots.txt` violates the indexing policy of its environment
 - **THEN** the workflow fails
 
 #### Scenario: a build without its media bucket
@@ -792,8 +792,18 @@ After each deploy a smoke test MUST request the site URL and fail unless the hom
 
 #### Scenario: a build whose static pages would be indexable
 
-- **WHEN** the `_headers` file of a build for `dev`, `stage` or `prod` is missing, or has no rule that gives every static asset `X-Robots-Tag: noindex`
+- **WHEN** the `_headers` file of a build for `dev` or `stage` is missing, or has no rule that gives every static asset `X-Robots-Tag: noindex`
 - **THEN** the workflow stops before the migrations and the deploy, naming the file
+
+#### Scenario: production static pages must be indexable
+
+- **WHEN** the `_headers` file of a production build carries any noindex header rule
+- **THEN** the workflow stops before the migrations and deploy, naming the file
+
+#### Scenario: production smoke test
+
+- **WHEN** the home and legal page answer 200 with security headers and no noindex header, and the open robots file excludes `/admin` and announces the production sitemap
+- **THEN** the smoke test passes, also when the home is the coming-soon notice with its own noindex meta tag
 
 #### Scenario: a build whose static assets lack the security headers
 
@@ -807,7 +817,7 @@ After each deploy a smoke test MUST request the site URL and fail unless the hom
 
 #### Scenario: the home redirects to the only active locality
 
-- **WHEN** after a deploy `/` answers a 301 to `/hidalgo/tizayuca`, which answers 200 with `X-Robots-Tag: noindex`, and `/robots.txt` closes the site
+- **WHEN** after a dev or stage deploy `/` answers a 301 to `/hidalgo/tizayuca`, which answers 200 with `X-Robots-Tag: noindex`, and `/robots.txt` closes the site
 - **THEN** the smoke test passes
 
 ### Requirement: The dev footer names the branch and commit deployed (v2)

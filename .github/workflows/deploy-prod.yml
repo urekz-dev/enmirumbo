@@ -84,7 +84,7 @@ jobs:
       - name: Smoke test
         env:
           SITE_URL: ${{ steps.check-build.outputs.site-url }}
-        run: scripts/deploy/smoke-test.sh "${SITE_URL}"
+        run: scripts/deploy/smoke-test.sh prod "${SITE_URL}"
 
   release:
     name: release

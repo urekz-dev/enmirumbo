@@ -2,24 +2,21 @@
 // The notice that the directory is coming, inside the global layout, at the
 // site root while no locality is active (docs/specs/public-directory.md,
 // "With no active locality the root says the directory is coming (v2)"). The
-// root belongs to no locality, so the notice names none. The page passes its
-// own path, whose absolute URL the layout declares as its canonical and its
-// Open Graph URL.
+// root belongs to no locality, so the notice names none. It must never be
+// indexed, including after a rollback that deactivates every locality.
 import BaseLayout from "../layouts/BaseLayout.astro";
 
 interface Props {
-  /** The path of the page: `/`. */
-  canonicalPath: string;
   /** The page's own description; without it, the layout's. */
   description?: string | undefined;
   /** Whether the footer may link the legal pages yet. */
   showLegalLinks: boolean;
 }
 
-const { canonicalPath, description, showLegalLinks } = Astro.props;
+const { description, showLegalLinks } = Astro.props;
 ---
 
-<BaseLayout canonicalPath={canonicalPath} description={description} showLegalLinks={showLegalLinks}>
+<BaseLayout noindex description={description} showLegalLinks={showLegalLinks}>
   <section class="flex flex-1 flex-col justify-center gap-4">
     <h1 class="text-3xl font-bold">enmirumbo</h1>
     <p class="text-lg">Estamos armando el directorio de negocios de tu colonia.</p>

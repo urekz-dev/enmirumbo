@@ -480,7 +480,7 @@ describe("A token that is not exactly the current one opens nothing and gives no
   // Scenarios: the edit page is neither indexed nor linked; the token does
   // not leave in the Referer
   it("the edit page asks not to be indexed nor followed, sends no path as referrer, has no canonical and names nothing of the card in its title", async () => {
-    Object.assign(env, { SITE_URL: "https://enmirumbo.com" });
+    Object.assign(env, { ENVIRONMENT: "prod", SITE_URL: "https://enmirumbo.com" });
     const html = await render();
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).toContain('<meta name="referrer" content="strict-origin">');
@@ -573,11 +573,15 @@ describe("Sending the edit does not touch the public card: it creates a pending 
     expect(html).not.toMatch(/<script\b/);
   });
 
-  it("it asks not to be indexed nor followed, sends no path as referrer, and its title is static", async () => {
-    const html = await renderThanks();
-    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
-    expect(html).toContain('<meta name="referrer" content="strict-origin">');
-    expect(html).not.toContain('rel="canonical"');
-    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe("Gracias por tus cambios — enmirumbo");
-  });
+  it.for(["local", "dev", "stage", "prod"] as const)(
+    "%s: it asks not to be indexed nor followed, sends no path as referrer, and its title is static",
+    async (environment) => {
+      Object.assign(env, { ENVIRONMENT: environment, SITE_URL: "https://enmirumbo.com" });
+      const html = await renderThanks();
+      expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
+      expect(html).toContain('<meta name="referrer" content="strict-origin">');
+      expect(html).not.toContain('rel="canonical"');
+      expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe("Gracias por tus cambios — enmirumbo");
+    },
+  );
 });

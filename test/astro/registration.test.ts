@@ -1055,16 +1055,20 @@ describe("A successful submission queues the business and shows the thank-you sc
     expect(html).not.toMatch(/<script\b/);
   });
 
-  it("it is never indexed, and its title is static", async () => {
-    const html = await renderThanks(OTHER);
+  it.for(["local", "dev", "stage", "prod"] as const)(
+    "%s: it is never indexed, and its title is static",
+    async (environment) => {
+      Object.assign(env, { ENVIRONMENT: environment, SITE_URL: "https://enmirumbo.com" });
+      const html = await renderThanks(OTHER);
 
-    expect(html).toContain('<meta name="robots" content="noindex, follow">');
-    expect(html).not.toContain('rel="canonical"');
-    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(
-      "Gracias por registrar tu negocio — enmirumbo",
-    );
-    expect(mainOf(html)).toContain('href="/estado-de-prueba-91/pueblo-uno"');
-  });
+      expect(html).toContain('<meta name="robots" content="noindex, follow">');
+      expect(html).not.toContain('rel="canonical"');
+      expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(
+        "Gracias por registrar tu negocio — enmirumbo",
+      );
+      expect(mainOf(html)).toContain('href="/estado-de-prueba-91/pueblo-uno"');
+    },
+  );
 });
 
 // business-registration, "The registration funnel is measured with the views

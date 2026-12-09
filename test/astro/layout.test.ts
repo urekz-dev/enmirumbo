@@ -534,6 +534,40 @@ describe("Every page declares its title, description, canonical and share previe
   });
 });
 
+// EMR-61: opening production never removes the exclusions of individual pages.
+describe("Production keeps page-specific indexing exclusions", () => {
+  it.for([
+    ["/admin", "noindex, nofollow"],
+    ["/admin/registros/example", "noindex, nofollow"],
+    ["/hidalgo/tizayuca/editar/example", "noindex, nofollow"],
+    ["/hidalgo/tizayuca/editar/gracias", "noindex, nofollow"],
+    ["/hidalgo/tizayuca/registro/gracias", "noindex, follow"],
+    ["/hidalgo/tizayuca/reportar/gracias", "noindex, follow"],
+    ["/hidalgo/tizayuca/buscar", "noindex, follow"],
+  ] as const)("%s keeps its robots metadata without a canonical", async ([path, robots]) => {
+    Object.assign(env, { ENVIRONMENT: "prod", SITE_URL: "https://enmirumbo.com" });
+    const html = await container.renderToString(BaseLayout, {
+      partial: false,
+      props: { canonicalPath: path, noindex: robots === "noindex, follow" },
+      request: new Request(`https://enmirumbo.com${path}`),
+      locals: localsWith(TIZAYUCA),
+    });
+    expect(meta(html, "name", "robots")).toBe(robots);
+    expect(canonical(html)).toBeUndefined();
+    expect(meta(html, "property", "og:url")).toBeUndefined();
+  });
+
+  it("a production 404 keeps noindex and no canonical, while public pages are indexable", async () => {
+    Object.assign(env, { ENVIRONMENT: "prod", SITE_URL: "https://enmirumbo.com" });
+    const html = await renderNotFound(TIZAYUCA);
+    expect(meta(html, "name", "robots")).toBe("noindex, follow");
+    expect(canonical(html)).toBeUndefined();
+    const home = await renderIndexable(TIZAYUCA, "/hidalgo/tizayuca");
+    expect(meta(home, "name", "robots")).toBeUndefined();
+    expect(canonical(home)).toBe("https://enmirumbo.com/hidalgo/tizayuca");
+  });
+});
+
 // docs/specs/base-layout.md, "Cookieless measurement is loaded only in
 // production and only when configured (v2)", "The admin panel and edit mode
 // stay out of the measurement" and "A single deferred script and zero own

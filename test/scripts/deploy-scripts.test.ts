@@ -249,24 +249,22 @@ const SECURITY_RULE = [
   "  Referrer-Policy: strict-origin-when-cross-origin",
   "",
 ].join("\n");
-const HEADERS_OK = [
+const OPEN_HEADERS = [
   "/_astro/*",
   "  Cache-Control: public, max-age=31536000, immutable",
   "",
   "# The security headers of every response, also on the static assets (docs/specs/deployment.md).",
   SECURITY_RULE,
-  "# Deployed environments stay out of search engines until the cut-over (ADR 0008).",
-  "/*",
-  "  X-Robots-Tag: noindex",
   "",
 ].join("\n");
+const HEADERS_OK = `${OPEN_HEADERS}\n/*\n  X-Robots-Tag: noindex\n`;
 
 /** Writes the build as dist/ holds it (server/wrangler.json, client/_headers) and checks it. */
 function checkBuild(
   environment: string,
   config: unknown,
   env: Record<string, string> = {},
-  headers: string | null = HEADERS_OK,
+  headers: string | null = environment === "prod" ? OPEN_HEADERS : HEADERS_OK,
 ) {
   mkdirSync(join(work, "server"), { recursive: true });
   mkdirSync(join(work, "client"), { recursive: true });
@@ -536,20 +534,17 @@ describe("Each environment is built and deployed by its own workflow (v2): the b
     expect(result.stdout).toContain("::warning::check-build (prod): ACCESS_AUD is empty");
   });
 
-  // base-layout, "Deployed environments stay out of search engines until the
-  // cut-over (v2)": the static assets skip the Worker that adds the header.
+  // base-layout, "Dev, stage and unknown environments stay out of search
+  // engines (v2)": the static assets skip the Worker that adds the header.
   it.for([
-    [
-      "only the adapter's cache rule and the security rule",
-      HEADERS_OK.split("\n# Deployed")[0] ?? "",
-    ],
+    ["only the adapter's cache rule and the security rule", OPEN_HEADERS],
     [
       "the rule for another path",
       `${SECURITY_RULE}\n/aviso-de-privacidad\n  X-Robots-Tag: noindex\n`,
     ],
     ["a rule that does not ask for noindex", `${SECURITY_RULE}\n/*\n  X-Robots-Tag: nofollow\n`],
   ] as const)("a build whose static assets would be indexable is refused: %s", ([, headers]) => {
-    const result = checkBuild("prod", build("prod"), {}, headers);
+    const result = checkBuild("stage", build("stage"), {}, headers);
     expect(result.status).toBe(1);
     expect(errors(result)).toEqual([
       expect.stringMatching(
@@ -561,10 +556,30 @@ describe("Each environment is built and deployed by its own workflow (v2): the b
   // deployment, "Every response carries the security headers and the content
   // security policy (v2)", scenario "a build whose static assets lack them"
   it("a build without a _headers file is refused for both reasons", () => {
-    const result = checkBuild("prod", build("prod"), {}, null);
+    const result = checkBuild("stage", build("stage"), {}, null);
     expect(result.status).toBe(1);
     expect(errors(result)).toEqual([
       expect.stringContaining("does not give every static asset X-Robots-Tag: noindex"),
+      expect.stringContaining("does not give every static asset its security headers"),
+    ]);
+  });
+
+  it.for([
+    HEADERS_OK,
+    `${OPEN_HEADERS}\n/aviso-de-privacidad\n  X-Robots-Tag: noindex, nofollow\n`,
+    `${OPEN_HEADERS}\n/*\n  x-robots-tag: NOINDEX\n`,
+  ])("a prod build with any static noindex rule is refused: %#", (headers) => {
+    const result = checkBuild("prod", build("prod"), {}, headers);
+    expect(result.status).toBe(1);
+    expect(errors(result)).toEqual([
+      expect.stringContaining("carries an X-Robots-Tag: noindex rule in prod"),
+    ]);
+  });
+
+  it("a prod build without _headers is still refused for missing security headers", () => {
+    const result = checkBuild("prod", build("prod"), {}, null);
+    expect(result.status).toBe(1);
+    expect(errors(result)).toEqual([
       expect.stringContaining("does not give every static asset its security headers"),
     ]);
   });
@@ -606,7 +621,7 @@ describe("Each environment is built and deployed by its own workflow (v2): the b
   ] as const)(
     "a build whose static assets lack a security header is refused: %s",
     ([, missing, headers]) => {
-      const result = checkBuild("prod", build("prod"), {}, headers);
+      const result = checkBuild("stage", build("stage"), {}, headers);
       expect(result.status).toBe(1);
       expect(errors(result)).toEqual([
         expect.stringContaining(
@@ -954,12 +969,74 @@ const ROBOTS_OK: Answer = { status: 200, body: "User-agent: *\nDisallow: /" };
 const STATIC_OK: Answer = HOME_OK;
 const STATIC_PAGE = `GET ${ORIGIN}/aviso-de-privacidad`;
 
-function smoke(routes: Record<string, Answer[]>) {
-  const network = fakeNetwork({ [STATIC_PAGE]: [STATIC_OK], ...routes });
-  return run("smoke-test.sh", [ORIGIN], { ...network.env, SMOKE_ATTEMPTS: "3", SMOKE_DELAY: "0" });
+function smoke(routes: Record<string, Answer[]>, environment = "stage") {
+  const network = fakeNetwork({
+    [STATIC_PAGE]: [
+      environment === "prod" ? { ...STATIC_OK, headers: SECURITY_HEADERS } : STATIC_OK,
+    ],
+    ...routes,
+  });
+  return run("smoke-test.sh", [environment, ORIGIN], {
+    ...network.env,
+    SMOKE_ATTEMPTS: "3",
+    SMOKE_DELAY: "0",
+  });
 }
 
 describe("Each environment is built and deployed by its own workflow (v2): the smoke test", () => {
+  const prodHome = { ...HOME_OK, headers: SECURITY_HEADERS };
+  const prodRobots = {
+    status: 200,
+    body: `User-agent: *\nDisallow: /admin\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
+  };
+
+  it("production passes with indexable pages and open robots with its sitemap", () => {
+    const result = smoke(
+      { [`GET ${ORIGIN}/`]: [prodHome], [`GET ${ORIGIN}/robots.txt`]: [prodRobots] },
+      "prod",
+    );
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+  });
+
+  it.for([
+    "home",
+    "legal",
+    "closed robots",
+    "missing sitemap",
+    "wrong sitemap",
+    "missing panel exclusion",
+  ])("production rejects %s with the old or incomplete indexing policy", (failure) => {
+    const result = smoke(
+      {
+        [`GET ${ORIGIN}/`]: [failure === "home" ? HOME_OK : prodHome],
+        [STATIC_PAGE]: [failure === "legal" ? STATIC_OK : prodHome],
+        [`GET ${ORIGIN}/robots.txt`]: [
+          failure === "closed robots"
+            ? ROBOTS_OK
+            : {
+                ...prodRobots,
+                body:
+                  failure === "missing sitemap"
+                    ? "User-agent: *\nDisallow: /admin"
+                    : failure === "wrong sitemap"
+                      ? prodRobots.body.replace(ORIGIN, "https://stage.enmirumbo.com")
+                      : failure === "missing panel exclusion"
+                        ? prodRobots.body.replace("Disallow: /admin", "")
+                        : prodRobots.body,
+              },
+        ],
+      },
+      "prod",
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      failure === "home" || failure === "legal"
+        ? "noindex header in prod"
+        : "not open with the panel exclusion and production sitemap",
+    );
+  });
+
   it("passes when the home answers 200 with noindex and robots.txt is closed", () => {
     const result = smoke({
       [`GET ${ORIGIN}/`]: [HOME_OK],
@@ -979,7 +1056,7 @@ describe("Each environment is built and deployed by its own workflow (v2): the s
       [STATIC_PAGE]: [STATIC_OK],
       [`GET ${ORIGIN}/robots.txt`]: [ROBOTS_OK],
     });
-    const result = run("smoke-test.sh", [ORIGIN], { ...network.env, SMOKE_ATTEMPTS: "1" });
+    const result = run("smoke-test.sh", ["stage", ORIGIN], { ...network.env, SMOKE_ATTEMPTS: "1" });
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
     const [home, legal, robots] = network.calls();
@@ -1010,8 +1087,8 @@ describe("Each environment is built and deployed by its own workflow (v2): the s
     expect(result.stdout).toContain("retrying");
   });
 
-  // base-layout, "Deployed environments stay out of search engines until the
-  // cut-over (v2)", scenario "a prerendered page of a deployed environment"
+  // base-layout, "Dev, stage and unknown environments stay out of search
+  // engines (v2)", scenario "a prerendered page of a deployed environment"
   it.for([
     [
       { ...STATIC_OK, headers: { "content-type": "text/html", ...SECURITY_HEADERS } },
@@ -1090,7 +1167,7 @@ describe("Each environment is built and deployed by its own workflow (v2): the s
 
   it("refuses anything but an https origin", () => {
     for (const origin of ["http://enmirumbo.com", `${ORIGIN}/`, "enmirumbo.com"]) {
-      expect(run("smoke-test.sh", [origin]).status).toBe(1);
+      expect(run("smoke-test.sh", ["stage", origin]).status).toBe(1);
     }
   });
 });

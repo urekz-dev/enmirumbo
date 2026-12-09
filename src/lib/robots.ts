@@ -1,14 +1,10 @@
-// What search engines may index, per environment (ADR 0008). Every deployed
-// environment, production included, stays out of search results until the
-// cut-over: each Worker response carries `X-Robots-Tag: noindex` and
-// `/robots.txt` closes the whole site. Static assets, such as the prerendered
-// legal pages, never reach the Worker: the build gives them the same header
-// through `_headers`, by the same rule (src/integrations/static-headers.ts).
-// Local development stays indexable, as it always was, and serves the open
-// `robots.txt` that production serves once the cut-over lets it be indexed
-// (docs/specs/base-layout.md, "The open robots.txt allows the public site and
-// excludes what is not relevant (v2)"). An unknown or missing ENVIRONMENT
-// counts as deployed.
+// What search engines may index, per environment (ADR 0008, EMR-61).
+// Dev, stage and unknown or missing environments stay closed: every Worker
+// response carries `X-Robots-Tag: noindex` and `/robots.txt` closes the site.
+// Production and local serve the open robots file. Page-specific exclusions
+// still apply there, including the panel and edit mode's stricter policy.
+// Static assets never reach the Worker: the build follows this same rule
+// through `_headers` (src/integrations/static-headers.ts).
 import { localityPath, type LocalityRef } from "../core/locality/paths.ts";
 
 export const ROBOTS_HEADER = "X-Robots-Tag";
@@ -19,7 +15,7 @@ export const SITEMAP_PATH = "/sitemap.xml";
 
 /** Whether the environment must keep search engines out. Fails closed. */
 export function blocksIndexing(environment: string | undefined): boolean {
-  return environment !== "local";
+  return environment !== "local" && environment !== "prod";
 }
 
 /**

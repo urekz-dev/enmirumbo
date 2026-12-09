@@ -422,18 +422,27 @@ describe("Directory in Server Components, mobile-first and usable without JavaSc
 describe("With no active locality the root says the directory is coming (v2)", () => {
   // Scenario: production before the launch; base-layout, "Pages outside a
   // locality name no locality (v2)"
-  it("the notice that the directory is being built, naming no locality", async () => {
-    const html = await container.renderToString(ComingSoon, {
-      partial: false,
-      props: { canonicalPath: "/", description: ROOT_DESCRIPTION, showLegalLinks: false },
-      request: new Request("http://localhost:4321/"),
-      locals: {} as App.Locals,
-    });
+  it.for(["local", "dev", "stage", "prod"] as const)(
+    "%s: the notice names no locality and is never indexed",
+    async (environment) => {
+      Object.assign(env, { ENVIRONMENT: environment, SITE_URL: "https://enmirumbo.com" });
+      const html = await container.renderToString(ComingSoon, {
+        partial: false,
+        props: { description: ROOT_DESCRIPTION, showLegalLinks: false },
+        request: new Request("http://localhost:4321/"),
+        locals: {} as App.Locals,
+      });
 
-    expect(paragraphs(html)).toContain("Estamos armando el directorio de negocios de tu colonia.");
-    expect(html).not.toMatch(/tizayuca|hidalgo/i);
-    expect(
-      anchors(html).filter(([href]) => ["/aviso-de-privacidad", "/terminos"].includes(href)),
-    ).toEqual([]);
-  });
+      expect(html).toContain('<meta name="robots" content="noindex, follow">');
+      expect(html).not.toContain('rel="canonical"');
+      expect(html).not.toContain('property="og:url"');
+      expect(paragraphs(html)).toContain(
+        "Estamos armando el directorio de negocios de tu colonia.",
+      );
+      expect(html).not.toMatch(/tizayuca|hidalgo/i);
+      expect(
+        anchors(html).filter(([href]) => ["/aviso-de-privacidad", "/terminos"].includes(href)),
+      ).toEqual([]);
+    },
+  );
 });

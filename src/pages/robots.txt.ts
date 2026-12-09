@@ -1,4 +1,4 @@
-// /robots.txt: closed on every deployed environment until the cut-over, without
+// /robots.txt: closed on dev, stage and unknown environments, without
 // reading the database; open where indexing is allowed, with the exclusions of
 // every active locality, read through the cached HYPERDRIVE, and the sitemap
 // (src/lib/robots.ts, ADR 0008).
