@@ -26,6 +26,8 @@ test("the coming-soon home and root 404 omit legal footer links without active l
     await expect(
       page.getByRole("main").getByText("Estamos armando el directorio de negocios de tu colonia."),
     ).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
+    await expect(page.locator('link[rel="canonical"], meta[property="og:url"]')).toHaveCount(0);
     const homeFooter = page.getByRole("contentinfo");
     await expect(homeFooter.getByRole("link", { name: "Aviso de privacidad" })).toHaveCount(0);
     await expect(homeFooter.getByRole("link", { name: "Términos y condiciones" })).toHaveCount(0);

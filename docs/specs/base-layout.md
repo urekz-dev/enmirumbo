@@ -35,7 +35,7 @@ AMENDED (rebrand approved by the founder on 2026-09-04, T-019): the brand of the
 #### Scenario: no legal footer links before a locality is active
 
 - **WHEN** no locality is active and a resident reaches the end of the coming-soon root or a root 404
-- **THEN** they see the brand in the footer without links to the draft privacy notice or terms
+- **THEN** they see the brand in the footer without links to the privacy notice or terms; the coming-soon root declares `noindex, follow` and no canonical, including in production after rollback
 
 #### Scenario: the footer links can be tapped on a phone
 
@@ -557,7 +557,7 @@ Canonical URLs, Open Graph URLs and the entries of `sitemap.xml` MUST be absolut
 
 Added in v2 — source: ADR 0007, ADR 0008.
 
-In "Server Component with a document in es-MX and base metadata", and in `deployment`, "In production no required configuration goes missing silently", the public URL of the site is the variable `SITE_URL` of each environment (`deployment`, "Three deployed environments, each with its own Worker, bindings and variables (v2)"), and production is every environment whose `ENVIRONMENT` is not `local`: as in "Deployed environments stay out of search engines until the cut-over (v2)", a missing or unknown `ENVIRONMENT` counts as deployed. There, a `SITE_URL` that is missing, is not `https`, carries a path, a query or credentials, or names this machine gives no base: pages omit their canonical and their Open Graph URL, never fail because of it, and the Worker logs it once per isolate, never per request. Locally, a `SITE_URL` that is missing or cannot be read gives `http://localhost:4321`. A trailing slash in `SITE_URL` does not double the slash of the paths.
+In "Server Component with a document in es-MX and base metadata", and in `deployment`, "In production no required configuration goes missing silently", the public URL of the site is the variable `SITE_URL` of each environment (`deployment`, "Three deployed environments, each with its own Worker, bindings and variables (v2)"), and production is every environment whose `ENVIRONMENT` is not `local`: as in "Dev, stage and unknown environments stay out of search engines (v2)", a missing or unknown `ENVIRONMENT` counts as deployed. There, a `SITE_URL` that is missing, is not `https`, carries a path, a query or credentials, or names this machine gives no base: pages omit their canonical and their Open Graph URL, never fail because of it, and the Worker logs it once per isolate, never per request. Locally, a `SITE_URL` that is missing or cannot be read gives `http://localhost:4321`. A trailing slash in `SITE_URL` does not double the slash of the paths.
 
 #### Scenario: each environment with its own base
 
@@ -678,49 +678,60 @@ Every surface of the site —public pages, admin panel, metadata, share preview,
 - **WHEN** the HTML of the public pages, the admin panel and the legal pages is reviewed
 - **THEN** neither "EnMiRumbo" nor "En Mi Rumbo" appears
 
-### Requirement: Deployed environments stay out of search engines until the cut-over (v2)
+### Requirement: Dev, stage and unknown environments stay out of search engines (v2)
 
 Added in v2 — source: ADR 0008.
 
 Amended on 2026-10-31 (EMR-61) by decision of the product owner: production keeps `X-Robots-Tag: noindex` and a closed `robots.txt` while the catalogue is empty and the legal review is pending, even though `enmirumbo.com` is already its Custom Domain. Attaching the Custom Domain is not the cut-over and does not lift this requirement.
 
-In `dev`, `stage` and production, every response of the Worker —pages, errors, `/robots.txt` and any other route— MUST carry `X-Robots-Tag: noindex`, and `/robots.txt` MUST close the whole site (`User-agent: *` and `Disallow: /`). Production remains noindex until the cut-over; attaching its Custom Domain does not lift this rule. Until then this requirement wins over the ones that make pages indexable (the legal pages, trade pages with published businesses) and over the open `robots.txt` of "The site publishes a `robots.txt` that allows what is public and excludes what is not relevant". A response that already carries a stricter value, such as the admin panel's `noindex, nofollow`, MUST keep it. An `ENVIRONMENT` that is missing or is not exactly `local`, `dev`, `stage` or `prod` MUST count as deployed. Locally nothing changes: no header, and `/robots.txt` is the open one of "The open `robots.txt` allows the public site and excludes what is not relevant (v2)" (amended on 2026-10-15, EMR-30: until then it excluded `/admin` alone). Cloudflare serves the static files of the build —the prerendered legal pages and the hashed CSS and JavaScript under `/_astro/`— without invoking the Worker, so they MUST get the header from the `_headers` file of the build: the build of an environment that blocks indexing, by the same rule as the Worker, adds a rule that gives every static file `X-Robots-Tag: noindex`, and a local build adds none. The deploy MUST refuse a build without that rule, and its smoke test checks a prerendered page. When the cut-over lets production be indexed, its builds stop adding the rule with no other change.
+Amended at the cut-over (EMR-61) by decision of the product owner: production is open to search engines from the launch.
 
-#### Scenario: any response of a deployed environment
+In `dev` and `stage`, every response of the Worker —pages, errors, `/robots.txt` and any other route— MUST carry `X-Robots-Tag: noindex`, and `/robots.txt` MUST close the whole site (`User-agent: *` and `Disallow: /`). An `ENVIRONMENT` that is missing or is not exactly `local`, `dev`, `stage` or `prod` MUST also block indexing. This requirement wins there over the requirements that make public pages indexable. A response that already carries a stricter value, such as the admin panel's or edit mode's `noindex, nofollow`, MUST keep it.
 
-- **WHEN** a page, a nonexistent address or any other route of `dev`, `stage` or production is requested
+Locally and in production, no global `X-Robots-Tag` is added and `/robots.txt` is the open file of "The open `robots.txt` allows the public site and excludes what is not relevant (v2)". Page-specific exclusions remain: the panel and edit mode use `noindex, nofollow`; pages that pass `noindex` to the layout, including 404s, thank-you pages and the coming-soon root, keep `noindex, follow` and no canonical.
+
+Cloudflare serves static files —the prerendered legal pages and the hashed assets under `/_astro/`— without invoking the Worker. A build that blocks indexing MUST give every static asset `X-Robots-Tag: noindex` through `_headers`, by the same environment rule. Local and production builds MUST add no noindex rule. The deploy MUST refuse dev or stage builds without the rule, and production builds with a noindex rule. Its smoke test checks the matching policy on a prerendered page as well as the home and robots file.
+
+#### Scenario: any response of dev or stage
+
+- **WHEN** a page, a nonexistent address or any other route of `dev` or `stage` is requested
 - **THEN** the response carries `X-Robots-Tag: noindex`
 
-#### Scenario: a prerendered page of a deployed environment
+#### Scenario: a prerendered page of dev or stage
 
-- **WHEN** `/aviso-de-privacidad` or `/terminos` of `dev`, `stage` or production is requested
+- **WHEN** `/aviso-de-privacidad` or `/terminos` of `dev` or `stage` is requested
 - **THEN** the response carries `X-Robots-Tag: noindex`, although Cloudflare serves it without the Worker
 
-#### Scenario: the panel keeps its stricter value
+#### Scenario: production is open
 
-- **WHEN** an `/admin` address of a deployed environment is requested
-- **THEN** the response carries `X-Robots-Tag: noindex, nofollow`, not the weaker global value
+- **WHEN** a public page, a legal page or `/sitemap.xml` is requested in production
+- **THEN** the global noindex header is absent, legal pages are indexable, and the open `/robots.txt` announces `Sitemap: https://enmirumbo.com/sitemap.xml` from `SITE_URL`
 
-#### Scenario: robots.txt closes the site
+#### Scenario: page-specific exclusions survive the cut-over
 
-- **WHEN** `/robots.txt` of `dev`, `stage` or production is requested
+- **WHEN** a panel page, an edit-mode response, a 404, a thank-you page or any page that passes `noindex` to the layout is requested in production
+- **THEN** the panel and edit mode keep `noindex, nofollow`; the other pages keep `noindex, follow`; none has a canonical
+
+#### Scenario: robots.txt closes dev and stage
+
+- **WHEN** `/robots.txt` of `dev` or `stage` is requested
 - **THEN** it says `User-agent: *` and `Disallow: /`, and nothing else
 
 #### Scenario: an unknown environment
 
 - **WHEN** `ENVIRONMENT` is missing or says something other than `local`, `dev`, `stage` or `prod`
-- **THEN** the site behaves as a deployed environment
+- **THEN** indexing stays blocked, with the noindex header, the closed robots file and static noindex rule
 
 #### Scenario: local
 
 - **WHEN** the site runs locally (`ENVIRONMENT` is `local`)
-- **THEN** no response carries `X-Robots-Tag`, not even a prerendered page, and `/robots.txt` is the open one, which disallows `/admin` and points to the sitemap
+- **THEN** no global noindex header is added, not even to a prerendered page, and `/robots.txt` is the open file with the locality exclusions and sitemap
 
 ### Requirement: The open `robots.txt` allows the public site and excludes what is not relevant (v2)
 
 Added in v2 — source: ADR 0007, ADR 0008, PRD §8.
 
-Where indexing is allowed (locally today, and production once the cut-over lifts "Deployed environments stay out of search engines until the cut-over (v2)"), `/robots.txt` MUST allow crawling the public site and MUST disallow, for every user agent: `/admin`, and, under the prefix `/{estado}/{municipio}` of every active locality, the search results (`/buscar`), the report form of every card (`/negocio/*/reportar`), the report thank-you page (`/reportar/gracias`) and the registration thank-you page (`/registro/gracias`). It MUST NOT name the edit mode (`/editar/...`) or any other secret route. The exclusions of every active locality are listed from the start, also before the pages they name exist, so that no open version of the file ever lacks them. The localities are read from the database through the cached connection, like every public read. The file MUST end with the line `Sitemap:` followed by the absolute URL of `/sitemap.xml`, built from `SITE_URL`, unless the environment has no base for absolute URLs, in which case that line is left out. This requirement takes the place of "The site publishes a `robots.txt` that allows what is public and excludes what is not relevant", and keeps what "`robots.txt` also excludes the report routes and the thank-you pages (v2)" adds.
+Where indexing is allowed (locally and in production), `/robots.txt` MUST allow crawling the public site and MUST disallow, for every user agent: `/admin`, and, under the prefix `/{estado}/{municipio}` of every active locality, the search results (`/buscar`), the report form of every card (`/negocio/*/reportar`), the report thank-you page (`/reportar/gracias`) and the registration thank-you page (`/registro/gracias`). It MUST NOT name the edit mode (`/editar/...`) or any other secret route. The exclusions of every active locality are listed from the start, also before the pages they name exist, so that no open version of the file ever lacks them. The localities are read from the database through the cached connection, like every public read. The file MUST end with the line `Sitemap:` followed by the absolute URL of `/sitemap.xml`, built from `SITE_URL`, unless the environment has no base for absolute URLs, in which case that line is left out. This requirement takes the place of "The site publishes a `robots.txt` that allows what is public and excludes what is not relevant", and keeps what "`robots.txt` also excludes the report routes and the thank-you pages (v2)" adds.
 
 #### Scenario: the open file
 
@@ -742,21 +753,31 @@ Where indexing is allowed (locally today, and production once the cut-over lifts
 - **WHEN** the open file is read
 - **THEN** no line names `/editar`
 
-#### Scenario: closed until the cut-over
+#### Scenario: dev and stage stay closed
 
-- **WHEN** `/robots.txt` of `dev`, `stage` or production is requested before the cut-over
-- **THEN** it is the closed file of "Deployed environments stay out of search engines until the cut-over (v2)", without reading the database
+- **WHEN** `/robots.txt` of `dev` or `stage` is requested
+- **THEN** it is the closed file of "Dev, stage and unknown environments stay out of search engines (v2)", without reading the database
 
 ### Requirement: The sitemap lists the pages that exist, from the database (v2)
 
 Added in v2 — source: ADR 0007, ADR 0008, PRD §8. Amended on 2026-10-15 by EMR-34: the published cards are listed; until then the only indexable page of a locality was its home. Amended on 2026-10-15 by EMR-33: the listings of the categories and the trade pages with published businesses are listed, each list by its first page. Amended on 2026-10-18 by EMR-39: the registration page of each active locality is listed.
 
-The site MUST serve `/sitemap.xml`, generated from the database on every request through the cached connection, with no manual step. It MUST list, with absolute URLs built from `SITE_URL`, exactly the indexable pages that exist: for every active locality, the pages of that locality under its `/{estado}/{municipio}`, and once each, the two legal pages ("The sitemap includes the two legal pages (v2)"). Today the indexable pages of a locality are its home; its registration page (`/registro`, `business-registration`, "The registration page of a locality lives under it, and lands on its thank-you page (v2)"); the listings of the 8 categories, even when empty; the trade pages and the trade and zone pages with at least one published business; and its published cards, each card at its current URL (`public-directory`, "An outdated card URL redirects to its current URL (v2)") with its publication date as its last modification date. A list is listed by its first page, the URL without `pagina` (`public-directory`, "Directory lists show 20 cards per page, with "Ver más" to the next (v2)"). Each indexable page of a locality that a later story adds MUST add its kind to the same single list, so the sitemap grows with the site. The sitemap MUST NOT list the panel, the search results, the report form and the thank-you pages, the edit mode, an inactive locality, a business that is not published, a trade or trade and zone page without published businesses, a category listing with a zone filter or a page of a list after the first, nor leak any of their data. In an environment without a base for absolute URLs it MUST be a valid, empty sitemap, never a local address. Until the cut-over, its response in a deployed environment carries `X-Robots-Tag: noindex` like every other one, and the closed `robots.txt` does not announce it. A test MUST fail when any URL of the served sitemap does not answer 200.
+The site MUST serve `/sitemap.xml`, generated from the database on every request through the cached connection, with no manual step. It MUST list, with absolute URLs built from `SITE_URL`, exactly the indexable pages that exist: for every active locality, the pages of that locality under its `/{estado}/{municipio}`, and once each, the two legal pages ("The sitemap includes the two legal pages (v2)"). Today the indexable pages of a locality are its home; its registration page (`/registro`, `business-registration`, "The registration page of a locality lives under it, and lands on its thank-you page (v2)"); the listings of the 8 categories, even when empty; the trade pages and the trade and zone pages with at least one published business; and its published cards, each card at its current URL (`public-directory`, "An outdated card URL redirects to its current URL (v2)") with its publication date as its last modification date. A list is listed by its first page, the URL without `pagina` (`public-directory`, "Directory lists show 20 cards per page, with "Ver más" to the next (v2)"). Each indexable page of a locality that a later story adds MUST add its kind to the same single list, so the sitemap grows with the site. The sitemap MUST NOT list the panel, the search results, the report form and the thank-you pages, the edit mode, an inactive locality, a business that is not published, a trade or trade and zone page without published businesses, a category listing with a zone filter or a page of a list after the first, nor leak any of their data. In an environment without a base for absolute URLs it MUST be a valid, empty sitemap, never a local address. In `dev`, `stage` and unknown environments, its response carries `X-Robots-Tag: noindex` like every other one, and the closed `robots.txt` does not announce it. In production it carries no global noindex header and the open `robots.txt` announces its absolute URL. The coming-soon root is never listed. A test MUST fail when any URL of the served sitemap does not answer 200.
 
 #### Scenario: what exists today
 
 - **WHEN** the sitemap is read with Tizayuca as the only active locality
 - **THEN** it lists the home of Tizayuca, its registration page, the listings of its 8 categories, its trade pages and trade and zone pages with published businesses, each published card of Tizayuca with its publication date, `/aviso-de-privacidad` and `/terminos`, each once and absolute, and no card in review or rejected, no trade page without published businesses and no `?colonia=` or `?pagina=`
+
+#### Scenario: production sitemap after the cut-over
+
+- **WHEN** `/sitemap.xml` is requested in production with `SITE_URL` set to `https://enmirumbo.com`
+- **THEN** it has no global noindex header, its URLs use that origin and the open robots file announces it
+
+#### Scenario: no active locality
+
+- **WHEN** no locality is active, before launch or after rollback
+- **THEN** the sitemap lists the two legal pages only, without the coming-soon root
 
 #### Scenario: every URL answers
 
@@ -782,7 +803,7 @@ The site MUST serve `/sitemap.xml`, generated from the database on every request
 
 Added in v2 — source: ADR 0007, ADR 0008, PRD §8, PRD §9. Amended on 2026-10-15 by EMR-33: a page of a list after the first keeps its `pagina` in its canonical, and a page that must not be indexed says so with `noindex, follow`. Amended on 2026-10-18 by EMR-35: a published card with a photo shares its photo instead of its locality's image. Amended on 2026-10-29 (EMR-63) by decision of the product owner: the dev and stage canonicals use their `enmirumbo.com` Custom Domains.
 
-Every page MUST declare its title and, when it has one, its description, as "Server Component with a document in es-MX and base metadata" and "Pages outside a locality name no locality (v2)" describe, and the same title and description as `og:title` and `og:description`. Every page that search engines may index MUST declare its absolute canonical URL, its own address without a query, as `<link rel="canonical">` and `og:url`: the root, the home of each locality, the legal pages and, as they land, the directory pages of `public-directory`. Two cases keep part of the query or none of it, as `public-directory` describes: a page of a list after the first keeps its `pagina`, and a category listing with a zone filter declares the listing without it. A page that must not be indexed or that answers 404 (a not-found page, the panel, a trade page without published businesses) declares no canonical; one that must not be indexed and answers 200 declares `<meta name="robots" content="noindex, follow">`, so its links are still followed. Every page MUST declare its share image (`og:image`, absolute) with its media type, its width, its height and its alt text, as "Each locality has its own share image, one static image per locality (v2)" describes; the card of a published business with a photo declares its photo instead (`public-directory`, "The card looks good when shared over WhatsApp or Facebook"): its 1200×900 WebP variant from the media hostname, with the alt text "Foto de <nombre del negocio>". Without a base for absolute URLs, the canonical, `og:url` and `og:image` are left out and the page still answers. The prerendered legal pages take the base of the environment their build targets.
+Every page MUST declare its title and, when it has one, its description, as "Server Component with a document in es-MX and base metadata" and "Pages outside a locality name no locality (v2)" describe, and the same title and description as `og:title` and `og:description`. Every page that search engines may index MUST declare its absolute canonical URL, its own address without a query, as `<link rel="canonical">` and `og:url`: the root locality list, the home of each locality, the legal pages and, as they land, the directory pages of `public-directory`. Two cases keep part of the query or none of it, as `public-directory` describes: a page of a list after the first keeps its `pagina`, and a category listing with a zone filter declares the listing without it. A page that must not be indexed or that answers 404 (a not-found page, the panel, a trade page without published businesses) declares no canonical; one that must not be indexed and answers 200 declares `<meta name="robots" content="noindex, follow">`, so its links are still followed. Every page MUST declare its share image (`og:image`, absolute) with its media type, its width, its height and its alt text, as "Each locality has its own share image, one static image per locality (v2)" describes; the card of a published business with a photo declares its photo instead (`public-directory`, "The card looks good when shared over WhatsApp or Facebook"): its 1200×900 WebP variant from the media hostname, with the alt text "Foto de <nombre del negocio>". Without a base for absolute URLs, the canonical, `og:url` and `og:image` are left out and the page still answers. The prerendered legal pages take the base of the environment their build targets.
 
 #### Scenario: the home of a locality
 
@@ -829,7 +850,9 @@ In "Server Component with a document in es-MX and base metadata", the brand imag
 
 Added in v2 — source: ADR 0014, decision of the product owner (measurement stays off until the launch of 2026-10-15).
 
-The site MUST load the script of Umami Cloud (`https://cloud.umami.is/script.js`) ONLY when the environment is `prod` and its Worker variable `UMAMI_WEBSITE_ID` holds a Website ID of Umami (a UUID). The variable is declared, empty, at the top level and in `dev`, `stage` and `prod`; only production may ever carry a value, which the cut-over sets. It is not a secret: it travels in the HTML of every measured page, and changing it takes a deploy. Empty, as it is everywhere until the launch, the site MUST NOT include any third-party `<script>` tag, MUST NOT make any request to another domain and MUST respond exactly as if the measurement did not exist. A value that is not a Website ID, or a value outside `prod`, loads nothing and is logged once per isolate, never per request and never stopping a page. The script MUST be the only external script of the page, loaded with `defer`, with the attributes `data-website-id` and `data-exclude-search="true"`, so the query string of the URL never travels. No screen shows a banner, notice or switch for cookies or measurement consent. The README says how to turn it on and reminds that bot filtering must be verified in Umami's panel before the PRD §10 metrics are taken as good.
+Amended at the cut-over (EMR-61) by decision of the product owner: production has its Website ID configured and measures visits and the two WhatsApp events from the launch. The panel and edit mode remain outside measurement, and local, dev and stage remain unmeasured.
+
+The site MUST load the script of Umami Cloud (`https://cloud.umami.is/script.js`) ONLY when the environment is `prod` and its Worker variable `UMAMI_WEBSITE_ID` holds a Website ID of Umami (a UUID). The variable is declared empty at the top level and in `dev` and `stage`; production has its public Website ID configured for the cut-over. Only production may ever carry a value. It is not a secret: it travels in the HTML of every measured page, and changing it takes a deploy. When the Website ID is empty, the measurement MUST add no script or external request, and the site MUST work exactly as if the measurement did not exist. A value that is not a Website ID, or a value outside `prod`, loads nothing and is logged once per isolate, never per request and never stopping a page. The script MUST be the only external script of the page, loaded with `defer`, with the attributes `data-website-id` and `data-exclude-search="true"`, so the query string of the URL never travels. No screen shows a banner, notice or switch for cookies or measurement consent. The README documents the configured production Website ID and reminds that bot filtering must be verified in Umami's panel before the PRD §10 metrics are taken as good.
 
 #### Scenario: production with a Website ID
 

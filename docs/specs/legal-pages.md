@@ -657,7 +657,9 @@ This amends the parts of this spec that put the locality in the legal texts: the
 
 The simplified notice of the registration form lives inside a locality and keeps naming it, read from the locality record ("enmirumbo, el directorio de negocios de {municipio}", `base-layout`, "Every text that names the locality reads it from the locality record (v2)"). The notice version covers its text with the mark `{municipio}`, so every locality accepts the same version.
 
-Prerendered pages are built before the deploy sets `DEPLOY_BRANCH` and `DEPLOY_COMMIT`, so on `dev` they carry no deploy footer. Until the cut-over, the deployed environments give them `X-Robots-Tag: noindex` through the `_headers` file of the build (`base-layout`, "Deployed environments stay out of search engines until the cut-over (v2)"); they declare no `noindex` of their own, so they are indexable once the cut-over lifts it.
+Prerendered pages are built before the deploy sets `DEPLOY_BRANCH` and `DEPLOY_COMMIT`, so on `dev` they carry no deploy footer. Dev and stage (and unknown environments) give them `X-Robots-Tag: noindex` through the `_headers` file of the build (`base-layout`, "Dev, stage and unknown environments stay out of search engines (v2)"). Production and local builds add no such rule; the pages declare no `noindex` of their own and are indexable there.
+
+Amended at the cut-over (EMR-61) by decision of the product owner: production is open to search engines from the launch.
 
 #### Scenario: the pages are static
 

@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# Smoke test after a deploy: the home page answers 200, following its
-# redirects within https (with one active locality, / answers a 301 to it),
-# asks not to be indexed and carries the security headers (a
-# Content-Security-Policy, X-Content-Type-Options: nosniff, X-Frame-Options:
-# DENY and a Referrer-Policy); so does the privacy notice, a prerendered page
-# that Cloudflare serves without the Worker, which gets its headers from the
-# _headers file of the build; and /robots.txt closes the site (ADR 0008). A
-# new Worker or version can take a few seconds to answer everywhere, so each
-# check is retried.
+# Smoke test after a deploy: the home (following https redirects) and the
+# prerendered privacy notice answer 200 with security headers. Dev and stage
+# must carry noindex and close robots.txt; prod must have no global noindex
+# and announce its sitemap in the open robots.txt. Retry while a new version
+# spreads. The coming-soon root's robots meta remains noindex in production.
 #
-# Usage: scripts/deploy/smoke-test.sh <https origin>
-#   for example scripts/deploy/smoke-test.sh https://enmirumbo.com
+# Usage: scripts/deploy/smoke-test.sh <dev|stage|prod> <https origin>
 # Optional: SMOKE_ATTEMPTS (default 10), SMOKE_DELAY (seconds, default 6).
 set -euo pipefail
 
@@ -22,8 +17,13 @@ fail() {
   exit 1
 }
 
-[ "$#" -eq 1 ] || fail "usage: smoke-test.sh <https origin>"
-origin="$1"
+[ "$#" -eq 2 ] || fail "usage: smoke-test.sh <dev|stage|prod> <https origin>"
+env_name="$1"
+case "${env_name}" in
+  dev|stage|prod) ;;
+  *) fail "environment must be dev, stage or prod" ;;
+esac
+origin="$2"
 [[ "${origin}" =~ ^https://[a-z0-9.-]+$ ]] || fail "'${origin}' is not an https origin"
 [[ "${ATTEMPTS}" =~ ^[1-9][0-9]*$ ]] && [[ "${DELAY}" =~ ^[0-9]+$ ]] ||
   fail "SMOKE_ATTEMPTS must be a positive whole number and SMOKE_DELAY whole seconds"
@@ -78,7 +78,9 @@ check_page() {
   status="$(fetch "${origin}${path}" "$@")"
   if [ "${status}" != "200" ]; then
     echo "GET ${path} answered ${status}, expected 200"
-  elif ! final_headers | grep -iqE '^x-robots-tag:.*noindex'; then
+  elif [ "${env_name}" = "prod" ] && final_headers | grep -iqE '^x-robots-tag:.*noindex'; then
+    echo "GET ${path} has an X-Robots-Tag: noindex header in prod"
+  elif [ "${env_name}" != "prod" ] && ! final_headers | grep -iqE '^x-robots-tag:.*noindex'; then
     echo "GET ${path} has no X-Robots-Tag: noindex header"
   else
     missing="$(missing_security_headers)"
@@ -99,6 +101,13 @@ check_robots() {
   status="$(fetch "${origin}/robots.txt")"
   if [ "${status}" != "200" ]; then
     echo "GET /robots.txt answered ${status}, expected 200"
+  elif [ "${env_name}" = "prod" ]; then
+    if tr -d '\r' <"${work}/body" | grep -qxF 'Disallow: /' ||
+      ! tr -d '\r' <"${work}/body" | grep -qxF 'User-agent: *' ||
+      ! tr -d '\r' <"${work}/body" | grep -qxF 'Disallow: /admin' ||
+      ! tr -d '\r' <"${work}/body" | grep -qxF "Sitemap: ${origin}/sitemap.xml"; then
+      echo "GET /robots.txt is not open with the panel exclusion and production sitemap"
+    fi
   elif ! tr -d '\r' <"${work}/body" | grep -qxF 'Disallow: /'; then
     echo "GET /robots.txt does not close the site (no 'Disallow: /' line)"
   fi
@@ -118,4 +127,4 @@ for check in check_home check_static check_robots; do
   done
 done
 
-echo "smoke-test: ${origin} answers 200, sends X-Robots-Tag: noindex and the security headers, also on its static pages, and closes robots.txt"
+echo "smoke-test: ${origin} answers 200 with security headers, also on its static pages, and the ${env_name} indexing policy"

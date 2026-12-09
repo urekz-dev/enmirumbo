@@ -1251,12 +1251,14 @@ The list is headed "¿En qué municipio buscas?" and says "Elige tu municipio y 
 
 Added in v2 — source: decision of the product owner, 2026-10-14.
 
-While no locality is active, as in production before the launch, `/` MUST answer 200 with the notice that the directory is being built ("Estamos armando el directorio de negocios de tu colonia."), whatever cookie or query the request carries. It MUST NOT answer an error: the deploy smoke test and the availability check request it. Once the list of localities exists, this case is reviewed again.
+While no locality is active, as in production before the launch, `/` MUST answer 200 with the notice that the directory is being built ("Estamos armando el directorio de negocios de tu colonia."), whatever cookie or query the request carries. It MUST NOT answer an error: the deploy smoke test and the availability check request it. The coming-soon root MUST pass `noindex` to the layout and have no canonical or `og:url`, before launch and after any rollback that deactivates every locality. The root list with several active localities keeps its canonical and remains indexable.
+
+Amended at the cut-over (EMR-61) by decision of the product owner: the coming-soon home is never indexed.
 
 #### Scenario: production before the launch
 
 - **WHEN** someone opens `/` and no locality is active
-- **THEN** the answer is 200 with the notice that the directory is being built, and `/tizayuca` answers 404
+- **THEN** the answer is 200 with the notice that the directory is being built, `noindex, follow` and no canonical or `og:url`, and `/tizayuca` answers 404
 
 ### Requirement: Geolocation is only a suggestion of the nearest locality (v2)
 

@@ -22,6 +22,8 @@ All notable changes to this product are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- Production is open to search engines from the launch: open robots, the announced sitemap and indexable legal pages. Dev and stage stay closed; the coming-soon home is never indexed. From the cut-over, production measures visits and the two WhatsApp events with Umami Cloud (ADR 0014), never the panel or the edit mode (EMR-61).
+
 - Production now uses `enmirumbo.com` as a Custom Domain with `workers_dev` off; `www.enmirumbo.com` permanently redirects to the apex through Cloudflare. The production monitor checks the apex, and every deployed environment has a Custom Domain matching `SITE_URL` (EMR-61).
 - While no locality is active, the coming-soon home and root 404 omit the footer links to the draft legal pages. The legal pages remain prerendered and directly reachable (EMR-61).
 - Dev and stage use the Custom Domains `dev.enmirumbo.com` and `stage.enmirumbo.com`, with `workers_dev` off. The media hostnames and `MEDIA_ZONE_ID` use the active `enmirumbo.com` zone (EMR-63).
@@ -37,7 +39,7 @@ All notable changes to this product are documented here. Format: [Keep a Changel
 - ADR 0021: panel users, roles and permissions in the database.
 - The admin panel at `/admin`, protected by Cloudflare Access: the Worker verifies the Access token of every admin request and answers 403 without one. Locally it opens with a fixed identity.
 - Three deployed environments, `dev`, `stage` and `prod`, with their deploy workflows: `dev` by hand from any branch (its database is reset from `stage`, and the page footer names the branch and commit), `stage` on every push to `main`, and `prod` from a tag `vX.Y.Z`, which also creates the GitHub Release. All three use Custom Domains. Each deploy checks its build first and runs a smoke test after.
-- Every deployed environment, production included, asks search engines not to index it (`X-Robots-Tag: noindex` and a closed `robots.txt`) until the cut-over.
+- Dev and stage ask search engines not to index them (`X-Robots-Tag: noindex` and a closed `robots.txt`); production is open from the cut-over.
 - `/health` answers `ok` when the site reaches its database.
 - Production is checked every 30 minutes, and backed up every night to a private bucket that keeps each backup for 30 days. The README describes how to restore one.
 - Public pages may show a change made in the panel up to a minute late, and the panel says so.
