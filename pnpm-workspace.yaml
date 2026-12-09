@@ -14,15 +14,9 @@ allowBuilds:
 # The toolchain catalog: one Vite (Vite+ core) and one Vitest (the one Vite+
 # bundles) in the whole tree. Upgrade the three entries together.
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.1.0
-  vite-plus: 1.1.0
-  vitest: 5.0.3
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
+  vitest: 5.1.2
 overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
-# Vite+ core reports its own version (1.x), not Vite's (8.x).
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
