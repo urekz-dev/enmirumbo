@@ -333,6 +333,8 @@ The owner MUST see the same thank-you screen as for a new registration. The syst
 
 ### Requirement: Resubmission after a rejection allows changing or removing the photo
 
+Superseded in v2 by The registration has no "Dejar mi ficha sin foto", and a resubmission keeps only the photo it sends (v2) — source: decision of the product owner, 2026-12-10 (redesign).
+
 When a rejected card is corrected and submitted again (PRD §6.3), the submission MUST be able to: upload a new photo, which replaces the previous one; remove the one it had, by checking the "Dejar mi ficha sin foto" checkbox; or leave it as it is, by neither choosing a file nor checking the checkbox. Every time a photo stops being on the card —because it was replaced or because it was removed—, its files MUST be deleted from the storage, not just unlinked from the card (PRD §8: deletion is real). The owner MUST see the same usual thank-you screen and the system MUST NOT tell them anything about the previous rejection or about the photo they had.
 
 #### Scenario: changing the photo on resubmission
@@ -1468,3 +1470,181 @@ The resubmission of a rejected card MUST still set the date and the reason of it
 
 - **WHEN** the owner corrects a rejected card and sends it again
 - **THEN** the card is back in review with no rejection, its previous rejection holds the date and the reason it had, and the owner sees the usual thank-you page
+
+### Requirement: The registration is one form in five numbered blocks, beside how it works (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `base-layout`, "A form shows each error with a border, an icon and text, and its answer with errors opens with a summary that takes the focus (v2)". It amends several requirements:
+
+- "Public registration page on a single screen": the form is still one form on one screen, grouped in blocks.
+- "Required and optional form fields": the helps of four fields, and the category as option cards ("The category is chosen from option cards (v2)").
+- "The registration page of a locality lives under it, and lands on its thank-you page (v2)": the phrase under the `h1`.
+- "Turnstile is checked on the server, fails closed and has a switch in the database (v2)": where a refused submission says so.
+
+The fields, their labels, their limits, their checks, their order of checks and their error messages do not change.
+
+**The page.** The registration page MUST show, under its `h1` "Registra tu negocio gratis", the phrase "Un par de minutos, sin cuenta ni contraseña. Solo lo marcado como opcional puedes dejarlo en blanco." It replaces "Llena este formulario en un par de minutos, sin cuenta ni contraseña. En cuanto lo revisemos, te contactamos por WhatsApp.". The form and an aside "Así funciona" follow. From a tablet the aside is a yellow column of 280px beside the form; on a phone it follows the form. The aside holds three numbered steps and the closing line "Gratis. Sin comisiones.":
+
+1. "Llenas este formulario" — "Sin cuenta ni contraseña."
+2. "Te escribimos por WhatsApp" — "Para confirmar que el negocio existe y que el número es tuyo."
+3. "Publicamos tu ficha" — "Te mandamos su link para que la compartas."
+
+**The blocks.** The form groups its fields in five numbered blocks, each a `fieldset` whose `legend` carries its number and name:
+
+1. **"Tu negocio"**: "¿Cómo se llama tu negocio?" and "¿A qué se dedica?".
+2. **"Cómo te contactan"**: "Tu WhatsApp (10 dígitos)", shown with the fixed prefix "+52" before the field, which is not part of the field's value, and the help "10 dígitos. Aquí te escribimos para confirmar y es el número que verán los vecinos."; and "Teléfono fijo (opcional)".
+3. **"Dónde estás"**: "Código postal" and "¿En qué colonia estás?", side by side from a tablet, with their helps; the field of a zone that does not appear; and "Dirección o referencias (opcional)", with the help "Si la escribes, se publica tal cual. Si atiendes desde tu casa, piénsalo: sin dirección solo se ve tu colonia."
+4. **"Cuéntales más"**, with the line "Todo opcional, pero ayuda a que te elijan.":
+   - "¿Qué ofreces? (opcional)", with the help "Las palabras que escribas aquí son las que encuentran los vecinos al buscar.";
+   - "Horario (opcional)", with its example and help;
+   - "Link de tu Facebook (opcional)";
+   - "¿Haces entregas o vas a domicilio? (opcional)", as a checkbox whose whole row is its target.
+5. **"Foto"**: "Foto de tu negocio (opcional)", as a file zone with its policy and nothing else ("The registration has no "Dejar mi ficha sin foto", and a resubmission keeps only the photo it sends (v2)").
+
+The consent block follows the blocks under the heading "Qué pasa con tus datos". Its simplified notice, its version line, its link "Lee el aviso de privacidad completo" and its checkbox keep their exact text. The redesign's summary of the notice in four bullets is not adopted: the simplified notice is part of the versioned notice (`legal-pages`), and rewording it would be a new version that every owner would have to accept again. Turnstile's widget follows while its switch is on. Then come the wine primary button "Registrar mi negocio", the full width of the form, and below it the note "Te escribimos por WhatsApp para confirmar antes de publicarlo."
+
+**Its errors.** An answer with field errors opens with the error summary of `base-layout`, headed "Revisa 1 dato para registrar tu negocio" or "Revisa <n> datos para registrar tu negocio". This amends "Every check of the registration form is the server's, with fixed limits (v2)": the summary takes the `autofocus`, not the first field with an error. Each field keeps its literal error next to it.
+
+A submission that Turnstile refused (`403`) MUST come back with a notice at the top that takes the focus, with "No pudimos comprobar que eres una persona" and "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» y, si sigue fallando, recarga la página.", and with everything the owner wrote. The message "No pudimos comprobar que eres una persona. Vuelve a intentarlo." stays only by the widget, for when `api.js` cannot load or there is no site key. The other errors of no field (`413`, `429`, `500`, `502`, `503`) show their existing messages in the same notice.
+
+#### Scenario: the page
+
+- **WHEN** an owner opens `/hidalgo/tizayuca/registro`
+- **THEN** they see "Registra tu negocio gratis", "Un par de minutos, sin cuenta ni contraseña. Solo lo marcado como opcional puedes dejarlo en blanco.", the five blocks "Tu negocio", "Cómo te contactan", "Dónde estás", "Cuéntales más" and "Foto", "Qué pasa con tus datos", "Registrar mi negocio" and "Así funciona" with its three steps
+
+#### Scenario: the WhatsApp prefix
+
+- **WHEN** an owner types "7719990101" after the "+52" shown before the field, or "+52 771 999 0101" in it
+- **THEN** both are saved as `7719990101`
+
+#### Scenario: the summary of a registration
+
+- **WHEN** the form comes back with three errors
+- **THEN** the focus is on "Revisa 3 datos para registrar tu negocio", whose three links lead to the fields in the order of the screen
+
+#### Scenario: Turnstile refused it
+
+- **WHEN** Turnstile refuses a registration
+- **THEN** the answer, `403`, opens with "No pudimos comprobar que eres una persona" and "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» y, si sigue fallando, recarga la página.", with the focus on that notice and every field as the owner wrote it
+
+### Requirement: The category is chosen from option cards (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends "Required and optional form fields", whose category was a closed list in a select, and its scenario "closed catalogue lists" for the category. The registration, the edit form and the panel's rectification form share it.
+
+"¿A qué se dedica?" MUST be a group of radio buttons drawn as option cards: a `fieldset` whose `legend` is "¿A qué se dedica?", with one option per category of the catalogue, in catalogue order. Each option shows the category's icon (decorative) and its name, and its whole card is its target, at least 44px tall. Every option is in view at once: two columns on a phone, four from a desktop. A new registration has none chosen. The edit and rectification forms open with the card's category chosen, and a form that comes back has the category it sent. Each option sends the category's slug, and the server checks it as before. Without a category the group shows "Elige una categoría" below its options, and the summary's link leads to its first option.
+
+The example inside "¿Qué ofreces?" follows the chosen option ("The "¿Qué ofreces?" example adapts to the chosen category"). With JavaScript, the registration form's script changes it as soon as an option is chosen, without erasing what was written. Without it, the generic example shows until the form comes back, and then the server writes the chosen category's.
+
+#### Scenario: the eight options
+
+- **WHEN** an owner opens the registration
+- **THEN** "¿A qué se dedica?" offers the 8 categories as option cards, with their icons and none chosen, all in view without opening anything
+
+#### Scenario: choosing one
+
+- **WHEN** the owner taps the card of "Servicios del hogar", with JavaScript on
+- **THEN** it is chosen, and "¿Qué ofreces?" shows "ej. plomería, destape de drenajes, bombas de agua"
+
+#### Scenario: the edit form
+
+- **WHEN** the owner of a card of "Belleza" opens their management link
+- **THEN** the card of "Belleza" is chosen
+
+### Requirement: The registration has no "Dejar mi ficha sin foto", and a resubmission keeps only the photo it sends (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). The checkbox only mattered to the resubmission of a rejected card, and it confused everyone else.
+
+It takes the place of "Resubmission after a rejection allows changing or removing the photo". It amends "The photo field explains the PRD §6.1 policy and opens the phone gallery", whose paragraph and scenario on "Dejar mi ficha sin foto" no longer apply to the registration. The edit form keeps the checkbox ("The edit of a card may change its photo, which reaches the card only when the edit is applied (v2)"), and so does the panel's rectification.
+
+The registration form MUST NOT offer "Dejar mi ficha sin foto" or any other way to remove a photo. Its photo field is the same for everyone, so it still gives away nothing about whether a number already had a card.
+
+A resubmission of a rejected card MUST leave the card with exactly the photo the submission sends, as it leaves every other field with what the submission sends:
+
+- **with a file**, the new photo, stored through `storePhoto` after every other check, replaces the card's photo;
+- **without a file**, the card ends up without a photo.
+
+Either way, a photo the card stops naming has its objects deleted after the save, through `removePhoto` with the environment's bucket, as a replaced photo is today. A deletion that fails does not fail the resubmission and leaves the objects to the orphan-photo sweep.
+
+The resubmission comes from an anonymous form that shows nothing of the rejected card, so the person sending it fills every field again. Keeping a photo they cannot see and did not send would publish, on approval, something the resubmission did not ask for. The rejection may also have been about that very photo. A resubmission refused by any check keeps the rejected card and its photo as they were.
+
+#### Scenario: no checkbox
+
+- **WHEN** an owner opens the registration form
+- **THEN** the photo block has the file field and its policy, and no "Dejar mi ficha sin foto"
+
+#### Scenario: a resubmission with a new photo
+
+- **WHEN** a rejected card with a photo is resubmitted with another photo
+- **THEN** the card ends up in review with the new photo, the objects of the earlier one are deleted, and the owner sees the usual thank-you page
+
+#### Scenario: a resubmission without a photo
+
+- **WHEN** a rejected card with a photo is resubmitted without a file
+- **THEN** the card ends up in review without a photo, and the objects of the photo it had are deleted
+
+#### Scenario: a refused resubmission
+
+- **WHEN** a resubmission with a photo is refused by the trap field, Turnstile, a field, the quota or its photo
+- **THEN** the rejected card keeps its data and its photo, and no new object is left stored
+
+### Requirement: The registration's thank-you page shows the steps that follow (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends "The registration page of a locality lives under it, and lands on its thank-you page (v2)", whose page showed the message as its `h1` and "Volver al inicio" and nothing else. It amends "A successful submission queues the business and shows the thank-you screen" in the same way: its message is now split between the `h1` and the text below it. Its title, its headers, its `noindex` and its address do not change.
+
+The thank-you page MUST show, in this order:
+
+- a yellow circle with a check mark, which is decorative;
+- the `h1` "¡Gracias! Tu negocio está en revisión";
+- the text "Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.";
+- an ordered list of three steps, the first marked as done in text and not by colour alone: "Recibimos tu registro", "Te escribimos por WhatsApp para confirmar tus datos" and "Publicamos tu ficha y te mandamos su link";
+- the secondary button "Volver al inicio", to the home of the locality.
+
+A resubmission sees the same page.
+
+#### Scenario: after registering
+
+- **WHEN** an owner's registration is received
+- **THEN** the `303` leads to `/hidalgo/tizayuca/registro/gracias`, which shows "¡Gracias! Tu negocio está en revisión", "Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.", the three steps with the first done, and "Volver al inicio"
+
+### Requirement: The edit page shows the card's photo, and its form keeps the registration's fields in four blocks (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends several requirements:
+
+- "The management link opens the card in edit mode with the same prefilled form": how the form is grouped.
+- "The edit mode of a locality lives under it, and lands on its confirmation (v2)": what the page reads, and the confirmation's `h1`.
+- "Sending the edit does not touch the public card: it creates a pending edit": the confirmation's message, now split between the `h1` and the text below it.
+
+The edit form stays the registration's, with its fields, checks, messages, Turnstile and quotas. The edit mode keeps its headers, its `noindex, nofollow` and its referrer policy.
+
+**The page.** The edit page MUST show, in this order:
+
+- a link "Ver mi ficha" to the card's current public address;
+- the `h1` "Edita tu ficha";
+- its phrase "Cambia lo que necesites y lo revisamos antes de publicarlo. Mientras tanto tu ficha sigue como está.";
+- the form, in four unnumbered blocks:
+  - **"Lo básico"**: name, category, WhatsApp, landline;
+  - **"Dónde está"**: postal code, zone, the field of a zone that does not appear, address or references;
+  - **"Detalles"**: "¿Qué ofreces?", opening hours, Facebook, delivery;
+  - **"Foto"**.
+- the note on the privacy notice, which takes the consent block's place;
+- "Enviar cambios", and next to it the link "Cancelar", which leads to the card's public address too.
+
+**Its photo.** The block "Foto" MUST show the card's photo as it is published, its `card` variant through `businessPhoto`, with "Foto de <nombre del negocio>". A card without a photo shows its initials on its category's colour, with "Ahora no tiene foto" and "En el directorio se muestran sus iniciales." Then come the photo field, its policy and "Dejar mi ficha sin foto". A new photo of a waiting edit is never shown: no page outside the panel names a photo that is not published. The page MAY read the card's photo key for this alone, and still reads nothing else outside the form.
+
+**Its errors.** An answer with field errors opens with the error summary of `base-layout`, headed "Revisa 1 dato para enviar tus cambios" or "Revisa <n> datos para enviar tus cambios". A submission that Turnstile refused comes back with the notice of the registration, whose second line says «Enviar cambios» instead of «Registrar mi negocio».
+
+**The confirmation.** It MUST show the circle of the registration's thank-you page, the `h1` "¡Gracias! Ya recibimos tus cambios", the text "Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está." and the secondary button "Volver al inicio". The redesign's "Ver mi ficha" is not adopted there: the confirmation carries no token and reads nothing, so it does not know the card.
+
+#### Scenario: the edit page
+
+- **WHEN** the owner of a published card with a photo opens their management link
+- **THEN** they see "Ver mi ficha", "Edita tu ficha", the four blocks prefilled, their photo in "Foto" with "Dejar mi ficha sin foto", "Enviar cambios" and "Cancelar"
+
+#### Scenario: a card without a photo
+
+- **WHEN** the owner of a card without a photo opens their link
+- **THEN** "Foto" shows their initials, "Ahora no tiene foto" and "En el directorio se muestran sus iniciales."
+
+#### Scenario: the confirmation
+
+- **WHEN** the owner sends their changes
+- **THEN** the confirmation shows "¡Gracias! Ya recibimos tus cambios", its text and "Volver al inicio", and carries nothing of the card

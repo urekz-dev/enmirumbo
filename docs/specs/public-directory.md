@@ -1882,3 +1882,320 @@ In "The listing card brings the essentials and WhatsApp without extra taps", "Th
 
 - **WHEN** a card with a photo is opened on the dev server or the preview
 - **THEN** its photo comes from `/_media/photos/<photo key>/…` of the same origin, and its preview from that address made absolute with `SITE_URL`
+
+### Requirement: The home of a locality opens with its search, then its categories, its sports and the call to register (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); ADR 0022. It amends several requirements:
+
+- "The home page shows the 8 categories as large buttons": the grid, the icons, and what must be in view without scrolling.
+- "Highlighted "Deporte en Tizayuca" block on the home page": the text of its entry.
+- "Search box on the home page that works without client-side JavaScript": its examples.
+- "The home of a locality lives under it and names it from the record (v2)": the icons, which stop being emojis.
+- `base-layout`, "Home of the site inside the layout, with the entry to registration": the style of the registration entry, which stops being green.
+
+Every text that names the locality keeps reading it from the locality record.
+
+The home of a locality MUST show, in this order:
+
+1. **The hero**, on a yellow band the full width of the page:
+   - the `h1` "¿Qué necesitas en {municipio}?";
+   - the phrase "Encuentra negocios y servicios de aquí cerquita y contáctalos directo por WhatsApp.";
+   - the search box, with its visible label "Busca lo que necesitas", a rounded field with a search icon, and the wine primary button "Buscar", the home's only wine button;
+   - "Por ejemplo:" and three links, "plomero", "tacos" and "futbol infantil", each to the results page of the locality with that query (`?q=plomero`, `?q=tacos`, `?q=futbol+infantil`).
+
+   From 960px wide a decorative illustration sits beside the hero: a point, a dotted route and a pin with the label "aquí cerquita". It is hidden from screen readers and absent on narrower screens.
+
+2. **"Busca por categoría"**, an `h2` over the 8 categories as tiles. Each tile is one link to its category's listing, with the category's icon from the site's sprite on the category's background colour, and the name exactly as the catalogue writes it. The grid has one column on a 390px phone, two on a tablet and four on a desktop.
+3. **"Deporte en {municipio}"**, an `h2` on a peach block, with the sports icon at 88px (decorative). It keeps the phrase "Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan." and the secondary button "Ver clubes y escuelas", which leads to the listing of "Clubes y escuelas deportivas".
+4. **The call to register**, on a wine band:
+   - the `h2` "¿Tienes un negocio en {municipio}?";
+   - the text "Regístralo gratis en un par de minutos, sin cuenta ni contraseña. Te escribimos por WhatsApp para confirmar y lo publicamos.";
+   - the yellow button "Registra tu negocio gratis", with ink text, to the registration page of the locality.
+
+On a 390px phone the search box MUST be in view without scrolling. The categories follow the hero and no longer need to be in view at once. The search box still stacks its field over its button on a phone.
+
+#### Scenario: the home of Tizayuca
+
+- **WHEN** a resident opens `/hidalgo/tizayuca` on a 390px phone
+- **THEN** they see on yellow "¿Qué necesitas en Tizayuca?", the phrase, the search box with "Buscar" and "Por ejemplo:" with its three links, without scrolling, and then "Busca por categoría", "Deporte en Tizayuca" and "¿Tienes un negocio en Tizayuca?"
+
+#### Scenario: an example search
+
+- **WHEN** the resident taps "futbol infantil"
+- **THEN** they reach `/hidalgo/tizayuca/buscar?q=futbol+infantil`
+
+#### Scenario: the tiles
+
+- **WHEN** the categories are reviewed at 390px and at desktop width
+- **THEN** they are in one column on the phone and in four on the desktop, each tile is one link of at least 44px with its icon hidden from screen readers, and no emoji is shown
+
+#### Scenario: the registration entry
+
+- **WHEN** the owner of a business reaches the wine band
+- **THEN** they read "¿Tienes un negocio en Tizayuca?" and the text, and "Registra tu negocio gratis" is a yellow button with ink text that leads to `/hidalgo/tizayuca/registro`, never green
+
+#### Scenario: another locality
+
+- **WHEN** the home of a fixture locality is rendered
+- **THEN** its heading, its sports block and its registration band name that locality's municipality, its example searches submit to its own results page, and "Tizayuca" appears nowhere
+
+### Requirement: One results template serves the category, the trades, the zone and the search (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). One template renders four lists: the category listing (with or without its zone filter), the trade page, the trade and zone page, and the results page. It amends their requirements on how the lists look. It does not change their addresses, headings, titles, canonicals, orders, empty-trade rules or pagination ("Directory lists show 20 cards per page, with "Ver más" to the next (v2)"), except where this requirement and "A list can keep only the businesses that deliver, with `domicilio=si` (v2)" say so.
+
+Each of the four lists MUST show, in this order:
+
+1. **A breadcrumb**: a `nav` whose last crumb is the current page as text with `aria-current="page"`, and whose other crumbs are links.
+   - Category: "Inicio" › the category.
+   - Trade: "Inicio" › the trade's category (`data-model`, "Each trade belongs to one category (v2)") › the trade's phrase.
+   - Trade and zone: "Inicio" › the category › the trade's phrase, leading to the trade page › the zone's display name.
+   - Search: "Inicio" › "Buscar".
+2. **The page's header**: the icon of the category at 72px (of the trade's category on a trade page, the search icon on the results page), decorative; the page's `h1` as its requirement writes it; and the count of the whole list, filters applied, inside `role="status"`: "1 negocio" or "<n> negocios".
+3. **A box of filters**, on white:
+   - the search box of the locality, labelled "Busca lo que necesitas", with "Buscar", which submits to the results page of the locality (on the results page it holds what the resident typed, as "Results page with the same cards as the listing" requires);
+   - the zone options of the page, as their requirements give them: query links on a category listing, path links on the trade pages, none on the results page;
+   - a separator, and the option "Solo a domicilio" ("A list can keep only the businesses that deliver, with `domicilio=si` (v2)").
+
+   The options are shown only when the list without filters has at least one card.
+
+4. **The list** of listing cards, in one column, and in two from 900px. "Ver más" follows it, a secondary button (never wine or green).
+5. **A help block** on cream:
+   - "¿No encuentras lo que buscas?", with "Mira en otra categoría:" and links to the other categories, in catalogue order;
+   - "¿Das este servicio?", with "Registra tu negocio gratis y que los vecinos te encuentren." and the link "Registra tu negocio" to the registration page of the locality.
+
+The search box of the filters searches the whole locality. The redesign's search inside the category ("Buscar dentro de {Categoría}") is not part of this change.
+
+The empty states keep their texts and are drawn as one empty state with an icon:
+
+- a category with no published card shows "Todavía no hay negocios publicados en esta categoría." and the primary button "Registra tu negocio gratis";
+- a search with no results shows `No encontramos negocios para "<lo que escribió el vecino>".`, then "Prueba con otra palabra o elige una categoría:" and the tiles of the 8 categories;
+- an empty trade page, or an empty trade and zone page, keeps its own text and links;
+- a list that its filters leave empty shows the state of "A list can keep only the businesses that deliver, with `domicilio=si` (v2)".
+
+#### Scenario: a category listing
+
+- **WHEN** a resident opens `/hidalgo/tizayuca/servicios-del-hogar` with three published cards
+- **THEN** they see "Inicio › Servicios del hogar", the category's icon, "Servicios del hogar en Tizayuca", "3 negocios" inside `role="status"`, the box with the search, "Todas las colonias" with the zones of those cards and "Solo a domicilio", the three listing cards and the help block
+
+#### Scenario: a trade and zone page
+
+- **WHEN** the resident opens `/hidalgo/tizayuca/plomeria-huicalco`
+- **THEN** the breadcrumb is "Inicio › Servicios del hogar › Plomería › Huicalco", whose "Plomería" leads to `/hidalgo/tizayuca/plomeria`, and the heading stays "Plomería en Huicalco, Tizayuca"
+
+#### Scenario: the search in the box
+
+- **WHEN** the resident types "cerrajero" in the box of a category listing and taps "Buscar"
+- **THEN** they reach `/hidalgo/tizayuca/buscar?q=cerrajero`, with the results of the whole locality
+
+#### Scenario: the count is of the list, not of the page
+
+- **WHEN** a listing with 25 published cards is opened at its second page
+- **THEN** the count says "25 negocios"
+
+### Requirement: A list can keep only the businesses that deliver, with `domicilio=si` (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends four requirements:
+
+- "Zone filter in the listing, without client-side JavaScript", whose options keep the filter;
+- "Directory lists show 20 cards per page, with "Ver más" to the next (v2)", whose pages count the filtered list;
+- `base-layout`, "Every page declares its title, description, canonical and share preview (v2)", on the canonical of a filtered list;
+- `base-layout`, "The sitemap lists the pages that exist, from the database (v2)", which lists no filtered address.
+
+**What it does.** The category listing (with or without its zone filter), the trade page, the trade and zone page and the results page of a query MUST offer the option "Solo a domicilio". It keeps only the published cards of the list whose business registered that it delivers or goes to the customer's home, the cards that show "A domicilio". The filter is the query parameter `domicilio` with the value `si`. Only a first and only `domicilio` whose value is exactly `si` turns it on. Any other value, an empty one, or a repeated parameter is no filter: the page answers as it would without it, never a 404, as an unknown zone does. The results page with an empty query offers no filter.
+
+**Its address.** In the address, `domicilio` follows the list's own parameter and comes before `pagina`:
+
+- `/servicios-del-hogar?domicilio=si`
+- `/servicios-del-hogar?colonia=huicalco&domicilio=si&pagina=2`
+- `/plomeria-huicalco?domicilio=si`
+- `/buscar?q=plomero&domicilio=si`
+
+The option is a link. Off, it leads to page 1 of the same list with `domicilio=si` added, keeping the zone or the query. On, it carries `aria-current="true"` and leads to page 1 without it. While the filter is on, every zone option keeps it, "Todas las colonias" included, and leads to page 1 of its zone with `domicilio=si`, on the category listing (`?colonia=<zona>&domicilio=si`) and on the trade pages (`/plomeria-huicalco?domicilio=si`). The zone options list only the zones with at least one published card of the page that delivers, so no zone option leads to an empty list. The `h1`, the title and the description do not change with the filter.
+
+**Its pages.** The count, the pages and "Ver más" count the filtered list. "Ver más" keeps the filter, and a `pagina` past the last page of the filtered list answers the site's 404, as without the filter.
+
+**When nothing delivers.** When the filter leaves page 1 empty, the page MUST show the empty state "No hay negocios con estos filtros". Under it goes "Prueba con otra colonia o quita el filtro de domicilio." on a page with zone options, or "Quita el filtro de domicilio para verlos todos." on the results page. Then comes the link "Quitar filtros", which leads to page 1 of the same list without `domicilio` and without `colonia`. A trade and zone page keeps its zone, which is its address, and a search keeps its query.
+
+**Search engines and measurement.** A list with the filter MUST declare as its canonical the address of the same list without its query, `colonia`, `domicilio` and `pagina` all removed: `/servicios-del-hogar`, `/plomeria`, `/plomeria-huicalco`. That is what a category listing with a zone filter already declares. The results page stays `noindex, follow` with no canonical. `sitemap.xml` never lists an address with `domicilio`. The measurement leaves the query out of every address it records, so the filter never reaches it.
+
+#### Scenario: only those who deliver
+
+- **WHEN** a resident opens `/hidalgo/tizayuca/servicios-del-hogar` with three published cards, two of which deliver, and taps "Solo a domicilio"
+- **THEN** they reach `/hidalgo/tizayuca/servicios-del-hogar?domicilio=si`, the list shows those two, "Solo a domicilio" carries `aria-current="true"`, and the count says "2 negocios"
+
+#### Scenario: with a zone
+
+- **WHEN** the resident, with the filter on, taps the zone "Huicalco"
+- **THEN** they reach `?colonia=huicalco&domicilio=si`, with the cards of Huicalco that deliver, and every zone offered has at least one
+
+#### Scenario: on a trade page
+
+- **WHEN** the resident turns the filter on at `/hidalgo/tizayuca/plomeria` and taps "Huicalco"
+- **THEN** they reach `/hidalgo/tizayuca/plomeria-huicalco?domicilio=si`
+
+#### Scenario: turning it off
+
+- **WHEN** the resident, on `?colonia=huicalco&domicilio=si&pagina=2`, taps "Solo a domicilio" again
+- **THEN** they reach `?colonia=huicalco`, page 1 of Huicalco without the filter
+
+#### Scenario: nothing delivers
+
+- **WHEN** the resident turns the filter on in a list where no card delivers
+- **THEN** the page answers 200 with "No hay negocios con estos filtros", its text and "Quitar filtros", which leads to the list without filters
+
+#### Scenario: a value that is not one
+
+- **WHEN** someone opens `?domicilio=1`, `?domicilio=` or `?domicilio=si&domicilio=si`
+- **THEN** the page shows the list without the filter, with status 200
+
+#### Scenario: the canonical
+
+- **WHEN** the canonical of `/hidalgo/tizayuca/servicios-del-hogar?colonia=huicalco&domicilio=si&pagina=2` is read
+- **THEN** it is the absolute URL of `/hidalgo/tizayuca/servicios-del-hogar`, and the page declares no `noindex`
+
+#### Scenario: the search
+
+- **WHEN** the resident searches "tacos" and turns the filter on
+- **THEN** they reach `/hidalgo/tizayuca/buscar?q=tacos&domicilio=si`, the heading is still `Resultados para "tacos"`, and the page stays `noindex, follow`
+
+### Requirement: The listing card shows the essentials, initials when there is no photo, and two ways out (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends "The listing card brings the essentials and WhatsApp without extra taps". The placeholder of a card without a photo stops being its category's emoji. The card leads to the public card from its name and from "Ver ficha" instead of from its whole surface. Its measurement, its message, its accessible names and its "A domicilio" tag stay. Every public list keeps rendering it, as `ListingCard.astro`.
+
+The listing card MUST show, in this order:
+
+- **The photo or the initials.** The photo of a published card, as a 64px square thumbnail of its `card` variant ("Each place shows the photo at its own size, from the address the server builds (v2)"). Without a photo, its initials on its category's background colour, in the same 64px square. The initials are the first letter of each of the first two words of the name that start with a letter, in capitals, and are hidden from screen readers. The photo keeps the alternative text "Foto de <nombre del negocio>".
+- **The name**, as a link to the business's public card.
+- **A line with the zone and the trade**: the zone's display name, " · ", and the card's first trade in catalogue order, or its category when it has no trade.
+- "¿Qué ofreces?" and the opening hours, each only when the business wrote it.
+- **The badges** "Verificado", on every card because every published card was verified, and "A domicilio" when it applies.
+- **The two ways out**: the green button "WhatsApp", which opens the conversation directly, and the link "Ver ficha", which leads to the public card. Their accessible names are "Escribir por WhatsApp a <nombre del negocio>" and "Ver ficha de <nombre del negocio>".
+
+Nothing in the card is forced onto one line, and the thumbnail never stretches. The WhatsApp button keeps the event `whatsapp-listing` with its two properties ("Only the WhatsApp buttons of the card and the listing card are measured (v2)").
+
+#### Scenario: a card without a photo
+
+- **WHEN** the resident sees "Cerrajería La Llave Inventada", of "Servicios del hogar", without a photo
+- **THEN** they see "CL" on the background colour of "Servicios del hogar", which is not announced, and no emoji
+
+#### Scenario: the line of the zone and the trade
+
+- **WHEN** a card in Atempa has the trade "Electricidad", and another in Huicalco of "Servicios del hogar" has no trade
+- **THEN** their lines read "Atempa · Electricidad" and "Huicalco · Servicios del hogar"
+
+#### Scenario: the two ways out
+
+- **WHEN** the resident taps "WhatsApp" and, on another card, "Ver ficha"
+- **THEN** the first opens the conversation with the prefilled message, and the second leads to that business's card
+
+### Requirement: The card leads with its cover, says what it offers, where and when, and keeps WhatsApp at hand on a phone (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends four requirements:
+
+- "Contact buttons on the card with WhatsApp as the main action": the label of the WhatsApp button, the label of "Llamar", and the layout of the contacts.
+- "The card shows the business photo when it has one": a card without a photo now shows a cover of its category.
+- "Business card at its own URL with the registered information and the verified seal": the sections.
+- "From the card the pages of its trades are reached": the trades are shown as badges.
+
+Its measurement, its 404s, its structured data, its metadata and "Perdí mi enlace" do not change, and "Reportar este negocio" and "¿Es tu negocio?" still come after the contact block.
+
+The card MUST show, in this order:
+
+1. **The breadcrumb** "Inicio" › the category › the business's name.
+2. **The cover.** The business's photo (`full` variant), cropped 16:5 on a desktop and 4:3 on a phone, with its alternative text. Without a photo, a block of the category's background colour with the initials, large, and the decorative dotted route. That block is hidden from screen readers and says nothing about a photo.
+3. **The name and the badges.** The name as the only `h1`. Then the badges "Negocio verificado", "A domicilio" when it applies, and each assigned trade as a link to its trade page, at least 44px tall. Then the note "Verificado quiere decir que confirmamos que el negocio existe y que este número es de quien lo registró."
+4. **"Qué ofrece"**, an `h2`, when the business wrote it.
+5. **"Dónde y cuándo"**, an `h2`, with one row per datum the business has, each with its icon:
+   - "Colonia": the zone's display name, a comma and the municipality, read from the locality ("Huicalco, Tizayuca"), or the free text of "Otra";
+   - "Dirección o referencias";
+   - "Horario".
+6. **"Contáctalo"**, an `h2` over the contact block:
+   - the green button "Escribir por WhatsApp", the full width of the block and 56px tall, which replaces "Enviar WhatsApp" as the label of the card's WhatsApp button, its accessible name included;
+   - "Llamar al fijo · <número>", only when the landline normalizes to 10 digits, the number grouped as "771 999 0151";
+   - "Cómo llegar", only with an address or references;
+   - the link to the page the business registered;
+   - the note "Al escribirle, el trato es directo entre tú y el negocio. enmirumbo no cobra ni interviene."
+
+   "Llamar al fijo" and "Cómo llegar" are secondary buttons. A landline that does not normalize stays as the text "Teléfono: <texto>", without a link. The link to the registered page keeps showing the real domain it leads to, "Ver su página (<dominio>)". The redesign's "Ver su página de Facebook" is not adopted, because a registered page need not be Facebook's (finding M4 of T-003).
+
+7. **On sand, after the contact block**: "Reportar este negocio", and the block "¿Es tu negocio?" with "Perdí mi enlace", whose behaviour does not change. It still opens WhatsApp to the locality's contact number. The redesign's "Recupera tu enlace para editarlo" is not built: a self-service recovery of the link would issue or send a management link without the panel, and only the panel issues one (`data-model`, "The management link is issued by the panel alone and resolved by its fingerprint (v2)").
+
+From 900px wide, the card has two columns: the content, and the contact block in a column of 320px beside it. Below 900px they stack in the order above. Below 900px the card MUST also show a bar fixed to the bottom of the screen: "Escribir por WhatsApp" and, when the call button exists, a round button whose accessible name is "Llamar al fijo". The page keeps room at its end so the bar never covers content.
+
+The bar's buttons are links of the server's HTML, positioned with CSS, with the same events as the contact block's: `whatsapp-card`, and `call` on a wrapper of the `tel:` link. "Escribir por WhatsApp" stays the most prominent control of the card.
+
+#### Scenario: a card without a photo
+
+- **WHEN** the resident opens the card of "Plomería Los Fontaneros Ficticios", which has no photo
+- **THEN** its cover is the colour of "Servicios del hogar" with "PL", which is not announced, and no text speaks of a photo
+
+#### Scenario: the contact block
+
+- **WHEN** the card of a business with a landline, an address and a page is opened
+- **THEN** "Contáctalo" holds "Escribir por WhatsApp", "Llamar al fijo · 771 999 0151", "Cómo llegar", "Ver su página (<dominio>)" and the note, in that order, and only the first is green
+
+#### Scenario: the bar on a phone
+
+- **WHEN** the card of a business with a landline is opened at 390px and scrolled to its end
+- **THEN** the bar with "Escribir por WhatsApp" and the call button stays at the bottom, covers no content, and works without JavaScript
+
+#### Scenario: the card's events
+
+- **WHEN** the resident taps the WhatsApp button of the bar and then the one of the contact block, with the measurement on
+- **THEN** both record `whatsapp-card` with the card's category and zone
+
+#### Scenario: the block "¿Es tu negocio?"
+
+- **WHEN** the owner taps "Perdí mi enlace"
+- **THEN** WhatsApp opens with the locality's contact number and the prefilled message, as before, and no link is sent by the site
+
+### Requirement: The report page shows its reasons as option cards, and its counter is an enhancement (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `base-layout`, "Each page carries only the scripts it names, and each script only adds to what works without it (v2)". It amends four requirements:
+
+- "Report mini-form without an account, with a closed-list reason and optional comment": the layout and the helps.
+- "Directory in Server Components, mobile-first and usable without JavaScript": the report page may carry its counter.
+- "The report submission confirms in plain Spanish and gives nothing away": the confirmation's `h1` and text.
+- "The report form lands on its thank-you page (v2)": the same.
+
+The validation, the quotas, the addresses and the messages of the report stay.
+
+**The form.** The report page MUST be at most 640px wide. It shows, in this order:
+
+- the link "Volver a la ficha";
+- the `h1` "Reportar este negocio";
+- a small card of the business: its initials, its name, and its zone and trade line as the listing card writes it;
+- the phrase "Dinos qué pasa y lo revisamos. No te pedimos ningún dato tuyo.";
+- the group "¿Qué pasa?", a `fieldset` of four option cards, none chosen, each with its help:
+  - "Ya cerró": "El negocio ya no existe o no atiende."
+  - "No es real": "Crees que la ficha es falsa."
+  - "Los datos están mal": "Número, horario o dirección equivocados."
+  - "Contenido ofensivo o inapropiado": "El texto o la foto no deberían estar aquí."
+- the comment "¿Nos quieres contar más? (opcional)", with its help "Máximo 300 caracteres.";
+- the wine primary button "Enviar reporte".
+
+**The counter.** The page MAY carry its counter script, which adds below the comment the count "<n> de 300 caracteres" inside `aria-live="polite"`, counted as the field's `maxlength` counts. Without it the help says the limit, and the server checks the comment as before.
+
+**Its errors.** A report without a reason comes back with the error summary of `base-layout`, headed "Revisa tu reporte", whose link leads to the first option. The group's error "Dinos qué pasa con este negocio" shows below the options.
+
+**The thank-you page.** It shows a yellow circle with a check mark, which is decorative, then the `h1` "Gracias por avisarnos", the text "Vamos a revisar este negocio." and the secondary button "Volver a la ficha", to the card's current address. Its title stays "Gracias por avisarnos", and it still says nothing about the card's reports or fate.
+
+#### Scenario: the form
+
+- **WHEN** the resident opens the report form of a card
+- **THEN** they see "Volver a la ficha", "Reportar este negocio", the small card, the phrase, the four option cards with their helps and none chosen, the comment with "Máximo 300 caracteres." and "Enviar reporte"
+
+#### Scenario: the counter
+
+- **WHEN** the resident types 12 characters in the comment with JavaScript on
+- **THEN** "12 de 300 caracteres" is announced politely; and with JavaScript off the help "Máximo 300 caracteres." is all there is, and the report is sent the same
+
+#### Scenario: no reason
+
+- **WHEN** the resident sends the form without a reason
+- **THEN** the focus is on the summary "Revisa tu reporte", whose link leads to "Ya cerró", and "Dinos qué pasa con este negocio" shows below the options
+
+#### Scenario: the thank-you page
+
+- **WHEN** a report is received
+- **THEN** its thank-you page shows "Gracias por avisarnos", "Vamos a revisar este negocio." and "Volver a la ficha"

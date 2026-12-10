@@ -44,6 +44,8 @@ AMENDED (rebrand approved by the founder on 2026-09-04, T-019): the brand of the
 
 ### Requirement: Palette and typography as reusable tokens with WhatsApp green as the primary action
 
+Superseded in v2 by The warm palette and the self-hosted fonts are tokens, with wine as the primary action and WhatsApp green only for WhatsApp (v2) — source: ADR 0022.
+
 The color palette and the typography MUST be defined as named tokens in the Tailwind configuration (`@theme` block of `globals.css`), so that future screens consume them by name and not with loose values. The WhatsApp green MUST exist as a token and be documented in the file itself as the primary action color of the site; no other palette token MUST compete with it as an action color.
 
 #### Scenario: the action green is tokenized and documented
@@ -223,6 +225,8 @@ The root route (`/`) MUST show the real home of the site inside the global layou
 - **THEN** no text, logo or link from the Next.js/Vercel template appears
 
 ### Requirement: 404 page in Spanish inside the layout
+
+Superseded in v2 by One not-found screen, with the search box of its locality (v2) — source: decision of the product owner, 2026-12-10 (redesign).
 
 The site MUST have its own "not found" page, in colloquial Mexican Spanish and inside the global layout, shown for any unknown URL and for the cases the directory marks as nonexistent (category or business). It MUST respond with a 404 status code, be headed with the literal text "No encontramos esta página", explain with the phrase "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita." and offer a link back with the text "Ir al inicio". It MUST NOT show technical details, template traces or links to nonexistent pages.
 
@@ -871,3 +875,239 @@ No page of the admin panel and no screen of the edit mode MUST load the measurem
 
 - **WHEN** a public page is added anywhere else
 - **THEN** it is measured in production with a Website ID, without touching any list
+
+### Requirement: The warm palette and the self-hosted fonts are tokens, with wine as the primary action and WhatsApp green only for WhatsApp (v2)
+
+Added in v2 — source: ADR 0022; decision of the product owner, 2026-12-10 (redesign). It takes the place of "Palette and typography as reusable tokens with WhatsApp green as the primary action". It amends "Base accessibility from PRD §8" where that requirement names the action green: the secondary button never uses wine or WhatsApp green as its fill, border or text. The primary action of a screen is its one wine button, except on the card, whose main action is the WhatsApp button (`public-directory`).
+
+Colours, type families, type sizes, spacing, radii and measures MUST be named tokens in the `@theme` block of `src/styles/global.css`. Each token has a comment that says what it is for, and screens MUST use tokens by name, never loose values. Tailwind's default palette stays off. The palette is warm:
+
+- ink for text, a muted text colour, wine and its dark variant;
+- coral, terracotta, orange, peach, and yellow with its hover;
+- the neutrals sand, cream, line and the page background, white, and the two text tones of the footer;
+- WhatsApp green with its hover and its text colour;
+- the error colours and a notice background;
+- one background colour per category of the catalogue.
+
+The roles of those colours:
+
+- **Wine** (`#A13A34`) is the primary action: the main button of a screen, links and highlighted text. A screen MUST have at most one wine primary button.
+- **WhatsApp green** (`#25D366`) MUST be used only by a control that opens WhatsApp, with its dark green text (7.5:1). No other button, badge, border, icon or text uses it, the "Negocio verificado" seal included. A control that opens WhatsApp MAY still be secondary when it is not the main contact (the panel's messages, "Perdí mi enlace").
+- **Small text** —any text below the size of a heading— MUST be ink, the muted text colour, wine, the error text colour or, on the footer's ink background, the footer's tones. Coral, terracotta, orange, peach and yellow are backgrounds and accents only, never the colour of a text.
+- **Contrast.** Every text and background pair in use MUST reach 4.5:1. The outlines of form controls and of the secondary button MUST reach 3:1 against the background they sit on, as "Base accessibility from PRD §8" requires. The redesign's field outline (`#CDB9A9`, 1.8:1 on the page background) does not reach it. So the outline token MUST be a darker warm tone that reaches at least 3:1 on the page background, on white and on cream. `test/scripts/design-tokens.test.ts` checks every pair.
+- **Type.** Headings MUST use Bricolage Grotesque, weights 600 to 800, and text MUST use Inter, weights 400 to 700, each followed by the system stack. The site MUST serve both fonts itself, never from another origin (ADR 0022):
+  - one WOFF2 file per family: the latin subset of the variable font, with only its weight axis;
+  - at most 100 KB for the two files together;
+  - each `@font-face` with `font-display: swap` and a metric-adjusted fallback face.
+
+  The content security policy does not change (`deployment`). No request leaves the site for a font, in any environment.
+
+#### Scenario: only tokens
+
+- **WHEN** the layout, the components and the pages are reviewed
+- **THEN** every colour, family, size and radius comes from a token, and a colour class that is not a token generates no CSS and fails the token test
+
+#### Scenario: green opens WhatsApp
+
+- **WHEN** every element of every page drawn in WhatsApp green is reviewed
+- **THEN** each one is a link that opens WhatsApp, and no badge, border, text or other button is green
+
+#### Scenario: one primary action
+
+- **WHEN** a screen other than the card is reviewed
+- **THEN** it has at most one wine primary button, and the card's main action is its green WhatsApp button
+
+#### Scenario: the control outline
+
+- **WHEN** the outline of an input, select, textarea, checkbox, radio or option card is checked against the page background, white and cream
+- **THEN** each ratio is at least 3:1, and `#CDB9A9` outlines no control
+
+#### Scenario: the fonts come from the site
+
+- **WHEN** any page is loaded in any environment
+- **THEN** the only font files requested are the two WOFF2 files of the site's own origin, and nothing is requested from `fonts.googleapis.com`, `fonts.gstatic.com` or any other origin for a font
+
+#### Scenario: the font budget
+
+- **WHEN** the built stylesheet is reviewed
+- **THEN** it declares two families, each with one WOFF2 file of the latin subset and `font-display: swap`, and the two files weigh 100 KB or less together
+
+#### Scenario: Spanish in the site's fonts
+
+- **WHEN** the home of Tizayuca renders "¿Qué necesitas en Tizayuca?" and a card renders a name with "ñ" and accents
+- **THEN** the site's fonts draw every character, and none falls back to another face
+
+#### Scenario: a font that does not arrive
+
+- **WHEN** a font file cannot load
+- **THEN** the page renders complete at once with the fallback face, and nothing waits for the font
+
+### Requirement: The header carries the logo and, inside a locality, the entries to search and to register (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); ADR 0022. It amends "Global layout with header and footer on every page" on what the header and the footer hold. That requirement's rules on when the footer links to the legal pages still apply.
+
+The logo MUST be the symbol of the brand —a dotted route from a point to a pin, decorative and hidden from screen readers— followed by the wordmark "enmirumbo", written as text in lowercase, with "mi" highlighted by colour. The wordmark MUST read as the one word "enmirumbo", in the page's text and to a screen reader: its parts carry no space or break between them. The brand guard of "No surface of the site names the previous brand or attaches the locality to the name" reads it as one word too.
+
+On a page of an active locality, the header MUST show:
+
+- the logo, linked to the home of the locality;
+- a link "Buscar" to the results page of the locality, without a query (`public-directory`, "The results page lives under its locality and names it from the record (v2)");
+- a link "Registra tu negocio" to the registration page of the locality.
+
+Each has a touch area of at least 44px. Outside a locality (the root, the legal pages, a 404 outside a locality) the header MUST carry the logo alone, linked to the root. The panel has its own header (`admin-review`, "The panel header names the sections a user may open, with the count of what waits (v2)").
+
+The footer MUST sit on the ink background, with the light variant of the logo. On a page of a locality it shows the line "Hecho para los vecinos de {municipio}, {estado}." and a link "Registra tu negocio" to the registration page of the locality. It shows the links "Aviso de privacidad" and "Términos y condiciones" where "Global layout with header and footer on every page" shows them. No part of the header or the footer needs JavaScript, and none wraps a word or overflows at 390px.
+
+#### Scenario: the header of Tizayuca
+
+- **WHEN** a resident opens any page under `/hidalgo/tizayuca`
+- **THEN** the header shows the logo, leading to `/hidalgo/tizayuca`, "Buscar", leading to `/hidalgo/tizayuca/buscar`, and "Registra tu negocio", leading to `/hidalgo/tizayuca/registro`
+
+#### Scenario: a header outside a locality
+
+- **WHEN** `/aviso-de-privacidad` or a 404 outside a locality is opened
+- **THEN** the header shows the logo alone, leading to `/`, and names no locality
+
+#### Scenario: the wordmark is one word
+
+- **WHEN** the text of the header is read by a screen reader or extracted from the HTML
+- **THEN** it reads "enmirumbo", and the symbol is not announced
+
+#### Scenario: the footer of a locality
+
+- **WHEN** the footer of a page of Tizayuca is read
+- **THEN** it shows "Hecho para los vecinos de Tizayuca, Hidalgo.", "Registra tu negocio", "Aviso de privacidad" and "Términos y condiciones" on the ink background, each link at least 44px tall
+
+### Requirement: Each page carries only the scripts it names, and each script only adds to what works without it (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); PRD §6.1; `deployment`, "Every response carries the security headers and the content security policy (v2)". It amends two requirements: `public-directory`, "Directory in Server Components, mobile-first and usable without JavaScript", for the report page; and `admin-review`, "The panel is operated from the phone and without unnecessary client JavaScript", for the deletion confirmation, the tasks and the zones.
+
+The site keeps working without JavaScript (PRD §6.1). The only exception stays the registration and edit forms while Turnstile's switch is on (`business-registration`). So every interactive detail of the redesign MUST either work without JavaScript or enhance a page that the server already renders complete.
+
+A script of a page MUST be a processed file that Astro bundles under `/_astro/`, never inline and never `is:inline`. It MUST NOT set a `style` attribute: it shows, hides and marks elements with classes, `hidden` and ARIA attributes. Each page MAY carry only the scripts this table names:
+
+| Page                                                               | Its scripts                                                                           | What the script adds                                                                                                                                                                         | What the page does without it                                                                                                                                                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Registration (`/{estado}/{municipio}/registro`)                    | the registration form's script; the Turnstile widget's script, while the switch is on | the example of "¿Qué ofreces?" for the chosen category; the zones narrowed by the postal code; the field of a zone that does not appear, shown only when chosen; "Enviando..." on the button | the generic example (or the chosen category's when the form comes back); every group of zones; that field always in view; with the switch on, the form cannot be sent and says why |
+| Edit (`/{estado}/{municipio}/editar/<token>`)                      | the same two                                                                          | the same                                                                                                                                                                                     | the same                                                                                                                                                                           |
+| Panel rectification (`/admin/registros/<id>/editar`)               | the registration form's script alone                                                  | the same, without Turnstile                                                                                                                                                                  | the same                                                                                                                                                                           |
+| Report form (`/{estado}/{municipio}/negocio/<slug>-<id>/reportar`) | the report's counter                                                                  | the live count "<n> de 300 caracteres"                                                                                                                                                       | the help "Máximo 300 caracteres." and the server's check                                                                                                                           |
+| Deletion confirmation (`/admin/registros/<id>/borrar`)             | the deletion's confirmation script                                                    | "Sí, borrar para siempre" disabled until the field says `BORRAR`                                                                                                                             | the button always enabled; the server checks the word                                                                                                                              |
+| Manual tasks (`/admin/tareas`)                                     | the tasks' UTC preview                                                                | the UTC instant updated as the date, time or time zone change                                                                                                                                | the UTC instant of the values shown, computed by the server, and "Ver hora UTC"                                                                                                    |
+| Zones (`/admin/colonias`)                                          | the zones' filter                                                                     | rows narrowed as the admin types                                                                                                                                                             | the search sent as a GET form                                                                                                                                                      |
+
+Every other page MUST carry no script of its own. Two scripts do not count: the JSON-LD data block of the card, which browsers never run, and Umami's script where the measurement is on. The error summary, the filters, the tabs, the disclosures, the card's bottom bar and every count are server HTML and CSS. `test/e2e/surfaces.spec.ts` MUST allow each script on its own page alone. It MUST fail when a crawled page carries a script that this table does not give it.
+
+#### Scenario: each enhancement without JavaScript
+
+- **WHEN** the report form, the deletion confirmation, the tasks and the zones are used with client JavaScript disabled
+- **THEN** each works through the server: a report is sent with its limit in view, a card is deleted after typing `BORRAR`, the UTC instant shows before and after running a task, and a search narrows the zones
+
+#### Scenario: no inline script
+
+- **WHEN** the HTML of every page is reviewed
+- **THEN** no `<script>` has inline code except the JSON-LD data block, and no element has a `style` attribute
+
+#### Scenario: a script out of its page
+
+- **WHEN** a page outside the table carries a script of the site, or a page of the table carries one the table does not give it
+- **THEN** `test/e2e/surfaces.spec.ts` fails naming the page
+
+### Requirement: A form shows each error with a border, an icon and text, and its answer with errors opens with a summary that takes the focus (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); PRD §6.1. It amends three requirements of `business-registration` on where the focus goes: "Form states and registration accessibility", "The server validates every field and returns per-field errors in Spanish" and "Every check of the registration form is the server's, with fixed limits (v2)". The summary takes the focus, not the first field with an error.
+
+This applies to four forms: the registration, the edit form of the management link, the report form, and the panel's rectification form, which shares the registration's fields. Each field MUST read, in this order, its label, its control, its help and its error:
+
+- Every label MUST be bound to its control (`for` and `id`). "(opcional)" goes inside the label of an optional field.
+- A group of options (option cards, radios, checkboxes) MUST be a `fieldset` with its `legend`.
+- The help MUST be tied to its control with `aria-describedby`.
+
+A field with an error MUST carry `aria-invalid="true"` and an `aria-describedby` that names its error. Its outline shows in the error colour, thicker than at rest. Its error shows below it, as text in the error text colour after the error icon, which is decorative. Colour is never the only signal.
+
+An answer with field errors MUST render an error summary above the form: an element with `role="alert"`, `tabindex="-1"` and `autofocus`, so that the browser puts the focus on it without JavaScript. The summary holds:
+
+- a heading, whose text each form's specification gives;
+- a list with one link for each field with an error, in the order of the screen. Each link's text is that field's error message, and it leads to the field's `id`, or for a group to its first option.
+
+Some errors belong to no field: Turnstile refused the submission, the quota is over, the form could not be saved, the body was too large, the photo could not be processed, or the server was busy. Each MUST show as a notice with its message in the same element, with the same focus, and marks no field. An answer MUST carry exactly one element with `autofocus`. A form without errors carries no summary.
+
+#### Scenario: the summary takes the focus without JavaScript
+
+- **WHEN** the registration comes back with errors in the name and the WhatsApp, with client JavaScript disabled
+- **THEN** the focus is on the error summary, whose list has two links, "Escribe el nombre de tu negocio" and "Revisa tu número de WhatsApp: deben ser 10 dígitos", in that order
+
+#### Scenario: a link of the summary
+
+- **WHEN** the owner follows the link of the WhatsApp error
+- **THEN** the focus reaches the WhatsApp field, which is announced with its label, its help and its error
+
+#### Scenario: not by colour alone
+
+- **WHEN** a field with an error is reviewed
+- **THEN** it carries `aria-invalid="true"`, its outline is the error colour and thicker, and its error is text after an icon, tied to it with `aria-describedby`
+
+#### Scenario: a group with an error
+
+- **WHEN** the report form comes back without a reason
+- **THEN** the summary's link leads to the first option of "¿Qué pasa?", and the group's error shows below its options
+
+#### Scenario: an error of no field
+
+- **WHEN** Turnstile refuses a registration
+- **THEN** the notice of that refusal takes the focus at the top of the form, no field is marked invalid, and what the owner wrote is still there
+
+### Requirement: Touch targets, focus, the current place and changing counts are explicit in the markup (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); PRD §8. It extends the 44px rule of "Base accessibility from PRD §8" and of `admin-review`, "The panel is operated from the phone and without unnecessary client JavaScript", to every screen.
+
+- Every link, button, field and option of every screen MUST measure at least 44px in its smaller dimension. For a checkbox, a radio or an option card, the whole row of its label is the target.
+- Every focusable element MUST show a visible focus indicator in wine. No style removes it without a replacement.
+- A navigation MUST mark where the visitor is with `aria-current="page"`. That covers the panel's navigation and its tabs, the tabs of the legal pages, and the last crumb of a breadcrumb, which is text, not a link.
+- The filters of a list are links, so that they work without JavaScript and each zone keeps its own address. The active option MUST carry `aria-current="true"` and a visible mark that is not colour alone. The redesign asked for `aria-pressed`, but that attribute belongs to toggle buttons, and a link that changes the address is not one.
+- A count that changes with a filter or a search MUST be inside an element with `role="status"`. That covers the count of a results page, of the panel's list and of the zones.
+- Icons MUST come from the site's SVG sprite, decorative and hidden from screen readers (`aria-hidden="true"`). No emoji is used as an icon. A badge says what it means in text.
+
+#### Scenario: an option row
+
+- **WHEN** the owner taps anywhere on the row of "¿Haces entregas o vas a domicilio? (opcional)", or on a category's option card, on a 390px phone
+- **THEN** the option is toggled, and the row is at least 44px tall
+
+#### Scenario: the active filter
+
+- **WHEN** a resident filters a listing by "Huicalco"
+- **THEN** that option carries `aria-current="true"` and a visible mark besides its colour, and the count, inside `role="status"`, counts the filtered list
+
+#### Scenario: no emoji
+
+- **WHEN** the HTML of every page is reviewed
+- **THEN** no icon is an emoji, and every icon is hidden from screen readers
+
+### Requirement: One not-found screen, with the search box of its locality (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It takes the place of "404 page in Spanish inside the layout". Its title and its lack of canonical stay those of "Every page declares its title, description, canonical and share preview (v2)". Its headers stay those of the place it answers in, the panel's and the edit mode's included.
+
+Every address the site answers with 404 MUST answer one screen, inside the layout, with status 404 and no technical detail. That covers an unknown address, a card that is not published or no longer exists, a slug in no catalogue, a page past the last and an inactive locality. The screen shows a decorative illustration of the route with its pin crossed out, hidden from screen readers, and the heading "No encontramos esta página" as its only `h1`.
+
+Inside an active locality (any address under its `/{estado}/{municipio}/`), the screen MUST show, in this order:
+
+- the text "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita. Búscalo de nuevo:";
+- the search box of the locality, labelled "Busca lo que necesitas", with the button "Buscar": a GET form to the results page of the locality;
+- the link "O ve al inicio y elige una categoría", to the home of the locality.
+
+Outside an active locality —the root, an unknown or inactive state or municipality, the panel— there is no locality to search in. There the screen MUST say "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.", offer the link "Ir al inicio" to the root, and name no locality.
+
+#### Scenario: a card that no longer exists
+
+- **WHEN** someone opens the address of a deleted card of Tizayuca
+- **THEN** the answer is 404 with "No encontramos esta página", "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita. Búscalo de nuevo:", the search box, which submits to `/hidalgo/tizayuca/buscar`, and "O ve al inicio y elige una categoría", leading to `/hidalgo/tizayuca`
+
+#### Scenario: an unknown address outside a locality
+
+- **WHEN** someone opens `/hidalgo/inventado/plomeria` or `/admin/registros/nada`
+- **THEN** the answer is 404 with the heading, the sentence without "Búscalo de nuevo:", no search box and "Ir al inicio", and no locality is named
+
+#### Scenario: the same screen everywhere
+
+- **WHEN** a 404 of an unknown card and a 404 of an unknown slug of the same locality are compared
+- **THEN** their bodies are the same screen, and neither says which of the two cases it was
