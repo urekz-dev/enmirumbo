@@ -54,6 +54,10 @@ import { shareImage, type ShareImage } from "../lib/share-image.ts";
 import { documentTitle, SITE_NAME, siteDescription } from "../lib/site.ts";
 import { absoluteUrl } from "../lib/site-url.ts";
 import "../styles/global.css";
+// The text font, the same file global.css declares (Vite emits it once, under
+// /_astro/): preloaded so the browser asks for it with the stylesheet instead
+// of after reading it. The title font is used less, so it is not preloaded.
+import textFontUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 
 interface Props {
   /** The page's own title; the document shows it as "<title> — enmirumbo". */
@@ -109,6 +113,7 @@ const deploy = readDeployInfo(env);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {/* Only the explicit tel: links call; numbers in the text stay text. */}
     <meta name="format-detection" content="telephone=no" />
+    <link rel="preload" href={textFontUrl} as="font" type="font/woff2" crossorigin="anonymous" />
     <title>{pageTitle}</title>
     {metaDescription && <meta name="description" content={metaDescription} />}
     {noindex && <meta name="robots" content={closed ? "noindex, nofollow" : "noindex, follow"} />}
