@@ -1,0 +1,36 @@
+---
+// A numbered section of a long form: a fieldset whose legend carries the
+// number and the title. The number is decoration (the legend already names the
+// section); `optional` gives it the softer background of an optional section.
+interface Props {
+  title: string;
+  number?: number | undefined;
+  optional?: boolean;
+  class?: string | undefined;
+}
+
+const { title, number, optional = false, class: extra } = Astro.props;
+---
+
+<fieldset
+  class:list={[
+    "m-0 flex min-w-0 flex-col gap-5 rounded-block border border-line bg-white p-4 sm:p-6",
+    extra,
+  ]}
+>
+  <legend class="float-left flex w-full items-center gap-3 p-0 font-display text-xl font-bold text-ink">
+    {number !== undefined && (
+      <span
+        class:list={[
+          "inline-flex size-8 shrink-0 items-center justify-center rounded-full font-sans text-base",
+          optional ? "bg-category-restaurantes-y-fondas" : "bg-yellow",
+        ]}
+        aria-hidden="true"
+      >
+        {number}
+      </span>
+    )}
+    {title}
+  </legend>
+  <slot />
+</fieldset>

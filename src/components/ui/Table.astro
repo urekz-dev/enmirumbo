@@ -1,0 +1,31 @@
+---
+// The box of a data table (the panel's lists). On a phone a wide table
+// scrolls inside its box instead of widening the page; the box is a named,
+// focusable region so the keyboard can scroll it too. It styles the `table`
+// of its slot: header cells on cream, rows separated by lines. The table
+// itself, its `caption` and its `th scope` are the caller's.
+interface Props {
+  /** The region's name, such as "Negocios por revisar". */
+  label: string;
+  class?: string | undefined;
+}
+
+const { label, class: extra } = Astro.props;
+---
+
+<div
+  role="region"
+  aria-label={label}
+  tabindex="0"
+  class:list={[
+    "overflow-auto rounded-card border border-line bg-white text-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand",
+    "[&_table]:w-full [&_table]:border-separate [&_table]:border-spacing-0",
+    "[&_td]:border-b [&_td]:border-line [&_td]:px-5 [&_td]:py-3.5 [&_td]:text-left [&_td]:align-top",
+    "[&_th]:border-b [&_th]:border-line [&_th]:px-5 [&_th]:py-3.5 [&_th]:text-left [&_th]:align-top",
+    "[&_thead_th]:bg-cream [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:text-ink-muted",
+    "[&_tbody_th]:font-normal [&_tbody_tr:last-child>*]:border-b-0 [&_tbody_tr:hover>*]:bg-background",
+    extra,
+  ]}
+>
+  <slot />
+</div>
