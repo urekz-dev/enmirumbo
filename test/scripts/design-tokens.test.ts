@@ -18,7 +18,10 @@ const tokens = new Map(
     hex ?? "",
   ]),
 );
-const fontFaces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => body ?? "");
+const allFontFaces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => body ?? "");
+// The faces that load a file; the metric-adjusted fallbacks use `local()` only.
+const fontFaces = allFontFaces.filter((face) => /url\(/.test(face));
+const fallbackFaces = allFontFaces.filter((face) => !/url\(/.test(face));
 
 function token(name: string): string {
   const hex = tokens.get(name);
@@ -193,6 +196,30 @@ describe("Self-hosted fonts", () => {
       );
     },
   );
+
+  it("each font has a metric-adjusted local fallback, named in its stack right after it", () => {
+    const named = fallbackFaces.map((face) => /font-family:\s*"([^"]+)"/.exec(face)?.[1] ?? "");
+    expect(named.toSorted((a, b) => a.localeCompare(b))).toEqual([
+      "Bricolage Fallback",
+      "Inter Fallback",
+    ]);
+    expect(allFontFaces).toHaveLength(fontFaces.length + fallbackFaces.length);
+    for (const face of fallbackFaces) {
+      // No file, no origin: only fonts already on the device.
+      expect(face).toMatch(/src:\s*local\(/);
+      expect(face).not.toMatch(/url\(|https?:|\/\//);
+      for (const descriptor of [
+        "size-adjust",
+        "ascent-override",
+        "descent-override",
+        "line-gap-override",
+      ]) {
+        expect(face).toMatch(new RegExp(`${descriptor}:\\s*[0-9.]+%;`));
+      }
+    }
+    expect(theme).toMatch(/--font-display:\s*"Bricolage Grotesque",\s*"Bricolage Fallback",/);
+    expect(theme).toMatch(/--font-sans:\s*Inter,\s*"Inter Fallback",/);
+  });
 
   it("the stylesheet loads no other font file or stylesheet: no subset beyond latin reaches the build", () => {
     expect([...css.matchAll(/url\(/g)]).toHaveLength(fontFaces.length);
