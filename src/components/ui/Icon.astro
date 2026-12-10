@@ -1,0 +1,29 @@
+---
+// An interface icon from the sprite (./icons.ts). Decorative by default,
+// hidden from screen readers, since a text next to it says what it means;
+// with `label` it is an image with that name, for an icon that stands alone.
+import { ICONS, type IconName, STROKE_ICON, symbolHref } from "./icons.ts";
+
+interface Props {
+  name: IconName;
+  /** sm 16px, md 20px (the default), lg 24px, xl 32px. */
+  size?: "sm" | "md" | "lg" | "xl";
+  /** The accessible name of an icon that stands alone. */
+  label?: string | undefined;
+  class?: string | undefined;
+}
+
+const SIZES = { sm: "size-4", md: "size-5", lg: "size-6", xl: "size-8" } as const;
+
+const { name, size = "md", label, class: extra } = Astro.props;
+---
+
+<svg
+  class:list={[STROKE_ICON, SIZES[size], extra]}
+  aria-hidden={label ? undefined : "true"}
+  role={label ? "img" : undefined}
+  aria-label={label}
+  focusable="false"
+>
+  <use href={symbolHref(ICONS[name])}></use>
+</svg>

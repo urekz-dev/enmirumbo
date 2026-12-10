@@ -1,0 +1,62 @@
+---
+// The logo: the symbol of the sprite (a route that ends in a pin) and the
+// word "enmirumbo", one word, lowercase, with "mi" highlighted.
+//
+// - `light` (the default): ink and brand, for light backgrounds.
+// - `dark`: for the footer's ink background, with "mi" and the pin in yellow.
+// - `symbol`: the symbol alone (app icon, small spaces), at least 24px.
+//
+// Its accessible name is "enmirumbo": the word itself, or, for the symbol
+// alone, its label. As a link (`href`) it is named by `label`, by default
+// "enmirumbo, ir al inicio". The sprite reads the colours of the symbol from
+// the --logo-* custom properties set here.
+import { LOGO_SYMBOL, symbolHref } from "./icons.ts";
+
+interface Props {
+  variant?: "light" | "dark" | "symbol";
+  /** Where the logo leads; without it, it is not a link. */
+  href?: string | undefined;
+  /** The accessible name of the link. */
+  label?: string | undefined;
+  class?: string | undefined;
+}
+
+const { variant = "light", href, label, class: extra } = Astro.props;
+
+const BRAND = "enmirumbo";
+const symbolOnly = variant === "symbol";
+const Element = href ? "a" : "span";
+const name = href ? (label ?? `${BRAND}, ir al inicio`) : symbolOnly ? BRAND : undefined;
+
+const COLOURS = {
+  light:
+    "text-ink [--logo-centro:var(--color-yellow)] [--logo-pin:var(--color-brand)] [--logo-punto:var(--color-brand)] [--logo-ruta:var(--color-brand)]",
+  symbol:
+    "text-ink [--logo-centro:var(--color-yellow)] [--logo-pin:var(--color-brand)] [--logo-punto:var(--color-brand)] [--logo-ruta:var(--color-brand)]",
+  dark: "text-footer-ink [--logo-centro:var(--color-ink)] [--logo-pin:var(--color-yellow)] [--logo-punto:var(--color-yellow)] [--logo-ruta:var(--color-peach)]",
+} as const;
+---
+
+<Element
+  href={href}
+  aria-label={name}
+  role={!href && symbolOnly ? "img" : undefined}
+  class:list={[
+    "inline-flex min-h-11 items-center gap-2 font-display text-2xl leading-none font-extrabold tracking-tight no-underline",
+    COLOURS[variant],
+    extra,
+  ]}
+>
+  <svg
+    class:list={["shrink-0", symbolOnly ? "size-10" : "size-8"]}
+    aria-hidden="true"
+    focusable="false"
+  >
+    <use href={symbolHref(LOGO_SYMBOL)}></use>
+  </svg>
+  {!symbolOnly && (
+    <span>
+      en<span class={variant === "dark" ? "text-yellow" : "text-brand"}>mi</span>rumbo
+    </span>
+  )}
+</Element>
