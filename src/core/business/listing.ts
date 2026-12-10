@@ -35,6 +35,14 @@ export interface ListingBusiness {
    * the server generated (ADR 0011).
    */
   photoKey: string | null;
+  /**
+   * What the redesigned listing card can also show when a listing brings it:
+   * a trade's name, what the business offers and its hours. No listing reads
+   * them yet, so the card leaves them out.
+   */
+  tradeName?: string | null | undefined;
+  whatYouOffer?: string | null | undefined;
+  openingHours?: string | null | undefined;
 }
 
 /**

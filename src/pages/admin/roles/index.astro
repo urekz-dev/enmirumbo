@@ -36,8 +36,8 @@ const input = roleInput(await managementForm(Astro.request));
 ---
 
 <BaseLayout title="Roles">
+  <PanelNavigation slot="panel-navigation" links={view.home?.links ?? []} />
   <div class="flex flex-col gap-6">
-    <PanelNavigation links={view.home?.links ?? []} />
     <h1 class="text-2xl font-bold">Roles</h1>
     <h2 class="text-xl font-bold">Crear un rol</h2>
     <RoleForm

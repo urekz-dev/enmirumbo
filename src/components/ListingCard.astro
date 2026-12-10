@@ -1,24 +1,30 @@
 ---
 // The listing card (docs/specs/public-directory.md, "The listing card brings
-// the essentials and WhatsApp without extra taps"): the photo slot, the name,
-// the zone, the "A domicilio" tag when it applies, and a green WhatsApp button
-// that opens the conversation directly, without going through the card. The
-// listings by category, by trade and by trade and zone, and the search
+// the essentials and WhatsApp without extra taps"; the TarjetaNegocio of the
+// redesign): the 64px photo slot, the name, the zone (and the trade, when the
+// listing brings it), what the business offers and its hours when the listing
+// brings them, the "Verificado" badge (a listing shows only published cards,
+// and every published card went through a human conversation, PRD §2), the "A
+// domicilio" badge when it applies, a WhatsApp button that opens the
+// conversation directly, without going through the card, and "Ver ficha".
+// The listings by category, by trade and by trade and zone, and the search
 // results, all render this one card, in a list that the page heads with its
 // `h1`, so the name is an `h2` ("Heading levels never skip (v2)").
 //
 // The rest of the card leads to the business's card with a stretched link:
 // the name is a link whose `::after` covers the whole card, and the WhatsApp
-// button sits above it (`z-10`), so no link is nested in another.
+// button and "Ver ficha" sit above it (`z-10`), so no link is nested in
+// another.
 //
-// The photo slot is square and keeps its proportion whatever the text beside
+// The photo slot is a fixed square and keeps its size whatever the text beside
 // it measures (`self-start`), so the card takes the same space with a photo or
 // without one, and nothing moves when the photo arrives. It shows the card's
 // photo ("Foto de <nombre>"), always its 400×400 `card` variant from the
-// address src/lib/media.ts builds, never the card page's `full` one; or the
-// placeholder when there is no photo, or what is stored is not a key the
-// server generated. Only the first row of a list loads its photo at once;
-// the rest load lazily ("Photo weight does not break the 4G budget").
+// address src/lib/media.ts builds, never the card page's `full` one; or, when
+// there is no photo or what is stored is not a key the server generated, the
+// business's initials over the colour of its category (ui/Initials),
+// decorative and not announced. Only the first row of a list loads its photo
+// at once; the rest load lazily ("Photo weight does not break the 4G budget").
 //
 // Measurement (docs/specs/base-layout.md, "Two product events and the
 // no-results tag are recorded, only in production (v2)"; public-directory, "Only the WhatsApp buttons of
@@ -33,10 +39,11 @@ import { whatsappLink } from "../core/business/contact.ts";
 import type { LocalityRef } from "../core/locality/paths.ts";
 import { env } from "cloudflare:workers";
 import { ANALYTICS_EVENTS, eventAttributes, type Analytics } from "../lib/analytics.ts";
-import { PRIMARY_BUTTON } from "../lib/buttons.ts";
 import { businessPhoto } from "../lib/media.ts";
-import HomeDeliveryTag from "./HomeDeliveryTag.astro";
-import PhotoPlaceholder from "./PhotoPlaceholder.astro";
+import Badge from "./ui/Badge.astro";
+import Button from "./ui/Button.astro";
+import Icon from "./ui/Icon.astro";
+import Initials from "./ui/Initials.astro";
 
 interface Props {
   business: ListingBusiness;
@@ -51,14 +58,17 @@ interface Props {
 const { business, locality, analytics, firstRow = false } = Astro.props;
 const photo = businessPhoto(env, business.photoKey, "card");
 const whatsapp = whatsappLink(business.whatsapp);
+const href = cardPath(locality, business);
+// The zone and the trade, when the listing brings them: "Huicalco · Plomería".
+const place = [business.zoneName, business.tradeName].filter(Boolean).join(" · ");
 const whatsappEvent = eventAttributes(analytics, ANALYTICS_EVENTS.whatsappListing, {
   locality,
   category: business.categorySlug,
 });
 ---
 
-<article class="relative flex gap-4 rounded-xl border border-line bg-background p-4">
-  <div class="relative aspect-square w-20 shrink-0 self-start overflow-hidden rounded-lg">
+<article class="relative flex items-start gap-4 rounded-card border border-line bg-white p-4 sm:p-5">
+  <div class="relative aspect-square w-16 shrink-0 self-start overflow-hidden rounded-card">
     {photo ? (
       <img
         src={photo.src}
@@ -70,28 +80,60 @@ const whatsappEvent = eventAttributes(analytics, ANALYTICS_EVENTS.whatsappListin
         class="h-full w-full bg-surface object-cover"
       />
     ) : (
-      <PhotoPlaceholder categorySlug={business.categorySlug} />
+      <div aria-hidden="true" class="h-full w-full" data-testid="photo-placeholder">
+        <Initials name={business.name} category={business.categorySlug} />
+      </div>
     )}
   </div>
-  <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-    <h2 class="font-semibold break-words text-ink">
-      <a href={cardPath(locality, business)} class="after:absolute after:inset-0">
-        {business.name}
-      </a>
-    </h2>
-    {business.zoneName && <p class="text-sm break-words text-ink-muted">{business.zoneName}</p>}
-    {business.homeDelivery && <HomeDeliveryTag />}
-    {whatsapp && (
-      <a
-        href={whatsapp}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Enviar WhatsApp a ${business.name}`}
-        class={`${PRIMARY_BUTTON} relative z-10 mt-1 w-fit px-4 py-2 text-sm`}
-        {...whatsappEvent}
-      >
-        WhatsApp
-      </a>
+  <div class="flex min-w-0 flex-1 flex-col gap-2.5">
+    <div class="flex flex-col gap-1">
+      <h2 class="font-display text-card font-bold break-words text-ink">
+        <a href={href} class="text-ink no-underline after:absolute after:inset-0 hover:text-brand">
+          {business.name}
+        </a>
+      </h2>
+      {place && (
+        <p class="flex items-start gap-1.5 text-help break-words text-ink-muted">
+          <Icon name="zone" size="sm" class="mt-0.5" />
+          <span class="min-w-0">{place}</span>
+        </p>
+      )}
+    </div>
+    {business.whatYouOffer && <p class="text-body break-words text-ink">{business.whatYouOffer}</p>}
+    {business.openingHours && (
+      <p class="flex items-start gap-1.5 text-help break-words text-ink-muted">
+        <Icon name="hours" size="sm" class="mt-0.5" />
+        <span class="min-w-0">{business.openingHours}</span>
+      </p>
     )}
+    <div class="flex flex-wrap gap-1.5">
+      <Badge variant="verified">Verificado</Badge>
+      {business.homeDelivery && <Badge variant="delivery">A domicilio</Badge>}
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {whatsapp && (
+        <Button
+          href={whatsapp}
+          variant="whatsapp"
+          size="sm"
+          icon="whatsapp"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Enviar WhatsApp a ${business.name}`}
+          class="relative z-10"
+          {...whatsappEvent}
+        >
+          WhatsApp
+        </Button>
+      )}
+      <a
+        href={href}
+        aria-label={`Ver la ficha de ${business.name}`}
+        class="relative z-10 inline-flex min-h-11 items-center gap-1 text-label font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+      >
+        Ver ficha
+        <Icon name="next" size="sm" />
+      </a>
+    </div>
   </div>
 </article>

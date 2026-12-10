@@ -18,11 +18,11 @@ const { title, number, optional = false, class: extra } = Astro.props;
     extra,
   ]}
 >
-  <legend class="float-left flex w-full items-center gap-3 p-0 font-display text-xl font-bold text-ink">
+  <legend class="float-left flex w-full items-center gap-3 p-0 font-display text-subsection font-bold text-ink">
     {number !== undefined && (
       <span
         class:list={[
-          "inline-flex size-8 shrink-0 items-center justify-center rounded-full font-sans text-base",
+          "inline-flex size-8 shrink-0 items-center justify-center rounded-full font-sans text-body",
           optional ? "bg-category-restaurantes-y-fondas" : "bg-yellow",
         ]}
         aria-hidden="true"

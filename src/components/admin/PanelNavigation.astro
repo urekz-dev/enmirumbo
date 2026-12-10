@@ -1,32 +1,80 @@
 ---
+// The sections of the panel (docs/specs/admin-review.md, "Panel navigation"):
+// "Inicio del panel", the sections the page passes (those the user may
+// open, src/core/access/home.ts) and "Salir", the same-host Cloudflare Access
+// logout, at least 44px tall like every entry. The section being shown is
+// `aria-current="page"`, read from the address.
+//
+// The sections are one data list (`sections`), so grouping them later (the
+// "Equipo y ajustes" tab) changes the list, not the markup. `pendingCount`,
+// when the page already has it, is shown after "Inicio del panel"; the
+// navigation never reads the database for it.
+//
+// Pages put it in the panel's header (src/components/SiteHeader.astro, slot
+// `panel-navigation` of src/layouts/BaseLayout.astro); the panel home lists
+// it in its body. Below 600px the entries stay in one row that scrolls inside
+// the navigation's own box, so the page never scrolls sideways; from 600px
+// they wrap. No client JavaScript.
 import { queuePath } from "../../core/review/paths.ts";
 import type { PanelLink } from "../../core/access/home.ts";
+import Badge from "../ui/Badge.astro";
+
 interface Props {
   links: readonly PanelLink[];
+  /** The number of pending items of the queue, only when the page already read it. */
+  pendingCount?: number | undefined;
 }
+
+interface Section {
+  href: string;
+  text: string;
+  count?: number | undefined;
+}
+
+const { links, pendingCount } = Astro.props;
+const sections: Section[] = [
+  { href: queuePath(), text: "Inicio del panel", count: pendingCount },
+  ...links.filter((link) => link.href !== queuePath()),
+];
+const here = Astro.url.pathname.replace(/\/+$/, "") || "/";
+
+/** Whether the page shown is the section's own or one under it (the queue only by itself). */
+function isCurrent(href: string): boolean {
+  const path = href.split("?")[0] ?? href;
+  if (path === queuePath()) return here === path;
+  return here === path || here.startsWith(`${path}/`);
+}
+
+const ENTRY =
+  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-label font-semibold no-underline";
 ---
 
-<nav aria-label="Secciones del panel" class="flex flex-wrap gap-x-5 gap-y-2">
-  <a
-    href={queuePath()}
-    class="inline-flex min-h-11 items-center px-2 font-semibold text-action-strong underline underline-offset-4"
-  >
-    Inicio del panel
-  </a>
-  {Astro.props.links
-    .filter((link) => link.href !== queuePath())
-    .map((link) => (
-      <a
-        href={link.href}
-        class="inline-flex min-h-11 items-center px-2 font-semibold text-action-strong underline underline-offset-4"
-      >
-        {link.text}
-      </a>
+<nav aria-label="Secciones del panel" class="max-w-full min-w-0">
+  <ul class="m-0 flex list-none items-center gap-1 overflow-auto p-1 min-[600px]:flex-wrap">
+    {sections.map((section) => (
+      <li class="shrink-0">
+        <a
+          href={section.href}
+          aria-current={isCurrent(section.href) ? "page" : undefined}
+          class={`${ENTRY} text-ink hover:bg-cream aria-[current=page]:bg-ink aria-[current=page]:text-background`}
+        >
+          {section.text}
+          {section.count !== undefined && (
+            <Badge variant="count">
+              {section.count}
+              <span class="sr-only">pendientes</span>
+            </Badge>
+          )}
+        </a>
+      </li>
     ))}
-  <a
-    href="/cdn-cgi/access/logout"
-    class="inline-flex min-h-11 items-center px-2 font-semibold text-action-strong underline underline-offset-4"
-  >
-    Salir
-  </a>
+    <li class="shrink-0">
+      <a
+        href="/cdn-cgi/access/logout"
+        class={`${ENTRY} text-ink-muted hover:bg-cream hover:text-ink`}
+      >
+        Salir
+      </a>
+    </li>
+  </ul>
 </nav>

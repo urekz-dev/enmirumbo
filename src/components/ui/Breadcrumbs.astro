@@ -21,7 +21,7 @@ const { items, label = "Ruta", class: extra } = Astro.props;
 const last = items.length - 1;
 ---
 
-<nav aria-label={label} class:list={["text-sm text-ink-muted", extra]}>
+<nav aria-label={label} class:list={["text-help text-ink-muted", extra]}>
   <ol class="m-0 flex list-none flex-wrap items-center gap-x-1.5 p-0">
     {items.map((item, index) => (
       <li class="flex items-center gap-1.5">

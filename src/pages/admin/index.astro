@@ -21,7 +21,10 @@
 // 3. Reads "Registros por revisar" and "Negocios reportados" of those
 //    localities, with the clock of this request, and the display names of
 //    their zones.
-// 4. Offers "Administrar colonias" to a user who manages the zones of a
+// 4. Puts the panel's sections in the header, with the number of pending
+//    items of the queue it already read (only for the whole queue, not a
+//    locality chosen in the filter).
+// 5. Offers "Administrar colonias" to a user who manages the zones of a
 //    locality (src/core/zones/scope.ts).
 import { env, waitUntil } from "cloudflare:workers";
 import PanelHome from "../../components/admin/PanelHome.astro";
@@ -105,14 +108,18 @@ const localityNames =
 ---
 
 <BaseLayout title={queueView ? QUEUE_HEADING : "Panel de enmirumbo"}>
+  {queueView && (
+    <PanelNavigation
+      slot="panel-navigation"
+      links={view.home.links.filter(
+        (link) =>
+          link.href === usersPath() || link.href === rolesPath() || link.href === TASKS_PATH,
+      )}
+      pendingCount={chosen === null ? rows.length : undefined}
+    />
+  )}
   {queueView ? (
     <div class="flex flex-col gap-6">
-      <PanelNavigation
-        links={view.home.links.filter(
-          (link) =>
-            link.href === usersPath() || link.href === rolesPath() || link.href === TASKS_PATH,
-        )}
-      />
       <ReviewQueue
         rows={rows}
         reported={reported}

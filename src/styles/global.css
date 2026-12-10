@@ -207,3 +207,23 @@
   --color-category-clubes-y-escuelas-deportivas: #f7d0d3;
   --color-category-otro: #f9d6cc;
 }
+
+/*
+ * Base rules of the redesign. Titles (h1 to h3) use the title font; a
+ * component's own utilities still win, since utilities come after this layer.
+ * Every link, button, summary and focusable element shows a visible wine
+ * focus ring when focused from the keyboard (WCAG 2.1, 2.4.7); components
+ * that draw their own ring keep it.
+ */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}

@@ -21,7 +21,7 @@ const hero = size === "hero";
 ---
 
 <div class:list={["flex min-w-0 flex-col gap-2", extra]}>
-  <label for={id} class="text-base font-semibold text-ink">
+  <label for={id} class="text-label font-semibold text-ink">
     {label}
   </label>
   <div class="relative flex">
@@ -38,8 +38,8 @@ const hero = size === "hero";
       class:list={[
         "min-w-0 flex-1 rounded-full bg-white pr-4 text-ink placeholder:text-ink-muted focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none",
         hero
-          ? "min-h-15 border-2 border-ink pl-13 text-lg"
-          : "min-h-13 border-[1.5px] border-control pl-11.5 text-base",
+          ? "min-h-15 border-2 border-ink pl-13 text-large"
+          : "min-h-13 border-[1.5px] border-control pl-11.5 text-body",
       ]}
     />
   </div>

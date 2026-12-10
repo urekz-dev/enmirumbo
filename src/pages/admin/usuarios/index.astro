@@ -35,8 +35,8 @@ const form = await managementForm(Astro.request);
 ---
 
 <BaseLayout title="Usuarios del panel">
+  <PanelNavigation slot="panel-navigation" links={view.home?.links ?? []} />
   <div class="flex flex-col gap-6">
-    <PanelNavigation links={view.home?.links ?? []} />
     <UsersScreen
       users={view.users}
       action={actions.admin.createUser.queryString}

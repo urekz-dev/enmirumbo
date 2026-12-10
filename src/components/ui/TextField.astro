@@ -83,11 +83,11 @@ const control = {
 
 const OUTLINE = error ? "border-2 border-error" : "border-[1.5px] border-control";
 const FOCUS = "focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none";
-const BOX = `w-full rounded-field bg-white text-base text-ink placeholder:text-ink-muted ${OUTLINE}`;
+const BOX = `w-full rounded-field bg-white text-body text-ink placeholder:text-ink-muted ${OUTLINE}`;
 ---
 
 <div class:list={["flex min-w-0 flex-col gap-2", extra]}>
-  <label for={id} class="text-base font-semibold text-ink">
+  <label for={id} class="text-label font-semibold text-ink">
     {label}
     {optional && <span class="font-normal text-ink-muted">(opcional)</span>}
   </label>
@@ -127,7 +127,7 @@ const BOX = `w-full rounded-field bg-white text-base text-ink placeholder:text-i
         type={type}
         value={value}
         placeholder={placeholder}
-        class="min-w-0 flex-1 border-0 bg-transparent px-3.5 text-base text-ink placeholder:text-ink-muted focus:outline-none"
+        class="min-w-0 flex-1 border-0 bg-transparent px-3.5 text-body text-ink placeholder:text-ink-muted focus:outline-none"
       />
     </div>
   ) : (
@@ -140,12 +140,12 @@ const BOX = `w-full rounded-field bg-white text-base text-ink placeholder:text-i
     />
   )}
   {help && (
-    <p id={helpId} class="text-sm leading-snug text-ink-muted">
+    <p id={helpId} class="text-help leading-snug text-ink-muted">
       {help}
     </p>
   )}
   {error && (
-    <p id={errorId} class="flex items-center gap-1.5 text-sm font-semibold text-error">
+    <p id={errorId} class="flex items-center gap-1.5 text-help font-semibold text-error">
       <Icon name="alert" size="sm" />
       {error}
     </p>

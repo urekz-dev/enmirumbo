@@ -12,6 +12,18 @@ AMENDED (founder's request: "el header se ve limpio con solo el wordmark"): the 
 
 AMENDED (rebrand approved by the founder on 2026-09-04, T-019): the brand of the site is **"enmirumbo"**, written as one word, always lowercase, and **no locality attached**. A compound form like "«brand» + Tizayuca" MUST NOT exist on any surface: where the geographic context is needed, it is written as a descriptor —"enmirumbo, el directorio de negocios de Tizayuca"— and from the second mention on, plain "enmirumbo" is used. Geography is what the site says about itself, not part of its name. The line "Hecho para los vecinos de Tizayuca, Hidalgo." does NOT change.
 
+AMENDED (redesign, EMR-TBD): the header shows the logo (the symbol of a route that ends in a pin and the word "enmirumbo") instead of the plain wordmark, still linked to the home and with no locality attached. On the pages of a locality it also carries two entries: "Buscar", to the results page of the locality, and "Registra tu negocio", to its registration form, drawn as the brand's (wine) button, never WhatsApp green; the entry of the page being shown is marked as current. Outside a locality (the coming-soon root, the legal pages, a root 404) there is no locality to search or register in, so the header is the logo alone. The footer is dark (ink), with the logo's dark variant. The pages of the panel get the panel's header instead: the logo with a "PANEL" tag, leading to `/admin`, and the panel's navigation when the page shows it (admin-review). Titles (`h1` to `h3`) use the title font, and every link and button shows a visible focus ring in the brand colour.
+
+#### Scenario: the header leads to the search and the registration of the locality
+
+- **WHEN** a resident opens any page of a locality
+- **THEN** the header shows the logo, linked to the home of the locality, "Buscar", linked to its results page, and "Registra tu negocio", linked to its registration form, as the brand's button
+
+#### Scenario: outside a locality the header is the logo alone
+
+- **WHEN** a visitor opens the coming-soon root, a legal page or a root 404
+- **THEN** the header shows only the logo, linked to the root
+
 #### Scenario: header with the wordmark
 
 - **WHEN** a resident opens any page of the site on their phone

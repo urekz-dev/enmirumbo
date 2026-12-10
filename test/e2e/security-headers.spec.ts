@@ -73,10 +73,10 @@ test("the pages load whole under the policy, without a single violation", async 
   });
   for (const path of ["/hidalgo/tizayuca", "/aviso-de-privacidad", "/no-existe", "/admin"]) {
     await page.goto(path);
-    // The stylesheet applied: the body takes the system font of the tokens.
+    // The stylesheet applied: the body takes the text font of the tokens.
     expect
       .soft(await page.evaluate(() => getComputedStyle(document.body).fontFamily), path)
-      .toMatch(/^system-ui,/);
+      .toMatch(/^Inter, system-ui,/);
   }
   expect(violations).toEqual([]);
 });

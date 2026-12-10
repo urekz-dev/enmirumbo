@@ -38,7 +38,7 @@ const errorId = `${id}-error`;
       {label}
       {optional && <span class="font-normal text-ink-muted">(opcional)</span>}
     </span>
-    {help && <span class="text-sm text-ink-muted">{help}</span>}
+    {help && <span class="text-help text-ink-muted">{help}</span>}
     <input
       type="file"
       id={id}
@@ -46,11 +46,11 @@ const errorId = `${id}-error`;
       accept={accept}
       aria-invalid={error ? "true" : undefined}
       aria-describedby={error ? errorId : undefined}
-      class="max-w-full min-w-0 text-sm text-ink-muted file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-2 file:border-brand file:bg-white file:px-4 file:font-bold file:text-brand focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      class="max-w-full min-w-0 text-help text-ink-muted file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-2 file:border-brand file:bg-white file:px-4 file:font-bold file:text-brand focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand"
     />
   </label>
   {error && (
-    <p id={errorId} class="flex items-center gap-1.5 text-sm font-semibold text-error">
+    <p id={errorId} class="flex items-center gap-1.5 text-help font-semibold text-error">
       <Icon name="alert" size="sm" />
       {error}
     </p>

@@ -23,7 +23,7 @@ interface Props {
 const { active = false, href, name, value, count, icon, class: extra } = Astro.props;
 
 const classes = [
-  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-control bg-white px-4.5 text-sm font-semibold text-ink no-underline hover:border-brand focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-background aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-background",
+  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-control bg-white px-4.5 text-label font-semibold text-ink no-underline hover:border-brand focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-background aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-background",
   extra,
 ];
 ---
@@ -32,7 +32,7 @@ const classes = [
   <a href={href} aria-current={active ? "page" : undefined} class:list={classes}>
     {icon && <Icon name={icon} size="sm" />}
     <slot />
-    {count !== undefined && <span class="text-xs font-bold opacity-75">{count}</span>}
+    {count !== undefined && <span class="text-mini font-bold opacity-75">{count}</span>}
   </a>
 ) : (
   <button
@@ -44,6 +44,6 @@ const classes = [
   >
     {icon && <Icon name={icon} size="sm" />}
     <slot />
-    {count !== undefined && <span class="text-xs font-bold opacity-75">{count}</span>}
+    {count !== undefined && <span class="text-mini font-bold opacity-75">{count}</span>}
   </button>
 )}

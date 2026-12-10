@@ -1,17 +1,19 @@
 ---
 // The 8 categories as large buttons that lead to their listings
 // (docs/specs/public-directory.md, "The home page shows the 8 categories as
-// large buttons", amended in the visual review batch 2): each with the name
-// as the database writes it and the decorative emoji of its category, in
-// catalogue order. The grid collapses: one column on the narrowest phones,
-// two on a normal phone and three from `sm` up; a long name wraps, and the
-// buttons of a row share their height. It adds no heading: the page that
-// shows it heads it (the home page with "Busca por categoría", the results
-// page with its own sentence). Every link is built with `localityPath`. No
-// client JavaScript.
+// large buttons"): each a tile with the decorative icon of its category on its
+// colour (ui/CategoryIcon), the name as the database writes it and an arrow,
+// in catalogue order. The grid collapses: one column on the narrowest phones,
+// two on a normal phone and three from `sm` up; on a phone the icon sits
+// above the name, and from `sm` beside it. A long name wraps, and the tiles
+// of a row share their height. It adds no heading: the page that shows it
+// heads it (the home page with "Busca por categoría", the results page with
+// its own sentence). Every link is built with `localityPath`. No client
+// JavaScript.
 import type { CatalogueEntry } from "../core/catalogue/root-urls.ts";
-import { categoryEmoji } from "../core/catalogue/category-emoji.ts";
 import { localityPath, type LocalityRef } from "../core/locality/paths.ts";
+import CategoryIcon from "./ui/CategoryIcon.astro";
+import Icon from "./ui/Icon.astro";
 
 interface Props {
   locality: LocalityRef;
@@ -22,17 +24,16 @@ interface Props {
 const { locality, categories } = Astro.props;
 ---
 
-<ul class="grid grid-cols-1 gap-3 min-[22rem]:grid-cols-2 sm:grid-cols-3">
+<ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[22rem]:grid-cols-2 sm:grid-cols-3 sm:gap-4">
   {categories.map((category) => (
     <li>
       <a
         href={localityPath(locality, category.slug)}
-        class="flex h-full min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 py-4 text-center text-sm font-semibold break-words text-ink transition-colors hover:border-control focus:ring-2 focus:ring-action-strong focus:outline-none"
+        class="flex h-full min-h-16 flex-col items-center justify-center gap-2 rounded-card border-[1.5px] border-line bg-white p-3 text-center text-body font-bold break-words text-ink no-underline transition-colors hover:border-brand sm:min-h-22 sm:flex-row sm:justify-start sm:gap-4 sm:p-4 sm:text-left"
       >
-        <span aria-hidden="true" class="text-2xl leading-none">
-          {categoryEmoji(category.slug)}
-        </span>
-        {category.name}
+        <CategoryIcon slug={category.slug} size="sm" class="sm:size-14 sm:rounded-card" />
+        <span class="min-w-0 sm:flex-1">{category.name}</span>
+        <Icon name="next" class="hidden text-brand sm:block" />
       </a>
     </li>
   ))}

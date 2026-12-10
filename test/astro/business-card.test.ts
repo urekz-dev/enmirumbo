@@ -457,7 +457,7 @@ describe("Each published card emits Schema.org LocalBusiness: the block", () => 
 
 describe("The listing card brings the essentials and WhatsApp without extra taps", () => {
   // Scenario: card content; scenario: the card leads to the public card
-  it("shows the name as an h2 linked to the card, the zone, the tag and the green WhatsApp button", async () => {
+  it("shows the name as an h2 linked to the card, the zone, the badges, the green WhatsApp button and the card's link", async () => {
     const html = await renderListing();
 
     expect(headings(html)).toEqual(["h2"]);
@@ -470,12 +470,38 @@ describe("The listing card brings the essentials and WhatsApp without extra taps
         "https://wa.me/527719990107?text=Hola%2C%20te%20vi%20en%20enmirumbo.%20%C2%BFMe%20das%20informes%3F",
         "WhatsApp",
       ],
+      ["/hidalgo/tizayuca/negocio/estetica-tijeras-de-mentira-uw3ffjy6fw", "Ver ficha"],
     ]);
     expect(visibleText(html).split("\n")).toEqual([
       "Estética Tijeras de Mentira",
       "Haciendas de Tizayuca",
+      "Verificado",
       "A domicilio",
       "WhatsApp",
+      "Ver ficha",
+    ]);
+    expect(anchor(html, "Ver ficha").tag).toContain(
+      'aria-label="Ver la ficha de Estética Tijeras de Mentira"',
+    );
+    expect(anchor(html, "Ver ficha").tag).toMatch(/\bz-10\b/);
+  });
+
+  it("shows the trade, what it offers and its hours only when the listing brings them", async () => {
+    const html = await renderListing({
+      tradeName: "Estilista",
+      whatYouOffer: "Cortes y peinados",
+      openingHours: "Lunes a sábado de 10 a 7",
+    });
+
+    expect(visibleText(html).split("\n")).toEqual([
+      "Estética Tijeras de Mentira",
+      "Haciendas de Tizayuca · Estilista",
+      "Cortes y peinados",
+      "Lunes a sábado de 10 a 7",
+      "Verificado",
+      "A domicilio",
+      "WhatsApp",
+      "Ver ficha",
     ]);
   });
 
@@ -503,20 +529,33 @@ describe("The listing card brings the essentials and WhatsApp without extra taps
   it("a business with no zone shows no empty line", async () => {
     expect(
       visibleText(await renderListing({ zoneName: null, zoneSlug: null })).split("\n"),
-    ).toEqual(["Estética Tijeras de Mentira", "A domicilio", "WhatsApp"]);
+    ).toEqual([
+      "Estética Tijeras de Mentira",
+      "Verificado",
+      "A domicilio",
+      "WhatsApp",
+      "Ver ficha",
+    ]);
   });
 
-  // Scenarios: the placeholder without a photo shows the category emoji; the
-  // photo is announced with the business name (the placeholder is not)
-  it("without a photo, the emoji of its category, hidden from screen readers", async () => {
+  // Scenarios: the placeholder without a photo shows the initials over the
+  // category's colour; the photo is announced with the business name (the
+  // placeholder is not)
+  it("without a photo, its initials over the colour of its category, hidden from screen readers", async () => {
     const placeholder = (html: string) =>
-      /<div aria-hidden="true"[^>]*data-testid="photo-placeholder"[^>]*>\s*<span[^>]*>([^<]*)<\/span>/.exec(
+      /<div aria-hidden="true"[^>]*data-testid="photo-placeholder"[^>]*>\s*<span class="([^"]*)"[^>]*>([^<]*)<\/span>/.exec(
         html,
-      )?.[1];
+      );
 
-    expect(placeholder(await renderListing())).toBe("💇");
-    expect(placeholder(await renderListing({ categorySlug: "servicios-del-hogar" }))).toBe("🔧");
-    expect(placeholder(await renderListing({ categorySlug: "categoria-nueva" }))).toBe("✨");
+    const beauty = placeholder(await renderListing());
+    expect(beauty?.[2]).toBe("ET");
+    expect(beauty?.[1]).toContain("bg-category-belleza");
+    expect(
+      placeholder(await renderListing({ categorySlug: "servicios-del-hogar" }))?.[1],
+    ).toContain("bg-category-servicios-del-hogar");
+    expect(placeholder(await renderListing({ categorySlug: "categoria-nueva" }))?.[1]).toContain(
+      "bg-category-otro",
+    );
   });
 
   // Scenarios: the card neither stretches nor squeezes; the layout does not
@@ -526,9 +565,12 @@ describe("The listing card brings the essentials and WhatsApp without extra taps
     const classes = [...html.matchAll(/class="([^"]*)"/g)].map(([, list = ""]) => list);
 
     expect(classes).toContain(
-      "relative aspect-square w-20 shrink-0 self-start overflow-hidden rounded-lg",
+      "relative aspect-square w-16 shrink-0 self-start overflow-hidden rounded-card",
     );
-    expect(classes.some((list) => list.includes("w-fit") && /A domicilio/.test(html))).toBe(true);
+    // The badges sit in a wrapping row, each an inline box of its own text.
+    expect(html).toMatch(
+      /<div class="flex flex-wrap gap-1\.5">[\s\S]*<span class="inline-flex[^"]*"[^>]*>[\s\S]*A domicilio\s*<\/span>/,
+    );
     expect(classes.flatMap(collapseProblems)).toEqual([]);
   });
 

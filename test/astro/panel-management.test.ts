@@ -5,6 +5,7 @@ import UsersScreen from "../../src/components/admin/UsersScreen.astro";
 import UserScreen from "../../src/components/admin/UserScreen.astro";
 import RoleForm from "../../src/components/admin/RoleForm.astro";
 import PanelHome from "../../src/components/admin/PanelHome.astro";
+import PanelNavigation from "../../src/components/admin/PanelNavigation.astro";
 import { LAST_SUPER_ADMIN } from "../../src/core/access/manage.ts";
 import { PERMISSIONS } from "../../src/core/access/permissions.ts";
 import { collapseProblems } from "../responsive-rules.ts";
@@ -188,5 +189,67 @@ describe("The users and roles screens (EMR-72)", () => {
     expect(html).not.toContain("/admin/roles");
     expect(html).not.toContain("Registros por revisar");
     noScript(html);
+  });
+});
+
+describe("Panel navigation", () => {
+  const links = [
+    { href: "/admin/usuarios", text: "Usuarios" },
+    { href: "/admin/roles", text: "Roles" },
+  ];
+  const anchors = (html: string) =>
+    [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes = "", inner = ""]) => ({
+      href: /href="([^"]*)"/.exec(attributes)?.[1],
+      current: /aria-current="page"/.test(attributes),
+      classes: /class="([^"]*)"/.exec(attributes)?.[1] ?? "",
+      text: inner
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    }));
+  const at = (path: string) => new Request(`https://enmirumbo.test${path}`);
+
+  it("marks the section shown as current, under its own address too, and ends with Salir", async () => {
+    const html = await container.renderToString(PanelNavigation, {
+      props: { links },
+      request: at("/admin/usuarios/abc"),
+    });
+    expect(anchors(html).map(({ href, current, text }) => [href, current, text])).toEqual([
+      ["/admin", false, "Inicio del panel"],
+      ["/admin/usuarios", true, "Usuarios"],
+      ["/admin/roles", false, "Roles"],
+      ["/cdn-cgi/access/logout", false, "Salir"],
+    ]);
+    for (const { classes } of anchors(html)) expect(classes).toMatch(/\bmin-h-11\b/);
+    expect(html).toContain('aria-label="Secciones del panel"');
+    noScript(html);
+  });
+
+  it("the queue is current only at its own address, and shows the pending count it is given", async () => {
+    const html = await container.renderToString(PanelNavigation, {
+      props: { links, pendingCount: 3 },
+      request: at("/admin"),
+    });
+    const [queue, ...rest] = anchors(html);
+    expect(queue).toMatchObject({
+      href: "/admin",
+      current: true,
+      text: "Inicio del panel 3 pendientes",
+    });
+    expect(rest.some(({ current }) => current)).toBe(false);
+    const without = await container.renderToString(PanelNavigation, {
+      props: { links },
+      request: at("/admin"),
+    });
+    expect(anchors(without)[0]?.text).toBe("Inicio del panel");
+  });
+
+  it("below 600px the sections scroll in one row inside their own box; from 600px they wrap", async () => {
+    const html = await container.renderToString(PanelNavigation, { props: { links } });
+    const list = /<ul class="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(list.split(" ")).toEqual(
+      expect.arrayContaining(["flex", "overflow-auto", "min-[600px]:flex-wrap"]),
+    );
+    expect(collapseProblems(list)).toEqual([]);
   });
 });

@@ -142,15 +142,24 @@ function links(html: string): [string, string][] {
 }
 
 describe("Global layout with header and footer on every page", () => {
-  // Scenario: header with the wordmark
-  it("the header shows the wordmark alone, linked to the home of the locality", async () => {
+  // Scenarios: header with the wordmark; the header leads to the search and
+  // the registration of the locality
+  it("the header shows the wordmark, linked to the home of the locality, and its search and registration", async () => {
     const header = element(await renderNotFound(TIZAYUCA), "header");
 
-    expect(links(header)).toEqual([["/hidalgo/tizayuca", "enmirumbo"]]);
+    expect(links(header)).toEqual([
+      ["/hidalgo/tizayuca", "enmirumbo"],
+      ["/hidalgo/tizayuca/buscar", "Buscar"],
+      ["/hidalgo/tizayuca/registro", "Registra tu negocio"],
+    ]);
     expect(visibleText(header)).not.toMatch(/tizayuca|hidalgo/i);
+    // Navigation, never WhatsApp green: the registration is the brand's button.
+    expect(header).toMatch(
+      /<a[^>]*href="\/hidalgo\/tizayuca\/registro"[^>]*class="[^"]*\bbg-brand\b/,
+    );
   });
 
-  it("outside a locality the wordmark leads to the root", async () => {
+  it("outside a locality the wordmark leads to the root, alone", async () => {
     const header = element(await renderNotFound(), "header");
 
     expect(links(header)).toEqual([["/", "enmirumbo"]]);
@@ -306,6 +315,8 @@ describe("Every text that names the locality reads it from the locality record (
     expect(meta(html, "name", "description")).toContain("deporte en Pueblo Uno y");
     expect(links(element(html, "header"))).toEqual([
       ["/estado-de-prueba-98/pueblo-uno", "enmirumbo"],
+      ["/estado-de-prueba-98/pueblo-uno/buscar", "Buscar"],
+      ["/estado-de-prueba-98/pueblo-uno/registro", "Registra tu negocio"],
     ]);
     expect(html).not.toMatch(/tizayuca|hidalgo/i);
   });

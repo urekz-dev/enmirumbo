@@ -43,8 +43,8 @@ const fieldClass =
 ---
 
 <BaseLayout title="Tareas programadas">
+  <PanelNavigation slot="panel-navigation" links={view.home?.links ?? []} />
   <div class="flex min-w-0 flex-col gap-6">
-    <PanelNavigation links={view.home?.links ?? []} />
     <h1 class="text-2xl font-bold">Tareas programadas</h1>
     <p>
       Corre una tarea a mano con la fecha y hora que quieras probar. Solo está disponible en local y

@@ -55,8 +55,8 @@ const form = await managementForm(Astro.request);
 ---
 
 <BaseLayout title="Usuario del panel">
+  <PanelNavigation slot="panel-navigation" links={view.home?.links ?? []} />
   <div class="flex flex-col gap-6">
-    <PanelNavigation links={view.home?.links ?? []} />
     <UserScreen
       user={view.user}
       roles={view.roles}

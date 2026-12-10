@@ -286,10 +286,12 @@ describe("The home page shows the 8 categories as large buttons", () => {
   it("the grid collapses from one column to three, and each button has a large touch area", async () => {
     const html = await render();
 
-    expect(html).toContain('class="grid grid-cols-1 gap-3 min-[22rem]:grid-cols-2 sm:grid-cols-3"');
+    expect(html).toContain("grid-cols-1 gap-3 p-0 min-[22rem]:grid-cols-2 sm:grid-cols-3");
     expect(linkTag(html, "Servicios del hogar")).toContain("min-h-16");
-    // The name is the accessible content; the emoji is decorative.
-    expect(html).toMatch(/<span aria-hidden="true"[^>]*>\s*🔧\s*<\/span>\s*Servicios del hogar/);
+    // The name is the accessible content; the category's icon is decorative.
+    expect(html).toMatch(
+      /<span[^>]*aria-hidden="true"[^>]*>\s*<svg[^>]*>\s*<use href="[^"]*#cat-hogar"><\/use>\s*<\/svg>\s*<\/span>\s*<span[^>]*>Servicios del hogar<\/span>/,
+    );
   });
 
   // Scenario: no dead controls on the home page

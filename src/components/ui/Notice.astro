@@ -65,9 +65,9 @@ const role =
   <Icon name={look.icon} class={look.iconClass} />
   <div class="flex min-w-0 flex-col gap-1">
     <p class="font-bold">{title}</p>
-    {text && <p class="text-sm leading-normal">{text}</p>}
+    {text && <p class="text-help leading-normal">{text}</p>}
     {summary && (
-      <ul class="m-0 flex list-none flex-col p-0 text-sm">
+      <ul class="m-0 flex list-none flex-col p-0 text-help">
         {errors?.map((error) => (
           <li>
             <a

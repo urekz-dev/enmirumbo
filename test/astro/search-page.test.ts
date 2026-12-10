@@ -279,7 +279,7 @@ describe("With no results, the page offers the categories as an alternative", ()
   it("the category buttons collapse from one column to three and have a touch area", async () => {
     const html = await render("x y", { kind: "no-results", categories: CATEGORIES });
 
-    expect(html).toContain('class="grid grid-cols-1 gap-3 min-[22rem]:grid-cols-2 sm:grid-cols-3"');
+    expect(html).toContain("grid-cols-1 gap-3 p-0 min-[22rem]:grid-cols-2 sm:grid-cols-3");
     expect(html).toContain("min-h-16");
   });
 });

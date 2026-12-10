@@ -179,10 +179,12 @@ AMENDED (amendment approved by the founder, visual review batch 2) — **the pla
 
 AMENDED (same review) — **the card is fluid**: the photo slot MUST keep its square proportion and MUST NOT stretch when the text beside it grows; the tag "A domicilio" MUST take up only what its text measures and never the full width of the card; and the name and the zone MUST be able to wrap onto several lines. Nothing in the card MUST be forced onto a single line.
 
-#### Scenario: the placeholder without a photo shows the category emoji
+AMENDED (redesign, EMR-TBD) — the listing card follows the redesign's TarjetaNegocio: a 64px square photo slot; **without a photo, the placeholder is the business's initials over the colour of its category** (an unknown category takes the colour of "Otro"), decorative and not announced, instead of the emoji; the name as the card's link; the zone, followed by " · " and a trade when the listing brings one; what the business offers and its hours, each only when the listing brings it; the badge "Verificado" (a listing shows only published cards, and every published card is verified) and "A domicilio" when it applies; the WhatsApp button, in WhatsApp green with its WhatsApp icon; and a "Ver ficha" link to the card, whose accessible name names the business. The listings do not read the trade, what the business offers or its hours yet, so today's cards show neither. The category buttons of the home and of the results page show the icon of their category on its colour, decorative, instead of the emoji; on a phone the icon sits above the name, and from tablet up beside it, with an arrow.
+
+#### Scenario: the placeholder without a photo shows the business's initials
 
 - **WHEN** the resident sees in the listing a "Servicios del hogar" business that did not register a photo
-- **THEN** in the place of the photo they see the emoji of that category, large on the surface background, and the screen reader does not announce it
+- **THEN** in the place of the photo they see the business's initials over the colour of that category, and the screen reader does not announce them
 
 #### Scenario: the card neither stretches nor squeezes
 

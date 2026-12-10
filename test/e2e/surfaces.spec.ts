@@ -249,10 +249,13 @@ test("no page names the previous brand, spells the brand otherwise or attaches a
   }
 });
 
-// Palette and typography: the system font stack, so no page downloads a font
-// or asks anything of another origin, but the registration form, which asks
-// Turnstile for its script (here, the local fake of ./turnstile.ts).
-test("every page uses the system font and requests nothing outside the site", async ({ page }) => {
+// Palette and typography: the self-hosted text font (Inter, served from the
+// site itself, with the system stack behind it), so no page downloads a font
+// from or asks anything of another origin, but the registration form, which
+// asks Turnstile for its script (here, the local fake of ./turnstile.ts).
+test("every page uses the self-hosted text font and requests nothing outside the site", async ({
+  page,
+}) => {
   const outside: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -265,7 +268,7 @@ test("every page uses the system font and requests nothing outside the site", as
   for (const path of pages) {
     await page.goto(path);
     const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-    expect.soft(font, path).toMatch(/^system-ui,/);
+    expect.soft(font, path).toMatch(/^Inter, system-ui,/);
   }
   expect(outside).toEqual([]);
 });
