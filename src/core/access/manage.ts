@@ -3,7 +3,14 @@
 // of these operations writes an audit entry.
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { localities, roleAssignments, rolePermissions, roles, users } from "../db/schema/index.ts";
+import {
+  localities,
+  municipalities,
+  roleAssignments,
+  rolePermissions,
+  roles,
+  users,
+} from "../db/schema/index.ts";
 import { PERMISSIONS, type Permission } from "./permissions.ts";
 import { can } from "./queries.ts";
 
@@ -51,30 +58,155 @@ export async function rolePermissionKeys(db: Db, role: PanelRole): Promise<Permi
   );
 }
 
+/** What the select "Rol" says when no valid role was chosen. */
+export const CHOOSE_ROLE = "Elige un rol.";
+
+/** One option of the select "Rol" of a new user: a global role, or a locality role in one municipality. */
+export interface RoleChoice {
+  /** `<role id>` for a global role, `<role id>:<INEGI code>` for a locality role. */
+  value: string;
+  /** "<rol>" or "<rol> · <municipio>". */
+  text: string;
+}
+
+/** The value of the option of `roleId` (in `localityCode`, for a locality role). */
+export function roleChoiceValue(roleId: number, localityCode: string | null): string {
+  return localityCode === null ? String(roleId) : `${roleId}:${localityCode}`;
+}
+
+/** The role and municipality a submitted option names, or null when it cannot be read. */
+export function parseRoleChoice(
+  value: string,
+): { roleId: number; localityCode: string | null } | null {
+  const match = /^([1-9][0-9]{0,9})(?::([0-9]{1,10}))?$/.exec(value.trim());
+  if (!match) return null;
+  const roleId = Number(match[1]);
+  if (roleId > 2_147_483_647) return null;
+  return { roleId, localityCode: match[2] ?? null };
+}
+
+/**
+ * The options of "Rol" for a new user: each global role once, and each
+ * locality role once for each municipality of the catalogue, active or not.
+ */
+export async function roleChoices(db: Db): Promise<RoleChoice[]> {
+  const [all, places] = await Promise.all([
+    panelRoles(db),
+    db
+      .select({ code: localities.code, name: municipalities.name })
+      .from(localities)
+      .innerJoin(municipalities, eq(municipalities.code, localities.code))
+      .orderBy(asc(municipalities.name), asc(localities.code)),
+  ]);
+  return all.flatMap((role) =>
+    role.scope === "global"
+      ? [{ value: roleChoiceValue(role.id, null), text: role.name }]
+      : places.map((place) => ({
+          value: roleChoiceValue(role.id, place.code),
+          text: `${role.name} · ${place.name}`,
+        })),
+  );
+}
+
+/** Whether a role is assigned to anyone, so its scope can no longer change. */
+export async function roleAssigned(db: Db, roleId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: roleAssignments.id })
+    .from(roleAssignments)
+    .where(eq(roleAssignments.roleId, roleId))
+    .limit(1);
+  return row !== undefined;
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * The role of an assignment, locked against a concurrent scope edit, when it
+ * may be given in that place: a global role with no municipality, a locality
+ * role in a municipality of the catalogue. Otherwise the error of the form.
+ */
+async function assignableRole(
+  tx: Tx,
+  roleId: number,
+  localityCode: string | null,
+): Promise<
+  | { kind: "ok"; role: PanelRole }
+  | { kind: "not-found" }
+  | { kind: "invalid"; field: "locality"; message: string }
+> {
+  // This also serializes an assignment with a concurrent scope edit.
+  const [role] = await tx.select().from(roles).where(eq(roles.id, roleId)).for("share");
+  if (!role) return { kind: "not-found" };
+  if ((role.scope === "global") !== (localityCode === null))
+    return {
+      kind: "invalid",
+      field: "locality",
+      message:
+        role.scope === "global"
+          ? "Un rol global se asigna sin municipio."
+          : "Elige el municipio donde tendrá este rol.",
+    };
+  if (
+    localityCode !== null &&
+    !(
+      await tx
+        .select({ code: localities.code })
+        .from(localities)
+        .where(eq(localities.code, localityCode))
+    )[0]
+  )
+    return { kind: "invalid", field: "locality", message: "Elige un municipio del catálogo." };
+  return { kind: "ok", role };
+}
+
+/**
+ * Adds a panel user with their first role, in one transaction (admin-review,
+ * "Users and role bundles are managed inside the panel (v2)"): a refusal of
+ * any field creates neither the user nor the assignment.
+ */
 export async function createPanelUser(
   db: Db,
   email: string,
-  input: { email: string; name: string },
+  input: { email: string; name: string; role: string },
 ): Promise<ManagementOutcome> {
-  if (!(await can(db, email, "users.manage", null))) return { kind: "forbidden" };
-  const normalized = input.email.trim().toLowerCase();
-  const name = input.name.trim();
-  const errors: Record<string, string> = {};
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized) || normalized.length > 254)
-    errors["email"] = "Escribe un correo válido.";
-  if (!name || name.length > 120) errors["name"] = "Escribe un nombre de hasta 120 caracteres.";
-  if (Object.keys(errors).length) return { kind: "invalid", errors };
-  const [row] = await db
-    .insert(users)
-    .values({ email: normalized, name })
-    .onConflictDoNothing()
-    .returning({ id: users.id });
-  return row
-    ? { kind: "done", id: row.id }
-    : {
+  return db.transaction(async (tx) => {
+    if (!(await can(tx, email, "users.manage", null))) return { kind: "forbidden" };
+    const normalized = input.email.trim().toLowerCase();
+    const name = input.name.trim();
+    const errors: Record<string, string> = {};
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized) || normalized.length > 254)
+      errors["email"] = "Escribe un correo válido.";
+    if (!name || name.length > 120) errors["name"] = "Escribe un nombre de hasta 120 caracteres.";
+    const choice = parseRoleChoice(input.role);
+    const assignable =
+      choice === null ? null : await assignableRole(tx, choice.roleId, choice.localityCode);
+    if (choice === null || assignable?.kind !== "ok") errors["role"] = CHOOSE_ROLE;
+    if (Object.keys(errors).length || choice === null || assignable?.kind !== "ok")
+      return { kind: "invalid", errors };
+    const [row] = await tx
+      .insert(users)
+      .values({ email: normalized, name })
+      .onConflictDoNothing()
+      .returning({ id: users.id });
+    if (!row)
+      return {
         kind: "invalid",
         errors: { email: "Ese correo ya tiene un usuario. Búscalo en la lista." },
       };
+    const [assignment] = await tx
+      .insert(roleAssignments)
+      .values({
+        userId: row.id,
+        roleId: assignable.role.id,
+        roleScope: assignable.role.scope,
+        localityCode: choice.localityCode,
+      })
+      .returning({ id: roleAssignments.id });
+    // A new user holds nothing yet, so this never conflicts; if it did, the
+    // transaction rolls back and the user is not created either.
+    if (!assignment) throw new Error("the first assignment of a new user was not written");
+    return { kind: "done", id: row.id };
+  });
 }
 
 // Lock the same permanent row before either way of losing an active super
@@ -136,29 +268,12 @@ export async function assignRole(
 ): Promise<ManagementOutcome> {
   return db.transaction(async (tx) => {
     if (!(await can(tx, email, "users.manage", null))) return { kind: "forbidden" };
-    // This also serializes an assignment with a concurrent scope edit.
-    const [role] = await tx.select().from(roles).where(eq(roles.id, roleId)).for("share");
-    if (!role || !(await panelUser(tx, userId))) return { kind: "not-found" };
-    if ((role.scope === "global") !== (localityCode === null))
-      return {
-        kind: "invalid",
-        errors: {
-          locality:
-            role.scope === "global"
-              ? "Un rol global se asigna sin municipio."
-              : "Elige el municipio donde tendrá este rol.",
-        },
-      };
-    if (
-      localityCode !== null &&
-      !(
-        await tx
-          .select({ code: localities.code })
-          .from(localities)
-          .where(eq(localities.code, localityCode))
-      )[0]
-    )
-      return { kind: "invalid", errors: { locality: "Elige un municipio del catálogo." } };
+    const assignable = await assignableRole(tx, roleId, localityCode);
+    if (assignable.kind === "not-found" || !(await panelUser(tx, userId)))
+      return { kind: "not-found" };
+    if (assignable.kind === "invalid")
+      return { kind: "invalid", errors: { [assignable.field]: assignable.message } };
+    const { role } = assignable;
     const [row] = await tx
       .insert(roleAssignments)
       .values({ userId, roleId, roleScope: role.scope, localityCode })

@@ -1,14 +1,22 @@
 ---
+// One role, under the tab "Roles y permisos" of "Equipo y ajustes"
+// (docs/specs/admin-review.md, "Users and role bundles are managed inside the
+// panel (v2)"): global `roles.manage` first, through HYPERDRIVE_FRESH; then
+// its form, which says when the role is already assigned and so cannot change
+// its scope, or, for the system role, its permissions. A saved change
+// answers a 303 to this screen.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import { can } from "../../../core/access/queries.ts";
-import { panelHome } from "../../../core/access/home.ts";
-import { panelRole, rolePermissionKeys } from "../../../core/access/manage.ts";
+import { panelHeader } from "../../../core/access/home.ts";
+import { panelRole, roleAssigned, rolePermissionKeys } from "../../../core/access/manage.ts";
 import { managementId, rolePath } from "../../../core/access/paths.ts";
 import { withDb } from "../../../core/db/client.ts";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import PanelNavigation from "../../../components/admin/PanelNavigation.astro";
 import RoleForm from "../../../components/admin/RoleForm.astro";
+import TeamSettings from "../../../components/admin/TeamSettings.astro";
+import Notice from "../../../components/ui/Notice.astro";
 import { forbiddenResponse } from "../../../lib/access/admin-gate.ts";
 import { notFound, seeOther } from "../../../lib/locality.ts";
 import {
@@ -35,7 +43,8 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
     kind: "found" as const,
     role,
     permissions: await rolePermissionKeys(db, role),
-    home: await panelHome(db, admin.email, env.ENVIRONMENT),
+    assigned: await roleAssigned(db, role.id),
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
   };
 });
 if (view?.kind === "forbidden") return forbiddenResponse();
@@ -50,24 +59,32 @@ const input = result
       scope: view.role.scope,
       permissions: view.permissions,
     };
+const failure = managementFailure(result);
+const links = view.header?.links ?? [];
 ---
 
 <BaseLayout title="Rol del panel">
-  <PanelNavigation slot="panel-navigation" links={view.home?.links ?? []} />
-  <div class="flex flex-col gap-6">
-    <h1 class="text-2xl font-bold break-words">{view.role.name}</h1>
-    {Astro.url.searchParams.get("listo") === "1" && (
-      <p role="status">Listo. Se guardó el cambio.</p>
-    )}
-    {view.role.system && managementFailure(result).message && (
-      <p role="alert">{managementFailure(result).message}</p>
-    )}
-    <RoleForm
-      action={actions.admin.updateRole.queryString}
-      values={roleFormValues(input)}
-      failure={managementFailure(result)}
-      system={view.role.system}
-      editing
-    />
-  </div>
+  <PanelNavigation slot="panel-navigation" links={links} pendingCount={view.header?.pendingCount} />
+  <TeamSettings links={links}>
+    <section
+      class="flex max-w-3xl min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6"
+      aria-labelledby="role-heading"
+    >
+      <h2 id="role-heading" class="font-display text-subsection font-bold break-words text-ink">
+        {view.role.name}
+      </h2>
+      {Astro.url.searchParams.get("listo") === "1" && (
+        <Notice variant="success" title="Listo. Se guardó el cambio." />
+      )}
+      {view.role.system && failure.message && <Notice variant="error" title={failure.message} />}
+      <RoleForm
+        action={actions.admin.updateRole.queryString}
+        values={roleFormValues(input)}
+        failure={failure}
+        system={view.role.system}
+        assigned={view.assigned}
+        editing
+      />
+    </section>
+  </TeamSettings>
 </BaseLayout>

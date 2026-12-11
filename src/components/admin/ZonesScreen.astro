@@ -1,29 +1,38 @@
 ---
 // The zones of a locality in the panel (docs/specs/admin-review.md, "The
 // admin can hide and rename the zones of a locality (v2)", "The admin can add
-// a zone to a locality (v2)", "The panel says that a change takes up to a
-// minute to reach the site (v2)", "The panel filters by locality, and the
-// filter is hidden while there is one (v2)" and "The panel is operated from
-// the phone and without unnecessary client JavaScript").
+// a zone to a locality (v2)", "The zones are searched on the server and
+// listed as a table (v2)", "The panel says that a change takes up to a minute
+// to reach the site (v2)" and "The panel filters by locality, and the filter
+// is hidden while there is one (v2)").
 //
-// Above, the form to add a zone, with its name, type and postal code; below,
-// every zone of the locality, hidden ones included, by the name the public
-// pages show it with: its type, its postal code, the slug of its URLs,
-// "Oculta" when it is hidden, "Ocultar" or "Mostrar", and
-// "Cambiarle el nombre", a disclosure with the rename form. Each form posts
-// to the screen of its locality with its action; a saved change comes back
-// as the row of its zone saying "Listo. …", and a form with errors as the
-// form again, open, with each error next to its field and what was typed.
-// Every control measures at least 44px. No client JavaScript: the
-// disclosure is the browser's own `details`.
+// Under the h1 and its line: the search "Buscar colonia", a GET form to the
+// screen itself that keeps `localidad`; the count of the zones listed, inside
+// `role="status"`; and a table of every zone the search keeps (hidden ones
+// included), by the name the public pages show it with, its type, postal
+// code and slug, "Visible" or "Oculta" in words, and its actions: the
+// disclosure "Renombrar", the browser's own `details`, with the rename form,
+// and "Ocultar" or "Mostrar". Beside the table on a desktop, after it on a
+// phone, the card "Agregar colonia". Each form posts to the screen of its
+// locality, without the search; a saved change comes back as the row of its
+// zone saying "Listo. …", a form with errors as the form again, open, with
+// each error next to its field and what was typed.
+//
+// The processed script at the end narrows the rows as the admin types,
+// without a request, by the server's own rule (src/core/zones/search.ts), and
+// keeps the count in step. Without JavaScript the search is the GET form.
 import { POSTAL_CODE_LENGTH } from "../../core/catalogue/postal-code.ts";
+import { normalizeText } from "../../core/search/normalize.ts";
 import type { PanelZone } from "../../core/zones/manage.ts";
-import { zoneAnchor } from "../../core/zones/paths.ts";
+import { zoneAnchor, ZONES_PATH } from "../../core/zones/paths.ts";
 import { MAX_ZONE_NAME_LENGTH, type ZonesFailure } from "../../core/zones/rules.ts";
+import { MAX_ZONE_QUERY_LENGTH } from "../../core/zones/search.ts";
 import {
+  ACTIONS_COLUMN,
   ADD_BUTTON,
   ADD_HEADING,
   ADD_HELP,
+  CLEAR_SEARCH,
   GENERAL_ERROR,
   HIDDEN_TAG,
   HIDE_BUTTON,
@@ -31,6 +40,7 @@ import {
   NAME_LABEL,
   nameProblemText,
   NEW_NAME_LABEL,
+  NO_RESULTS,
   POSTAL_CODE_HELP,
   POSTAL_CODE_INVALID,
   POSTAL_CODE_LABEL,
@@ -38,21 +48,30 @@ import {
   postalCodeText,
   RENAME_BUTTON,
   RENAME_SUMMARY,
+  SEARCH_BUTTON,
+  SEARCH_LABEL,
   SHOW_BUTTON,
   slugText,
   TYPE_LABEL,
   TYPE_PLACEHOLDER,
   TYPE_REQUIRED,
   typeText,
+  VISIBILITY_COLUMN,
+  VISIBLE_TAG,
+  ZONE_COLUMN,
   ZONES_EMPTY,
   zonesCountText,
   zonesHeading,
   ZONES_INTRO,
 } from "../../core/zones/texts.ts";
 import { PUBLIC_DELAY } from "../../core/review/texts.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import Icon from "../ui/Icon.astro";
+import Notice from "../ui/Notice.astro";
+import Table from "../ui/Table.astro";
+import TextField from "../ui/TextField.astro";
 import FilterLinks from "./FilterLinks.astro";
-import PanelTag from "./PanelTag.astro";
 
 interface FilterOption {
   text: string;
@@ -63,8 +82,14 @@ interface FilterOption {
 interface Props {
   /** The municipality of the locality shown, from its record. */
   localityName: string;
-  /** Every zone of the locality, hidden ones included, by display name. */
+  /** The INEGI code of the locality shown, which the search keeps. */
+  localityCode: string;
+  /** The zones the search keeps (every zone without one), hidden ones included, by display name. */
   zones: readonly PanelZone[];
+  /** Whether the locality has any zone at all. */
+  hasZones: boolean;
+  /** The search applied, "" for none. */
+  query: string;
   /** The settlement types a new zone may take. */
   types: readonly string[];
   /** The options of the locality filter; none hides it. */
@@ -76,31 +101,28 @@ interface Props {
   failure: ZonesFailure | null;
   /** Where each form posts. */
   actions: { visibility: string; rename: string; add: string };
-  /** "Volver a la cola", when the user may open the queue. */
-  queueHref: string | null;
-  /** The label of that link. */
-  queueText: string;
+  /** The screen of the locality without the search: "Quitar la búsqueda". */
+  clearHref: string;
 }
 
 const {
   localityName,
+  localityCode,
   zones,
+  hasZones,
+  query,
   types,
   localityFilter,
   localityFilterLabel,
   done,
   failure,
   actions,
-  queueHref,
-  queueText,
+  clearHref,
 } = Astro.props;
 
 const added = failure?.form === "add" ? failure : null;
 const renamed = failure?.form === "rename" ? failure : null;
 const hidden = zones.filter((zone) => !zone.visible).length;
-const field =
-  "min-h-11 w-full min-w-0 rounded-lg bg-background px-4 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none";
-const fieldBorder = (error: boolean) => (error ? "border-2 border-ink" : "border border-control");
 const addNameError = added?.errors.name
   ? nameProblemText(added.errors.name, added.name, types.includes(added.type) ? added.type : null)
   : null;
@@ -110,228 +132,280 @@ const addPostalCodeError = added?.errors.postalCode
     ? POSTAL_CODE_REQUIRED
     : POSTAL_CODE_INVALID
   : null;
+const fieldError = "flex items-start gap-1.5 text-help font-semibold break-words text-error";
+const linkButton =
+  "inline-flex min-h-11 cursor-pointer items-center px-1 font-bold text-brand underline-offset-4 hover:underline";
 ---
 
-<section class="flex flex-col gap-6">
-  <h1 class="text-2xl font-bold tracking-tight break-words sm:text-3xl">
-    {zonesHeading(localityName)}
-  </h1>
-
-  {queueHref && (
-    <a
-      href={queueHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
-    >
-      {queueText}
-    </a>
-  )}
+<section class="flex min-w-0 flex-col gap-6">
+  <div class="flex flex-col gap-2">
+    <h1 class="font-display text-screen font-extrabold tracking-tight break-words text-ink">
+      {zonesHeading(localityName)}
+    </h1>
+    <p class="text-ink-muted">{ZONES_INTRO}</p>
+  </div>
 
   {localityFilter.length > 0 && (
     <FilterLinks label={localityFilterLabel} options={localityFilter} />
   )}
 
-  <p class="text-ink-muted">{ZONES_INTRO}</p>
+  {failure?.form === "general" && <Notice variant="error" title={GENERAL_ERROR} />}
 
-  {failure?.form === "general" && (
-    <p role="alert" class="font-semibold text-ink">
-      <span aria-hidden="true">⚠ </span>
-      {GENERAL_ERROR}
-    </p>
-  )}
+  <div class="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+    <section class="flex min-w-0 flex-col gap-3" aria-labelledby="zones-heading" data-zones>
+      <h2 id="zones-heading" class="sr-only">
+        {LIST_HEADING}
+      </h2>
+      <form method="get" action={ZONES_PATH} role="search" class="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="localidad" value={localityCode} />
+        <div class="flex min-w-0 flex-1 basis-60 flex-col gap-2">
+          <label for="zone-search" class="text-label font-semibold text-ink">
+            {SEARCH_LABEL}
+          </label>
+          <div class="relative flex">
+            <Icon
+              name="search"
+              class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted"
+            />
+            <input
+              type="search"
+              id="zone-search"
+              name="q"
+              value={query}
+              maxlength={MAX_ZONE_QUERY_LENGTH}
+              autocomplete="off"
+              data-zone-search
+              class="min-h-13 min-w-0 flex-1 rounded-full border-[1.5px] border-control bg-white pr-4 pl-11.5 text-body text-ink placeholder:text-ink-muted focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none"
+            />
+          </div>
+        </div>
+        <Button variant="secondary">{SEARCH_BUTTON}</Button>
+      </form>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p role="status" class="text-help font-semibold text-ink-muted">
+          <span data-zone-count data-testid="zones-count">
+            {zonesCountText(zones.length, hidden)}
+          </span>
+          <span data-zone-none hidden={!(query !== "" && zones.length === 0)}>
+            {" "}
+            {NO_RESULTS}
+          </span>
+        </p>
+        {query !== "" && (
+          <a href={clearHref} class={linkButton}>
+            {CLEAR_SEARCH}
+          </a>
+        )}
+      </div>
+      {!hasZones && <p class="text-ink-muted">{ZONES_EMPTY}</p>}
+      {zones.length > 0 && (
+        <Table label={LIST_HEADING}>
+          <table data-testid="zones">
+            <thead>
+              <tr>
+                <th scope="col">{ZONE_COLUMN}</th>
+                <th scope="col">{VISIBILITY_COLUMN}</th>
+                <th scope="col">{ACTIONS_COLUMN}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {zones.map((zone) => {
+                const failed = renamed?.zoneId === zone.id ? renamed : null;
+                const renameError = failed?.errors.name
+                  ? nameProblemText(failed.errors.name, failed.name, null)
+                  : null;
+                const inputId = `rename-zone-${zone.id}`;
+                return (
+                  <tr
+                    id={zoneAnchor(zone.id)}
+                    data-zone-row
+                    data-zone-name={normalizeText(zone.displayName)}
+                    data-zone-hidden={zone.visible ? undefined : ""}
+                  >
+                    <th scope="row">
+                      <span class="block font-bold break-words text-ink">{zone.displayName}</span>
+                      <span class="block text-mini text-ink-muted">{typeText(zone.type)}</span>
+                      <span class="block text-mini text-ink-muted">
+                        {postalCodeText(zone.postalCode)}
+                      </span>
+                      <span class="block text-mini break-all text-ink-muted">
+                        {slugText(zone.slug)}
+                      </span>
+                      {done === zone.id && (
+                        <span
+                          role="status"
+                          class="mt-1 flex items-start gap-1.5 font-semibold text-ink"
+                        >
+                          <Icon name="done" size="sm" class="mt-0.5 text-brand" />
+                          {PUBLIC_DELAY}
+                        </span>
+                      )}
+                    </th>
+                    <td>
+                      {zone.visible ? (
+                        <Badge variant="delivery" icon="done">
+                          {VISIBLE_TAG}
+                        </Badge>
+                      ) : (
+                        <Badge variant="trade">{HIDDEN_TAG}</Badge>
+                      )}
+                    </td>
+                    <td>
+                      <div class="flex flex-wrap items-start gap-x-3">
+                        <details open={failed !== null} class="min-w-0">
+                          <summary class={linkButton}>
+                            {RENAME_SUMMARY}
+                            <span class="sr-only">: {zone.displayName}</span>
+                          </summary>
+                          <form
+                            method="post"
+                            action={actions.rename}
+                            novalidate
+                            class="mt-2 flex flex-col gap-2"
+                          >
+                            <input type="hidden" name="zone" value={String(zone.id)} />
+                            <label for={inputId} class="text-help font-semibold text-ink">
+                              {NEW_NAME_LABEL}
+                            </label>
+                            <input
+                              type="text"
+                              id={inputId}
+                              name="name"
+                              value={failed?.name ?? zone.name}
+                              maxlength={MAX_ZONE_NAME_LENGTH}
+                              required
+                              autocomplete="off"
+                              aria-invalid={renameError ? "true" : undefined}
+                              aria-describedby={renameError ? `${inputId}-error` : undefined}
+                              class:list={[
+                                "min-h-11 w-full min-w-0 rounded-field bg-white px-3 text-body text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none",
+                                renameError
+                                  ? "border-2 border-error"
+                                  : "border-[1.5px] border-control",
+                              ]}
+                            />
+                            {renameError && (
+                              <p id={`${inputId}-error`} class={fieldError}>
+                                <Icon name="alert" size="sm" class="mt-0.5" />
+                                {renameError}
+                              </p>
+                            )}
+                            <Button variant="secondary" size="sm" class="w-fit">
+                              {RENAME_BUTTON}
+                            </Button>
+                          </form>
+                        </details>
+                        <form method="post" action={actions.visibility}>
+                          <input type="hidden" name="zone" value={String(zone.id)} />
+                          <input
+                            type="hidden"
+                            name="visible"
+                            value={zone.visible ? "false" : "true"}
+                          />
+                          <button
+                            type="submit"
+                            aria-label={`${zone.visible ? HIDE_BUTTON : SHOW_BUTTON}: ${zone.displayName}`}
+                            class="inline-flex min-h-11 cursor-pointer items-center px-1 font-bold text-ink-muted underline-offset-4 hover:text-ink hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          >
+                            {zone.visible ? HIDE_BUTTON : SHOW_BUTTON}
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Table>
+      )}
+    </section>
 
-  <section
-    class="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4"
-    aria-labelledby="add-zone-heading"
-  >
-    <h2 id="add-zone-heading" class="text-lg font-bold tracking-tight text-ink">
-      {ADD_HEADING}
-    </h2>
-    <p id="add-zone-help" class="text-sm text-ink-muted">
-      {ADD_HELP}
-    </p>
-    <form method="post" action={actions.add} novalidate class="flex flex-col gap-4">
-      <div class="flex flex-col gap-1.5">
-        <label for="add-zone-name" class="text-sm font-semibold text-ink">
-          {NAME_LABEL}
-        </label>
-        <input
-          type="text"
+    <section
+      class="flex min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6"
+      aria-labelledby="add-zone-heading"
+    >
+      <h2 id="add-zone-heading" class="font-display text-subsection font-bold text-ink">
+        {ADD_HEADING}
+      </h2>
+      <form method="post" action={actions.add} novalidate class="flex flex-col gap-4">
+        <TextField
           id="add-zone-name"
           name="name"
+          label={NAME_LABEL}
           value={added?.name ?? ""}
-          maxlength={MAX_ZONE_NAME_LENGTH}
-          required
-          autocomplete="off"
-          aria-invalid={addNameError ? "true" : undefined}
-          aria-describedby={addNameError ? "add-zone-name-error add-zone-help" : "add-zone-help"}
-          class={`${field} ${fieldBorder(addNameError !== null)}`}
+          help={ADD_HELP}
+          error={addNameError}
+          attributes={{ maxlength: MAX_ZONE_NAME_LENGTH, required: true, autocomplete: "off" }}
         />
-        {addNameError && (
-          <p
-            id="add-zone-name-error"
-            role="alert"
-            class="text-sm font-semibold break-words text-ink"
-          >
-            <span aria-hidden="true">⚠ </span>
-            {addNameError}
-          </p>
-        )}
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <label for="add-zone-type" class="text-sm font-semibold text-ink">
-          {TYPE_LABEL}
-        </label>
-        <select
+        <TextField
           id="add-zone-type"
           name="type"
-          required
-          aria-invalid={addTypeError ? "true" : undefined}
-          aria-describedby={addTypeError ? "add-zone-type-error" : undefined}
-          class={`${field} ${fieldBorder(addTypeError !== null)}`}
-        >
-          <option value="" selected={!added || !types.includes(added.type)}>
-            {TYPE_PLACEHOLDER}
-          </option>
-          {types.map((type) => (
-            <option value={type} selected={added?.type === type}>
-              {type}
-            </option>
-          ))}
-        </select>
-        {addTypeError && (
-          <p id="add-zone-type-error" role="alert" class="text-sm font-semibold text-ink">
-            <span aria-hidden="true">⚠ </span>
-            {addTypeError}
-          </p>
-        )}
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <label for="add-zone-postal-code" class="text-sm font-semibold text-ink">
-          {POSTAL_CODE_LABEL}
-        </label>
-        <input
-          type="text"
+          label={TYPE_LABEL}
+          kind="select"
+          value={added && types.includes(added.type) ? added.type : ""}
+          error={addTypeError}
+          attributes={{ required: true }}
+          options={[
+            { value: "", label: TYPE_PLACEHOLDER },
+            ...types.map((type) => ({ value: type, label: type })),
+          ]}
+        />
+        <TextField
           id="add-zone-postal-code"
           name="postalCode"
+          label={POSTAL_CODE_LABEL}
           value={added?.postalCode ?? ""}
-          maxlength={POSTAL_CODE_LENGTH}
-          required
-          inputmode="numeric"
-          autocomplete="off"
-          aria-invalid={addPostalCodeError ? "true" : undefined}
-          aria-describedby={
-            addPostalCodeError
-              ? "add-zone-postal-code-error add-zone-postal-code-help"
-              : "add-zone-postal-code-help"
-          }
-          class={`${field} ${fieldBorder(addPostalCodeError !== null)}`}
+          help={POSTAL_CODE_HELP}
+          error={addPostalCodeError}
+          attributes={{
+            maxlength: POSTAL_CODE_LENGTH,
+            required: true,
+            inputmode: "numeric",
+            autocomplete: "off",
+          }}
         />
-        <p id="add-zone-postal-code-help" class="text-sm text-ink-muted">
-          {POSTAL_CODE_HELP}
-        </p>
-        {addPostalCodeError && (
-          <p id="add-zone-postal-code-error" role="alert" class="text-sm font-semibold text-ink">
-            <span aria-hidden="true">⚠ </span>
-            {addPostalCodeError}
-          </p>
-        )}
-      </div>
-      <button type="submit" class={`${SECONDARY_BUTTON} w-full px-6 py-3 text-base sm:w-fit`}>
-        {ADD_BUTTON}
-      </button>
-    </form>
-  </section>
-
-  <section class="flex flex-col gap-3" aria-labelledby="zones-heading">
-    <h2 id="zones-heading" class="text-lg font-bold tracking-tight text-ink">
-      {LIST_HEADING}
-    </h2>
-    <p class="text-sm font-semibold text-ink-muted" data-testid="zones-count">
-      {zonesCountText(zones.length, hidden)}
-    </p>
-    {zones.length === 0 && <p class="text-ink-muted">{ZONES_EMPTY}</p>}
-    <ul class="flex flex-col gap-3" data-testid="zones">
-      {zones.map((zone) => {
-        const failed = renamed?.zoneId === zone.id ? renamed : null;
-        const renameError = failed?.errors.name
-          ? nameProblemText(failed.errors.name, failed.name, null)
-          : null;
-        const inputId = `rename-zone-${zone.id}`;
-        return (
-          <li id={zoneAnchor(zone.id)}>
-            <article class="flex flex-col gap-2 rounded-xl border border-line bg-background p-4">
-              <h3 class="font-semibold break-words text-ink">{zone.displayName}</h3>
-              <p class="text-sm text-ink-muted">{typeText(zone.type)}</p>
-              <p class="text-sm text-ink-muted">{postalCodeText(zone.postalCode)}</p>
-              <p class="text-sm break-all text-ink-muted">{slugText(zone.slug)}</p>
-              {!zone.visible && (
-                <div class="flex flex-wrap gap-2">
-                  <PanelTag text={HIDDEN_TAG} strong />
-                </div>
-              )}
-              {done === zone.id && (
-                <p role="status" class="font-semibold text-ink">
-                  <span aria-hidden="true">✓ </span>
-                  {PUBLIC_DELAY}
-                </p>
-              )}
-              <form method="post" action={actions.visibility}>
-                <input type="hidden" name="zone" value={String(zone.id)} />
-                <input type="hidden" name="visible" value={zone.visible ? "false" : "true"} />
-                <button
-                  type="submit"
-                  aria-label={`${zone.visible ? HIDE_BUTTON : SHOW_BUTTON}: ${zone.displayName}`}
-                  class={`${SECONDARY_BUTTON} px-4 text-base`}
-                >
-                  {zone.visible ? HIDE_BUTTON : SHOW_BUTTON}
-                </button>
-              </form>
-              <details open={failed !== null}>
-                <summary class="inline-flex min-h-11 w-fit cursor-pointer items-center font-semibold text-action-strong underline underline-offset-4">
-                  {RENAME_SUMMARY}
-                  <span class="sr-only">: {zone.displayName}</span>
-                </summary>
-                <form
-                  method="post"
-                  action={actions.rename}
-                  novalidate
-                  class="mt-2 flex flex-col gap-2"
-                >
-                  <input type="hidden" name="zone" value={String(zone.id)} />
-                  <label for={inputId} class="text-sm font-semibold text-ink">
-                    {NEW_NAME_LABEL}
-                  </label>
-                  <input
-                    type="text"
-                    id={inputId}
-                    name="name"
-                    value={failed?.name ?? zone.name}
-                    maxlength={MAX_ZONE_NAME_LENGTH}
-                    required
-                    autocomplete="off"
-                    aria-invalid={renameError ? "true" : undefined}
-                    aria-describedby={renameError ? `${inputId}-error` : undefined}
-                    class={`${field} ${fieldBorder(renameError !== null)}`}
-                  />
-                  {renameError && (
-                    <p
-                      id={`${inputId}-error`}
-                      role="alert"
-                      class="text-sm font-semibold break-words text-ink"
-                    >
-                      <span aria-hidden="true">⚠ </span>
-                      {renameError}
-                    </p>
-                  )}
-                  <button type="submit" class={`${SECONDARY_BUTTON} px-4 text-base sm:w-fit`}>
-                    {RENAME_BUTTON}
-                  </button>
-                </form>
-              </details>
-            </article>
-          </li>
-        );
-      })}
-    </ul>
-  </section>
+        <Button fullWidth>{ADD_BUTTON}</Button>
+      </form>
+    </section>
+  </div>
 </section>
+
+<script>
+  import { normalizeText } from "../../core/search/normalize.ts";
+  import {
+    MAX_ZONE_QUERY_LENGTH,
+    zoneMatches,
+    zonesCountText,
+    zoneSearchWords,
+  } from "../../core/zones/search.ts";
+
+  const root = document.querySelector("[data-zones]");
+  const search = root?.querySelector("[data-zone-search]");
+  const count = root?.querySelector("[data-zone-count]");
+  const none = root?.querySelector("[data-zone-none]");
+  const rows = [...(root?.querySelectorAll("[data-zone-row]") ?? [])].filter(
+    (row) => row instanceof HTMLElement,
+  );
+  if (
+    search instanceof HTMLInputElement &&
+    count instanceof HTMLElement &&
+    none instanceof HTMLElement
+  ) {
+    search.addEventListener("input", () => {
+      const words = zoneSearchWords(search.value.slice(0, MAX_ZONE_QUERY_LENGTH));
+      let shown = 0;
+      let hiddenShown = 0;
+      for (const row of rows) {
+        const match = zoneMatches(normalizeText(row.dataset["zoneName"] ?? ""), words);
+        row.hidden = !match;
+        if (match) {
+          shown += 1;
+          if (row.dataset["zoneHidden"] !== undefined) hiddenShown += 1;
+        }
+      }
+      count.textContent = zonesCountText(shown, hiddenShown);
+      none.hidden = !(words.length > 0 && shown === 0);
+    });
+  }
+</script>

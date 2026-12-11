@@ -170,6 +170,16 @@ test("every page is an es-MX document inside the layout, with its base metadata"
       await expect
         .soft(own, path)
         .toHaveAttribute("src", /^\/_astro\/DeleteConfirmation\.[^/]*\.js$/);
+    } else if (/^\/admin\/(tareas|colonias)$/.test(new URL(page.url()).pathname)) {
+      // base-layout, "Each page carries only the scripts it names, and each
+      // script only adds to what works without it (v2)": the tasks' UTC
+      // preview and the zones' filter, each on its own page alone.
+      const ownScript = new URL(page.url()).pathname.endsWith("/tareas")
+        ? /^\/_astro\/TasksScreen\.[^/]*\.js$/
+        : /^\/_astro\/ZonesScreen\.[^/]*\.js$/;
+      await expect.soft(own, path).toHaveCount(1);
+      await expect.soft(own, path).toHaveAttribute("type", "module");
+      await expect.soft(own, path).toHaveAttribute("src", ownScript);
     } else {
       await expect.soft(own, path).toHaveCount(0);
     }

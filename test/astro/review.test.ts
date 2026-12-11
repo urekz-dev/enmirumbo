@@ -1653,18 +1653,25 @@ describe("The panel shows the audit log, read-only (v2)", () => {
     );
     const text = visibleText(html);
 
-    expect(html).toMatch(/<h1\b[^>]*>Bitácora<\/h1>/);
+    expect(html).toMatch(/<h1\b[^>]*>\s*Bitácora\s*<\/h1>/);
+    expect(text).toContain(
+      "Bitácora\nQuién hizo qué en el panel y cuándo. Lo más reciente va arriba.",
+    );
     expect(text).toContain("5 movimientos en la bitácora");
     expect(text).toContain(
-      "Rechazo\nCuándo\n3 de septiembre de 2026, 23:30\nQuién\nana@enmirumbo.test\nEstado anterior\nEn revisión\nFicha\naaaaaaaaaa",
+      "ana@enmirumbo.test · Rechazo\nFicha:\naaaaaaaaaa\nEstado anterior: En revisión\n3 de septiembre de 2026, 23:30",
     );
     expect(text).toContain(
-      "Despublicación\nCuándo\n3 de septiembre de 2026, 23:30\nQuién\nluis@enmirumbo.test\nEstado anterior\nPublicado\nFicha\nbbbbbbbbbb",
+      "luis@enmirumbo.test · Despublicación\nFicha:\nbbbbbbbbbb\nEstado anterior: Publicado\n3 de septiembre de 2026, 23:30",
     );
-    expect(text).toContain("Borrado definitivo");
-    expect(text).toContain("Purga");
-    expect(text).toContain("Trabajo programado");
-    expect(text).toContain("Edición de datos de contacto");
+    expect(text).toContain("ana@enmirumbo.test · Borrado definitivo");
+    expect(text).toContain("Trabajo programado · Purga");
+    expect(text).toContain("ana@enmirumbo.test · Edición de datos de contacto");
+    // The entries are a list, newest first as given, each with its decorative icon.
+    expect(html).toMatch(/<ul class="[^"]*" data-testid="audit-log">/);
+    expect(
+      html.match(/<li\b[^>]*>\s*<span class="[^"]*rounded-full[^"]*" aria-hidden="true">\s*<svg/g),
+    ).toHaveLength(5);
     expect(linksNamed(html, "aaaaaaaaaa").map((a) => a.href)).toEqual([
       "/admin/registros/aaaaaaaaaa",
     ]);
@@ -1684,7 +1691,7 @@ describe("The panel shows the audit log, read-only (v2)", () => {
     );
     const text = visibleText(html);
 
-    expect(text).toContain("Ficha\naaaaaaaaaa\nFicha borrada");
+    expect(text).toContain("Ficha:\naaaaaaaaaa\nFicha borrada");
     expect(linksNamed(html, "aaaaaaaaaa")).toEqual([]);
     expect(text).not.toMatch(/Plomería|771999|wa\.me/);
   });
@@ -1706,7 +1713,7 @@ describe("The panel shows the audit log, read-only (v2)", () => {
       [],
     );
     expect(linksNamed(refused, "aaaaaaaaaa")).toEqual([]);
-    expect(visibleText(refused)).toContain("Ficha\naaaaaaaaaa");
+    expect(visibleText(refused)).toContain("Ficha:\naaaaaaaaaa");
     expect(visibleText(refused)).not.toContain("Ficha borrada");
     expectPhoneReady(refused);
 
@@ -1725,13 +1732,21 @@ describe("The panel shows the audit log, read-only (v2)", () => {
     ]);
   });
 
-  it("an empty log says so instead of an empty list", async () => {
+  it("an empty log says so instead of an empty list, with the queue only for who may open it", async () => {
     const html = await renderAudit();
     const text = visibleText(html);
 
-    expect(text).toContain("0 movimientos en la bitácora");
-    expect(text).toContain("Todavía no hay movimientos en la bitácora.");
+    expect(html).toMatch(/<h2\b[^>]*>\s*Todavía no hay movimientos\s*<\/h2>/);
+    expect(text).toContain(
+      "Todavía no hay movimientos\nAquí aparecerá cada rechazo, despublicación, borrado definitivo, cambio de datos de contacto y purga.\nIr a lo que está por revisar",
+    );
+    expect(linksNamed(html, "Ir a lo que está por revisar").map((a) => a.href)).toEqual(["/admin"]);
     expect(html).not.toContain('data-testid="audit-log"');
+    expect(text).not.toContain("0 movimientos");
+
+    const withoutQueue = await renderAudit({}, { locality: null, page: 1 }, null);
+    expect(visibleText(withoutQueue)).toContain("Todavía no hay movimientos");
+    expect(linksNamed(withoutQueue, "Ir a lo que está por revisar")).toEqual([]);
   });
 
   it("25 a page, with Página n de m, Ver más antiguos and Ver más nuevos", async () => {
@@ -1783,7 +1798,7 @@ describe("The panel shows the audit log, read-only (v2)", () => {
     });
     const text = visibleText(filtered);
     expect(text).toContain("Filtrar por municipio");
-    expect(text).toContain("Tizayuca, Hidalgo\nCuándo");
+    expect(text).toMatch(/3 de septiembre de 2026, 23:30\n· Tizayuca, Hidalgo/);
     expect(
       anchors(filtered)
         .filter((a) => a.text === "Todos" || a.text === "Tizayuca, Hidalgo")

@@ -1,13 +1,20 @@
 ---
+// The tab "Usuarios" of "Equipo y ajustes" (docs/specs/admin-review.md,
+// "Users and role bundles are managed inside the panel (v2)"): global
+// `users.manage` first, through HYPERDRIVE_FRESH, then the users and the
+// form that adds one with their role in one step. A saved user answers a 303
+// to this screen, which says "Listo. Se guardó el cambio."; nothing typed
+// travels in the address.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import { can } from "../../../core/access/queries.ts";
-import { panelHome } from "../../../core/access/home.ts";
-import { panelUsers } from "../../../core/access/manage.ts";
-import { userPath } from "../../../core/access/paths.ts";
+import { panelHeader } from "../../../core/access/home.ts";
+import { panelUsers, roleChoices } from "../../../core/access/manage.ts";
+import { usersPath } from "../../../core/access/paths.ts";
 import { withDb } from "../../../core/db/client.ts";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import PanelNavigation from "../../../components/admin/PanelNavigation.astro";
+import TeamSettings from "../../../components/admin/TeamSettings.astro";
 import UsersScreen from "../../../components/admin/UsersScreen.astro";
 import { forbiddenResponse } from "../../../lib/access/admin-gate.ts";
 import { notFound, seeOther } from "../../../lib/locality.ts";
@@ -24,27 +31,35 @@ if (!["GET", "HEAD", "POST"].includes(Astro.request.method))
 const result = Astro.getActionResult(actions.admin.createUser);
 if (result?.error?.code === "FORBIDDEN") return forbiddenResponse();
 if (result?.error?.code === "NOT_FOUND") return notFound();
+if (result?.data?.kind === "done") return seeOther(`${usersPath()}?listo=1`);
 const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
   if (!(await can(db, admin.email, "users.manage", null))) return null;
-  return { users: await panelUsers(db), home: await panelHome(db, admin.email, env.ENVIRONMENT) };
+  return {
+    users: await panelUsers(db),
+    roles: await roleChoices(db),
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+  };
 });
 if (!view) return forbiddenResponse();
-if (result?.data?.kind === "done") return seeOther(userPath(String(result.data.id)));
 Astro.response.status = managementStatus(result);
 const form = await managementForm(Astro.request);
+const links = view.header?.links ?? [];
 ---
 
 <BaseLayout title="Usuarios del panel">
-  <PanelNavigation slot="panel-navigation" links={view.home?.links ?? []} />
-  <div class="flex flex-col gap-6">
+  <PanelNavigation slot="panel-navigation" links={links} pendingCount={view.header?.pendingCount} />
+  <TeamSettings links={links}>
     <UsersScreen
       users={view.users}
+      roles={view.roles}
       action={actions.admin.createUser.queryString}
       failure={managementFailure(result)}
+      done={result === undefined && Astro.url.searchParams.get("listo") === "1"}
       values={{
         email: typedManagementText(form, "email"),
         name: typedManagementText(form, "name"),
+        role: typedManagementText(form, "role"),
       }}
     />
-  </div>
+  </TeamSettings>
 </BaseLayout>

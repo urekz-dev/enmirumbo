@@ -58,12 +58,12 @@ test.beforeAll(restore);
 test.afterAll(restore);
 test.use({ javaScriptEnabled: false });
 
-/** The row of the zone shown as `name`. */
+/** The row of the table of the zone shown as `name`. */
 const rowOf = (page: Page, name: string): Locator =>
   page
     .getByTestId("zones")
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name, exact: true }) });
+    .locator("tbody tr")
+    .filter({ has: page.locator("th > span:first-child").getByText(name, { exact: true }) });
 
 /** The zones the registration form of Tizayuca offers, as "C.P. <code>: <name>" for `withPostalCode`. */
 async function suggestions(page: Page, withPostalCode = false): Promise<string[]> {
@@ -120,14 +120,18 @@ test.describe("the zones screen", () => {
     await expect(page).toHaveURL(SCREEN);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Colonias de Tizayuca");
     await expect(page.getByTestId("zones-count")).toHaveText("105 colonias");
-    await expect(page.getByTestId("zones").getByRole("listitem")).toHaveCount(105);
+    await expect(page.getByTestId("zones").locator("tbody tr")).toHaveCount(105);
     await expect(page.getByText("Filtrar por municipio")).toHaveCount(0);
     await expect(rowOf(page, "El Carmen (Fraccionamiento)")).toContainText(
       "En la URL: fraccionamiento-el-carmen",
     );
     await expect(rowOf(page, "El Carmen (Fraccionamiento)")).toContainText("Código postal: 43815");
     await expect(rowOf(page, "Tizayuca Centro")).toContainText("Código postal: 43800");
-    await expect(page.locator("script")).toHaveCount(0);
+    // Only the processed filter of the screen, a file of the site's own.
+    for (const src of await page
+      .locator("script")
+      .evaluateAll((scripts) => scripts.map((script) => script.getAttribute("src") ?? "inline")))
+      expect(src).toMatch(/^\/_astro\/ZonesScreen\.[^/]+\.js$/);
     await expectPhoneReady(page);
   });
 
@@ -161,8 +165,8 @@ test.describe("The admin can hide and rename the zones of a locality (v2)", () =
     await expect(page).toHaveURL(/\/admin\/colonias\?localidad=13069&listo=\d+#colonia-\d+$/);
     const row = rowOf(page, "Nacozari");
     await expect(row.getByText("Oculta", { exact: true })).toBeVisible();
-    await expect(row.getByRole("status")).toHaveText(`✓ ${DELAY}`);
-    await expect(page.getByRole("status")).toHaveCount(1);
+    await expect(row.getByRole("status")).toHaveText(DELAY);
+    await expect(page.getByRole("status").filter({ hasText: DELAY })).toHaveCount(1);
     await expect(page.getByTestId("zones-count")).toHaveText("105 colonias, 1 oculta");
     expect(await suggestions(page)).not.toContain("Nacozari");
     // A reload shows the page again, and sends nothing.
@@ -171,7 +175,7 @@ test.describe("The admin can hide and rename the zones of a locality (v2)", () =
 
     await row.getByRole("button", { name: "Mostrar: Nacozari", exact: true }).click();
     await expect(rowOf(page, "Nacozari").getByText("Oculta", { exact: true })).toHaveCount(0);
-    await expect(rowOf(page, "Nacozari").getByRole("status")).toHaveText(`✓ ${DELAY}`);
+    await expect(rowOf(page, "Nacozari").getByRole("status")).toHaveText(DELAY);
     expect(await suggestions(page)).toContain("Nacozari");
   });
 
@@ -181,14 +185,14 @@ test.describe("The admin can hide and rename the zones of a locality (v2)", () =
   }) => {
     await page.goto(SCREEN);
     const row = rowOf(page, "Huicalco");
-    await row.getByText("Cambiarle el nombre").click();
+    await row.locator("summary", { hasText: "Renombrar" }).click();
     await row.getByLabel("Nombre nuevo").fill("Huicalco Viejo");
     await row.getByRole("button", { name: "Guardar el nombre" }).click();
 
     await expect(page).toHaveURL(/listo=\d+#colonia-\d+$/);
     const renamed = rowOf(page, "Huicalco Viejo");
     await expect(renamed).toContainText("En la URL: huicalco");
-    await expect(renamed.getByRole("status")).toHaveText(`✓ ${DELAY}`);
+    await expect(renamed.getByRole("status")).toHaveText(DELAY);
     expect(await suggestions(page)).toContain("Huicalco Viejo");
     expect(await suggestions(page)).not.toContain("Huicalco");
     // The trade and zone page answers at the same URL, with the new name.
@@ -202,7 +206,7 @@ test.describe("The admin can hide and rename the zones of a locality (v2)", () =
   }) => {
     await page.goto(SCREEN);
     const row = rowOf(page, "Ampliación el Carmen");
-    await row.getByText("Cambiarle el nombre").click();
+    await row.locator("summary", { hasText: "Renombrar" }).click();
     await row.getByLabel("Nombre nuevo").fill("El Carmen");
     const response = page.waitForResponse((r) => r.request().method() === "POST");
     await row.getByRole("button", { name: "Guardar el nombre" }).click();
@@ -211,8 +215,8 @@ test.describe("The admin can hide and rename the zones of a locality (v2)", () =
     const again = rowOf(page, "Ampliación el Carmen");
     await expect(again.getByLabel("Nombre nuevo")).toBeVisible();
     await expect(again.getByLabel("Nombre nuevo")).toHaveValue("El Carmen");
-    await expect(again.getByRole("alert")).toHaveText(
-      "⚠ Ya hay otra colonia que se vería igual: «El Carmen (Colonia)». Ponle un nombre distinto.",
+    await expect(again.locator("p[id$='-error']")).toHaveText(
+      "Ya hay otra colonia que se vería igual: «El Carmen (Colonia)». Ponle un nombre distinto.",
     );
   });
 });
@@ -232,7 +236,7 @@ test.describe("The admin can add a zone to a locality (v2)", () => {
     await expect(row).toContainText("Tipo: Fraccionamiento");
     await expect(row).toContainText(`Código postal: ${ADDED.postalCode}`);
     await expect(row).toContainText(`En la URL: ${ADDED.slug}`);
-    await expect(row.getByRole("status")).toHaveText(`✓ ${DELAY}`);
+    await expect(row.getByRole("status")).toHaveText(DELAY);
     await expect(page.getByTestId("zones-count")).toHaveText("106 colonias");
     // Offered at once, under its postal code.
     expect(await suggestions(page, true)).toContain(`C.P. ${ADDED.postalCode}: ${ADDED.name}`);
@@ -244,12 +248,12 @@ test.describe("The admin can add a zone to a locality (v2)", () => {
     await page.getByLabel("Código postal", { exact: true }).fill(ADDED.postalCode);
     await page.getByRole("button", { name: "Agregar colonia" }).click();
     await expect(page.locator("#add-zone-name-error")).toHaveText(
-      `⚠ Ya hay una colonia con esa misma URL (${ADDED.slug}): «${ADDED.name}». Si es la misma, búscala en la lista para mostrarla o cambiarle el nombre; si es otra, ponle un nombre distinto.`,
+      `Ya hay una colonia con esa misma URL (${ADDED.slug}): «${ADDED.name}». Si es la misma, búscala en la lista para mostrarla o cambiarle el nombre; si es otra, ponle un nombre distinto.`,
     );
 
     // Renamed, it keeps the URL it was given.
     const added = rowOf(page, ADDED.name);
-    await added.getByText("Cambiarle el nombre").click();
+    await added.locator("summary", { hasText: "Renombrar" }).click();
     await added.getByLabel("Nombre nuevo").fill("Los Pinos de Mentiras II");
     await added.getByRole("button", { name: "Guardar el nombre" }).click();
     await expect(rowOf(page, "Los Pinos de Mentiras II")).toContainText(`En la URL: ${ADDED.slug}`);
@@ -267,10 +271,10 @@ test.describe("The admin can add a zone to a locality (v2)", () => {
 
     expect((await refused).status()).toBe(400);
     await expect(page.locator("#add-zone-name-error")).toHaveText(
-      "⚠ Con ese nombre, la URL «registro» se confundiría con una página propia del sitio. Ponle otro nombre; por ejemplo, con su tipo adelante: «Colonia Registro».",
+      "Con ese nombre, la URL «registro» se confundiría con una página propia del sitio. Ponle otro nombre; por ejemplo, con su tipo adelante: «Colonia Registro».",
     );
     await expect(page.locator("#add-zone-postal-code-error")).toHaveText(
-      "⚠ El código postal son 5 números, sin espacios.",
+      "El código postal son 5 números, sin espacios.",
     );
     await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Registro");
     await expect(page.getByLabel("Tipo", { exact: true })).toHaveValue("Colonia");
@@ -281,11 +285,11 @@ test.describe("The admin can add a zone to a locality (v2)", () => {
     await page.getByLabel("Código postal", { exact: true }).fill("");
     await page.getByRole("button", { name: "Agregar colonia" }).click();
     await expect(page.locator("#add-zone-name-error")).toHaveText(
-      "⚠ Escribe el nombre de la colonia.",
+      "Escribe el nombre de la colonia.",
     );
-    await expect(page.locator("#add-zone-type-error")).toHaveText("⚠ Elige el tipo de la colonia.");
+    await expect(page.locator("#add-zone-type-error")).toHaveText("Elige el tipo de la colonia.");
     await expect(page.locator("#add-zone-postal-code-error")).toHaveText(
-      "⚠ Escribe el código postal de la colonia.",
+      "Escribe el código postal de la colonia.",
     );
     await expect(rowOf(page, "Registro")).toHaveCount(0);
   });

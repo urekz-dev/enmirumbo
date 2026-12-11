@@ -1,6 +1,10 @@
 ---
+// The panel home of a user whose roles reach no section of the queue
+// (docs/specs/admin-review.md, "The panel home opens the sections a user may
+// use (v2)"): its own links, by their names on the home ("Todos los
+// negocios", "Ver la bitácora", "Colonias", "Usuarios", "Roles", "Tareas"),
+// not the header's navigation, which groups some of them.
 import type { PanelLink } from "../../core/access/home.ts";
-import PanelNavigation from "./PanelNavigation.astro";
 interface Props {
   links: readonly PanelLink[];
 }
@@ -9,7 +13,22 @@ interface Props {
 <section class="flex flex-col gap-6">
   <h1 class="font-display text-screen font-extrabold text-ink">Panel de enmirumbo</h1>
   <p>Elige la sección que necesitas.</p>
-  <PanelNavigation links={Astro.props.links} />
+  {Astro.props.links.length > 0 && (
+    <nav aria-label="Secciones disponibles">
+      <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+        {Astro.props.links.map((link) => (
+          <li>
+            <a
+              href={link.href}
+              class="inline-flex min-h-11 items-center rounded-full border border-control px-4 font-semibold text-ink no-underline hover:bg-cream"
+            >
+              {link.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )}
   {Astro.props.links.length === 0 && (
     <p class="text-ink-muted">Tu rol todavía no tiene una sección disponible en el panel.</p>
   )}

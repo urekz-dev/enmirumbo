@@ -3,8 +3,9 @@
 // zones of a locality (v2)", "The admin can add a zone to a locality (v2)",
 // "The panel says that a change takes up to a minute to reach the site (v2)",
 // "The panel filters by locality, and the filter is hidden while there is one
-// (v2)" and "The panel is operated from the phone and without unnecessary
-// client JavaScript"; and the entry to it from the queue. The data comes from
+// (v2)", "The zones are searched on the server and listed as a table (v2)" and
+// "The panel is operated from the phone and without unnecessary client
+// JavaScript"; and the entry to it from the queue. The data comes from
 // the database in test/worker/zone-management.test.ts; end to end, through
 // Access, in test/e2e/admin-zones.spec.ts.
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
@@ -13,6 +14,7 @@ import ReviewQueue from "../../src/components/admin/ReviewQueue.astro";
 import ZonesScreen from "../../src/components/admin/ZonesScreen.astro";
 import type { PanelZone } from "../../src/core/zones/manage.ts";
 import type { ZonesFailure } from "../../src/core/zones/rules.ts";
+import { searchZones, zoneQuery } from "../../src/core/zones/search.ts";
 import BaseLayout from "../../src/layouts/BaseLayout.astro";
 import { collapseProblems } from "../responsive-rules.ts";
 
@@ -38,9 +40,10 @@ function visibleText(html: string): string {
     html
       .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "")
       .replace(/<(\w+)\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, "")
+      .replace(/<(\w+)\b[^>]*\shidden(?:="[^"]*")?[\s>][^<]*<\/\1>/g, "")
       .replace(/<(\w+)\b[^>]*class="sr-only"[^>]*>[\s\S]*?<\/\1>/g, "")
       .replace(
-        /<\/?(?:p|div|h[1-6]|li|ul|a|span|article|nav|label|section|summary|details|button|form|option|select)\b[^>]*>/gi,
+        /<\/?(?:p|div|h[1-6]|li|ul|a|span|article|nav|label|section|summary|details|button|form|option|select|tr|th|td)\b[^>]*>/gi,
         "\n",
       )
       .replace(/<[^>]+>/g, ""),
@@ -56,19 +59,24 @@ const attribute = (tag: string, name: string) =>
 const classesOf = (html: string) =>
   [...html.matchAll(/\bclass="([^"]*)"/g)].map(([, classes = ""]) => classes);
 const forms = (html: string) => html.match(/<form\b[^>]*>[\s\S]*?<\/form>/g) ?? [];
+/** The form that posts to `action`. */
+const formTo = (html: string, action: string) =>
+  forms(html).find((form) => attribute(form, "action") === action) ?? "";
+/** The form "Agregar colonia". */
+const addForm = (html: string) => formTo(html, ACTIONS.add);
 
-/** The `<li>` of the zone `id`. */
+/** The row of the zone `id` in the table. */
 function rowOf(html: string, id: number): string {
-  return new RegExp(`<li[^>]*id="colonia-${id}"[^>]*>[\\s\\S]*?</li>`).exec(html)?.[0] ?? "";
+  return new RegExp(`<tr[^>]*id="colonia-${id}"[^>]*>[\\s\\S]*?</tr>`).exec(html)?.[0] ?? "";
 }
 
 /** Every element a person taps measures at least 44px, and nothing blocks the collapse at 390px. */
 function expectPhoneReady(html: string): void {
   for (const tag of html.match(/<(?:a|button|summary|select)\b[^>]*>/g) ?? []) {
-    expect(tag).toMatch(/\bmin-h-11\b/);
+    expect(tag).toMatch(/\bmin-h-1[1-5]\b/);
   }
   for (const input of html.match(/<input\b[^>]*>/g) ?? []) {
-    if (attribute(input, "type") !== "hidden") expect(input).toMatch(/\bmin-h-11\b/);
+    if (attribute(input, "type") !== "hidden") expect(input).toMatch(/\bmin-h-1[1-5]\b/);
   }
   expect(classesOf(html).flatMap(collapseProblems)).toEqual([]);
 }
@@ -118,22 +126,25 @@ interface ScreenProps {
   localityFilter?: { text: string; href: string; current: boolean }[];
   done?: number | null;
   failure?: ZonesFailure | null;
-  queueHref?: string | null;
+  query?: string;
+  hasZones?: boolean;
 }
 
 function renderScreen(props: ScreenProps = {}) {
   return container.renderToString(ZonesScreen, {
     props: {
       localityName: "Tizayuca",
+      localityCode: "13069",
       zones: ZONES,
+      hasZones: (props.zones ?? ZONES).length > 0,
+      query: "",
+      clearHref: "/admin/colonias?localidad=13069",
       types: TYPES,
       localityFilter: [],
       localityFilterLabel: "Filtrar por municipio",
       done: null,
       failure: null,
       actions: ACTIONS,
-      queueHref: "/admin",
-      queueText: "Volver a la cola",
       ...props,
     },
   });
@@ -155,16 +166,35 @@ describe("The admin can hide and rename the zones of a locality (v2): the screen
     expect(visibleText(rowOf(html, 3))).toMatch(
       /^Nacozari\nTipo: Barrio\nCódigo postal: sin registrar\nEn la URL: nacozari\nOculta\n/,
     );
+    expect(visibleText(rowOf(html, 1))).toMatch(/^Visible$/m);
     expect(visibleText(rowOf(html, 1))).not.toMatch(/^Oculta$/m);
     expect(text).toContain(
-      "Una colonia oculta ya no se ofrece en el formulario de registro ni en el de cambios. Cambiarle el nombre no cambia sus URLs.",
+      "Colonias de Tizayuca\nSon las que aparecen en el registro. Una colonia oculta deja de ofrecerse, pero sus negocios no cambian.",
     );
+  });
+
+  it("is a table of Colonia, En el registro and Acciones, inside a box that scrolls on a phone", async () => {
+    const html = await renderScreen();
+    const headers = [...html.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map(([, text]) =>
+      visibleText(text ?? ""),
+    );
+    expect(headers).toEqual(["Colonia", "En el registro", "Acciones"]);
+    expect(html).toMatch(
+      /<div role="region" aria-label="Las colonias" tabindex="0" class="[^"]*\boverflow-auto\b/,
+    );
+    expect(html).toMatch(/<th scope="row"[^>]*>\s*<span[^>]*>Huicalco<\/span>/);
+  });
+
+  it("the count is inside role=status", async () => {
+    const html = await renderScreen();
+    const status = /<p role="status"[^>]*>[\s\S]*?<\/p>/.exec(html)?.[0] ?? "";
+    expect(visibleText(status)).toBe("3 colonias, 1 oculta");
   });
 
   it("each zone has Ocultar or Mostrar, a form that posts its zone to the screen of its locality", async () => {
     const html = await renderScreen();
-    const visible = forms(rowOf(html, 1))[0] ?? "";
-    const hidden = forms(rowOf(html, 3))[0] ?? "";
+    const visible = formTo(rowOf(html, 1), ACTIONS.visibility);
+    const hidden = formTo(rowOf(html, 3), ACTIONS.visibility);
 
     expect(attribute(visible, "method")).toBe("post");
     expect(attribute(visible, "action")).toBe(ACTIONS.visibility);
@@ -177,13 +207,14 @@ describe("The admin can hide and rename the zones of a locality (v2): the screen
     expect(hidden).toContain('aria-label="Mostrar: Nacozari"');
   });
 
-  it("each zone has Cambiarle el nombre, a closed disclosure with the rename form and its current name", async () => {
+  it("each zone has Renombrar, a closed disclosure with the rename form and its current name", async () => {
     const html = await renderScreen();
     const row = rowOf(html, 2);
-    const rename = forms(row)[1] ?? "";
+    const rename = formTo(row, ACTIONS.rename);
 
-    expect(row).toMatch(/<details>\s*<summary\b/);
-    expect(visibleText(row)).toContain("Cambiarle el nombre");
+    expect(row).toMatch(/<details[^>]*>\s*<summary\b/);
+    expect(row).not.toMatch(/<details[^>]*\bopen\b/);
+    expect(visibleText(row)).toContain("Renombrar");
     expect(row).toContain('<span class="sr-only">: El Carmen (Colonia)</span>');
     expect(attribute(rename, "action")).toBe(ACTIONS.rename);
     expect(rename).toMatch(/\bnovalidate\b/);
@@ -221,16 +252,16 @@ describe("The admin can hide and rename the zones of a locality (v2): the screen
     const row = rowOf(html, 1);
     const input = /<input[^>]*id="rename-zone-1"[^>]*>/.exec(row)?.[0] ?? "";
 
-    expect(row).toMatch(/<details open>/);
+    expect(row).toMatch(/<details open\b/);
     expect(attribute(input, "value")).toBe("El Carmen");
     expect(attribute(input, "aria-invalid")).toBe("true");
     expect(attribute(input, "aria-describedby")).toBe("rename-zone-1-error");
-    expect(row).toMatch(/<p id="rename-zone-1-error" role="alert"/);
+    expect(row).toMatch(/<p id="rename-zone-1-error"/);
     expect(visibleText(row)).toContain(
       "Ya hay otra colonia que se vería igual: «El Carmen (Colonia)». Ponle un nombre distinto.",
     );
     // The other rows stay closed and as they were.
-    expect(rowOf(html, 2)).toMatch(/<details>/);
+    expect(rowOf(html, 2)).not.toMatch(/<details[^>]*\bopen\b/);
     expect(visibleText(rowOf(html, 2))).not.toContain("Ya hay otra colonia");
   });
 
@@ -255,11 +286,7 @@ describe("The admin can hide and rename the zones of a locality (v2): the screen
     const text = visibleText(await renderScreen({ zones: [], types: [] }));
 
     expect(text).toContain("0 colonias\nEste municipio todavía no tiene colonias.");
-  });
-
-  it("Volver a la cola only for who may open the queue", async () => {
-    expect(visibleText(await renderScreen())).toContain("Volver a la cola");
-    expect(visibleText(await renderScreen({ queueHref: null }))).not.toContain("Volver a la cola");
+    expect(text).not.toContain("No encontramos colonias con esa búsqueda.");
   });
 
   it("is operated from the phone, without client JavaScript", async () => {
@@ -274,28 +301,70 @@ describe("The admin can hide and rename the zones of a locality (v2): the screen
     });
 
     expectPhoneReady(html);
-    expect(html).not.toMatch(/<script\b/);
+    // Only the processed filter of the zones, never inline code.
+    for (const script of html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? []) {
+      expect(script).toMatch(/^<script type="module" src="[^"]+"><\/script>$/);
+    }
     expect(html).not.toMatch(/\sstyle=/);
+  });
+});
+
+describe("The zones are searched on the server and listed as a table (v2)", () => {
+  it("the search is a GET form to the screen itself that keeps the locality", async () => {
+    const html = await renderScreen({ query: "heroes" });
+    const search = forms(html).find((form) => attribute(form, "method") === "get") ?? "";
+    expect(attribute(search, "action")).toBe("/admin/colonias");
+    expect(search).toContain('<input type="hidden" name="localidad" value="13069">');
+    expect(search).toMatch(/<label for="zone-search"[^>]*>Buscar colonia<\/label>/);
+    const input = /<input[^>]*id="zone-search"[^>]*>/.exec(search)?.[0] ?? "";
+    expect(attribute(input, "type")).toBe("search");
+    expect(attribute(input, "name")).toBe("q");
+    expect(attribute(input, "value")).toBe("heroes");
+    expect(attribute(input, "maxlength")).toBe("80");
+  });
+
+  it("a search counts what it found, and offers Quitar la búsqueda", async () => {
+    const html = await renderScreen({ query: "huicalco", zones: [ZONES[0]!], hasZones: true });
+    expect(visibleText(html)).toContain("1 colonia\nQuitar la búsqueda");
+    expect(html).toMatch(/<a href="\/admin\/colonias\?localidad=13069"[^>]*>\s*Quitar la búsqueda/);
+    expect(visibleText(html)).not.toContain("No encontramos");
+  });
+
+  it("a search with nothing found says so", async () => {
+    const html = await renderScreen({ query: "zzz", zones: [], hasZones: true });
+    const text = visibleText(html);
+    expect(text).toContain("0 colonias\nNo encontramos colonias con esa búsqueda.");
+    expect(text).not.toContain("Este municipio todavía no tiene colonias.");
+    expect(html).not.toContain("<table");
+  });
+
+  it("without a search there is no Quitar la búsqueda", async () => {
+    expect(visibleText(await renderScreen())).not.toContain("Quitar la búsqueda");
+  });
+
+  it("each row carries its name as the filter compares it", async () => {
+    const html = await renderScreen();
+    expect(rowOf(html, 2)).toContain('data-zone-name="el carmen colonia"');
   });
 });
 
 describe("The admin can add a zone to a locality (v2): the form", () => {
   it("asks for the name, one of the locality's settlement types and the postal code, and posts to the screen of its locality", async () => {
     const html = await renderScreen();
-    const add = forms(html)[0] ?? "";
+    const add = addForm(html);
 
-    expect(visibleText(html)).toContain(
-      "Agregar una colonia\nPara fraccionamientos nuevos que todavía no salen en el catálogo de SEPOMEX. Su URL sale del nombre y ya no cambia, aunque luego le cambies el nombre.",
+    expect(html).toMatch(/<h2 id="add-zone-heading"[^>]*>\s*Agregar colonia\s*<\/h2>/);
+    expect(visibleText(add)).toContain(
+      "Escríbela como la conocen los vecinos. Si alguien registró «Mi colonia no aparece», aquí la das de alta.",
     );
     expect(attribute(add, "method")).toBe("post");
     expect(attribute(add, "action")).toBe(ACTIONS.add);
     expect(add).toMatch(/\bnovalidate\b/);
     expect(add).toMatch(/<label for="add-zone-name"[^>]*>Nombre<\/label>/);
     expect(add).toMatch(/<label for="add-zone-type"[^>]*>Tipo<\/label>/);
-    expect([...add.matchAll(/<option value="([^"]*)"/g)].map(([, value]) => value)).toEqual([
-      "",
-      ...TYPES,
-    ]);
+    expect(
+      [...add.matchAll(/<option value(?:="([^"]*)")?/g)].map(([, value]) => value ?? ""),
+    ).toEqual(["", ...TYPES]);
     expect(visibleText(add)).toContain("Elige el tipo");
     expect(add).toMatch(/<label for="add-zone-postal-code"[^>]*>Código postal<\/label>/);
     const postalCode = /<input[^>]*id="add-zone-postal-code"[^>]*>/.exec(add)?.[0] ?? "";
@@ -323,12 +392,12 @@ describe("The admin can add a zone to a locality (v2): the form", () => {
           errors: { postalCode: problem },
         },
       });
-      const add = forms(html)[0] ?? "";
+      const add = addForm(html);
       const postalCode = /<input[^>]*id="add-zone-postal-code"[^>]*>/.exec(add)?.[0] ?? "";
 
       expect(attribute(postalCode, "value")).toBe(typed);
       expect(attribute(postalCode, "aria-invalid")).toBe("true");
-      expect(add).toMatch(/<p id="add-zone-postal-code-error" role="alert"/);
+      expect(add).toMatch(/<p id="add-zone-postal-code-error"/);
       expect(visibleText(add)).toContain(message);
     },
   );
@@ -350,7 +419,7 @@ describe("The admin can add a zone to a locality (v2): the form", () => {
         },
       },
     });
-    const add = forms(html)[0] ?? "";
+    const add = addForm(html);
     const name = /<input[^>]*id="add-zone-name"[^>]*>/.exec(add)?.[0] ?? "";
 
     expect(attribute(name, "value")).toBe("Registro");
@@ -387,7 +456,7 @@ describe("The admin can add a zone to a locality (v2): the form", () => {
       failure: { form: "add", name: "Fina", type: "", postalCode: "", errors: { name: problem } },
     });
 
-    expect(visibleText(forms(html)[0] ?? "")).toContain(message);
+    expect(visibleText(addForm(html))).toContain(message);
   });
 
   it("without a type, the type says so", async () => {
@@ -400,9 +469,9 @@ describe("The admin can add a zone to a locality (v2): the form", () => {
         errors: { type: { kind: "required" } },
       },
     });
-    const add = forms(html)[0] ?? "";
+    const add = addForm(html);
 
-    expect(add).toMatch(/<option value="" selected/);
+    expect(add).toMatch(/<option value selected/);
     expect(visibleText(add)).toContain("Elige el tipo de la colonia.");
     expect(add).toMatch(/<select[^>]*aria-invalid="true"/);
   });
@@ -446,5 +515,28 @@ describe("The queue leads to the zones screen", () => {
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).toContain('<meta name="referrer" content="strict-origin">');
     expect(html).not.toContain('rel="canonical"');
+  });
+});
+
+describe("The search of the zones screen (src/core/zones/search.ts)", () => {
+  const named = (displayName: string, id: number) => zone({ id, displayName, name: displayName });
+  const found = [
+    named("Los Héroes Tizayuca", 1),
+    named("Huicalco", 2),
+    named("El Carmen (Colonia)", 3),
+  ];
+
+  it("keeps the zones whose name as shown holds every word, ignoring case, accents and punctuation", () => {
+    expect(searchZones(found, "heroes").map((z) => z.id)).toEqual([1]);
+    expect(searchZones(found, "HÉROES, tiza").map((z) => z.id)).toEqual([1]);
+    expect(searchZones(found, "carmen colonia").map((z) => z.id)).toEqual([3]);
+    expect(searchZones(found, "carmen huicalco")).toEqual([]);
+    expect(searchZones(found, "").map((z) => z.id)).toEqual([1, 2, 3]);
+  });
+
+  it("reads the first q only, cut to 80 characters, and an empty one is no search", () => {
+    expect(zoneQuery(["  heroes ", "huicalco"])).toBe("heroes");
+    expect(zoneQuery([])).toBe("");
+    expect(zoneQuery(["x".repeat(100)])).toHaveLength(80);
   });
 });

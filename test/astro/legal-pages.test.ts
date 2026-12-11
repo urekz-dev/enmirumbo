@@ -21,8 +21,14 @@ let termsHtml: string;
 beforeAll(async () => {
   container = await AstroContainer.create();
   // No locality in Astro.locals: these pages live outside every locality.
-  noticeHtml = await container.renderToString(PrivacyNoticePage, { partial: false });
-  termsHtml = await container.renderToString(TermsPage, { partial: false });
+  noticeHtml = await container.renderToString(PrivacyNoticePage, {
+    partial: false,
+    request: new Request("https://enmirumbo.test/aviso-de-privacidad"),
+  });
+  termsHtml = await container.renderToString(TermsPage, {
+    partial: false,
+    request: new Request("https://enmirumbo.test/terminos"),
+  });
 });
 
 function decode(text: string): string {
@@ -46,9 +52,14 @@ function meta(html: string, name: string): string | undefined {
   return tag === undefined ? undefined : /content="([^"]*)"/.exec(tag)?.[1];
 }
 
+/** The document itself: the article without its index "En esta página", which is no text of it. */
+function documentOf(html: string): string {
+  return element(html, "article").replace(/<nav\b[\s\S]*?<\/nav>/g, "");
+}
+
 /** The text blocks of the article, in order, as `tag text` (and `a href text`). */
 function renderedBlocks(html: string): string[] {
-  const article = element(html, "article");
+  const article = documentOf(html);
   return [...article.matchAll(/<(h1|h2|h3|p|li|a)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map(
     ([, tag, attributes = "", inner = ""]) => {
       const href = /href="([^"]*)"/.exec(attributes)?.[1];
@@ -117,7 +128,7 @@ describe("Full privacy notice page at `/aviso-de-privacidad`", () => {
 
   // Scenario: the notice links to the terms
   it("ends with the link to the terms, and its only external link opens apart", () => {
-    const article = element(noticeHtml, "article");
+    const article = documentOf(noticeHtml);
     expect(links(article).at(-1)).toEqual(["/terminos", "Términos y condiciones"]);
     for (const tag of article.match(/<a\b[^>]*>/g) ?? []) {
       const href = /href="([^"]*)"/.exec(tag)?.[1] ?? "";
@@ -142,9 +153,7 @@ describe("Terms and conditions page at `/terminos`", () => {
 
   // Scenario: the terms link to the privacy notice
   it("links to the privacy notice", () => {
-    expect(links(element(termsHtml, "article"))).toEqual([
-      ["/aviso-de-privacidad", "Aviso de privacidad"],
-    ]);
+    expect(links(documentOf(termsHtml))).toEqual([["/aviso-de-privacidad", "Aviso de privacidad"]]);
   });
 });
 
@@ -203,6 +212,79 @@ describe("The legal pages are mobile-first Server Components without client Java
         expect(tag).toMatch(/\bmin-h-11\b/);
       }
     }
+  });
+});
+
+describe("The two legal pages share one template, with tabs between them and an index of their sections (v2)", () => {
+  const anchors = (html: string) =>
+    [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes = "", inner = ""]) => ({
+      href: /href="([^"]*)"/.exec(attributes)?.[1],
+      current: /aria-current="page"/.test(attributes),
+      classes: /class="([^"]*)"/.exec(attributes)?.[1] ?? "",
+      text: decode(inner),
+    }));
+  const tabsOf = (html: string) =>
+    anchors(/<nav aria-label="Documentos legales"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "");
+  const indexOf = (html: string) =>
+    /<nav aria-labelledby="legal-index-heading"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+
+  // Scenario: the tabs
+  it.for([
+    ["/aviso-de-privacidad", () => noticeHtml],
+    ["/terminos", () => termsHtml],
+  ] as const)("%s offers both documents as tabs, its own marked as current", ([path, html]) => {
+    const tabs = tabsOf(html());
+    expect(tabs.map(({ href, current, text }) => [href, current, text])).toEqual([
+      ["/aviso-de-privacidad", path === "/aviso-de-privacidad", "Aviso de privacidad"],
+      ["/terminos", path === "/terminos", "Términos y condiciones"],
+    ]);
+    for (const { classes } of tabs) expect(classes).toMatch(/\bmin-h-1[1-2]\b/);
+  });
+
+  // Scenario: the index
+  it.for([
+    ["the notice", () => noticeHtml, PRIVACY_NOTICE],
+    ["the terms", () => termsHtml, TERMS],
+  ] as const)(
+    "%s lists its sections in order, numbered by an ordered list, each to its h2",
+    ([, html, document]) => {
+      const index = indexOf(html());
+      expect(index).toMatch(/<p id="legal-index-heading"[^>]*>\s*En esta página\s*<\/p>/);
+      expect(index).toMatch(/<ol\b/);
+      const entries = anchors(index);
+      expect(entries.map(({ text }) => text)).toEqual(document.sections.map((s) => s.heading));
+      const ids = [...documentOf(html()).matchAll(/<h2\b[^>]*\bid="([^"]+)"/g)].map(([, id]) => id);
+      expect(entries.map(({ href }) => href)).toEqual(ids.map((id) => `#${id}`));
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const { classes } of entries) expect(classes).toMatch(/\bmin-h-11\b/);
+    },
+  );
+
+  it('the first section of the notice is "Quién es responsable de tus datos", with a stable anchor', () => {
+    const [first] = anchors(indexOf(noticeHtml));
+    expect(first).toMatchObject({
+      text: "Quién es responsable de tus datos",
+      href: "#quien-es-responsable-de-tus-datos",
+    });
+    expect(noticeHtml).toMatch(/<h2 id="quien-es-responsable-de-tus-datos"/);
+  });
+
+  it("the order is the tabs, the h1, the draft mark, the version line, the index and the text", () => {
+    const order = [
+      noticeHtml.indexOf('aria-label="Documentos legales"'),
+      noticeHtml.indexOf("<h1"),
+      noticeHtml.indexOf('data-testid="draft-mark"'),
+      noticeHtml.indexOf('data-testid="last-updated"'),
+      noticeHtml.indexOf("legal-index-heading"),
+      noticeHtml.indexOf(PRIVACY_NOTICE.introduction.slice(0, 30)),
+    ];
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("the text is ink at 17px with a line height of 1.65, at most 720px wide", () => {
+    const text = /<div class="([^"]*\btext-large\/\[1\.65\][^"]*)"/.exec(noticeHtml)?.[1] ?? "";
+    expect(text.split(" ")).toEqual(expect.arrayContaining(["text-ink", "max-w-180"]));
   });
 });
 
