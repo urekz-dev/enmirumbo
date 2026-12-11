@@ -1,4 +1,5 @@
 ---
+import Icon from "../../../../components/ui/Icon.astro";
 import { env, waitUntil } from "cloudflare:workers";
 import { withDb } from "../../../../core/db/client.ts";
 import { cardToDecide } from "../../../../core/review/decision.ts";
@@ -23,16 +24,22 @@ if (access.kind !== "card") return notFound();
 ---
 
 <BaseLayout title={RECTIFICATION_SAVED}>
-  <section class="flex flex-col gap-6 py-4">
-    <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{RECTIFICATION_SAVED}</h1>
+  <section class="mx-auto flex w-full max-w-xl flex-col items-center gap-5 py-12 text-center">
+    <span
+      class="flex size-20 items-center justify-center rounded-full bg-yellow text-ink"
+      aria-hidden="true"
+    >
+      <Icon name="done" size="xl" />
+    </span>
+    <h1 class="font-display text-screen font-extrabold text-ink">{RECTIFICATION_SAVED}</h1>
     {access.card.status === "published" && (
-      <p role="status" class="text-sm font-semibold">
+      <p role="status" class="text-large text-ink-muted">
         {PUBLIC_DELAY}
       </p>
     )}
     <a
       href={registrationPath(id)}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
+      class="inline-flex min-h-11 w-fit items-center font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
     >
       Volver al detalle
     </a>

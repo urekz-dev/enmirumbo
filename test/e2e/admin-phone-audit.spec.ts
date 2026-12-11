@@ -405,6 +405,11 @@ async function auditPhoneScreen(
   if (step === "09-rectification") {
     await expect(ownScripts, `${step}: only the shared form's script is present`).toHaveCount(1);
     await expect(ownScripts).toHaveAttribute("src", /^\/_astro\/RegistrationForm\.[^/]*\.js$/);
+  } else if (step === "12-delete-confirmation") {
+    // base-layout, "Each page carries only the scripts it names, and each
+    // script only adds to what works without it (v2)".
+    await expect(ownScripts, `${step}: only the deletion's script is present`).toHaveCount(1);
+    await expect(ownScripts).toHaveAttribute("src", /^\/_astro\/DeleteConfirmation\.[^/]*\.js$/);
   } else {
     await expect(ownScripts, `${step}: no panel client script`).toHaveCount(0);
   }
@@ -430,10 +435,11 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
 }, testInfo) => {
   const localAccess = await page.goto("/admin");
   expect(localAccess?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Registros por revisar");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Por revisar");
+  await expect(page.getByTestId("queue-summary")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Negocios reportados" })).toBeVisible();
   await expect(page.getByTestId("reported").getByRole("listitem")).toHaveCount(1);
-  await auditPhoneScreen(page, testInfo, "01-queue", "Registros por revisar");
+  await auditPhoneScreen(page, testInfo, "01-queue", "Por revisar");
 
   try {
     await withDatabase((db) => setLocalAdminRoles(db, [{ role: HOME_ROLE, locality: LOCALITY }]));
@@ -474,6 +480,7 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
 
   await page.goto(`/admin/registros/${ids.rejected}`);
   await expect(page.getByText("La foto no cumple las reglas de prueba.")).toBeVisible();
+  await expect(page.getByText(/sus datos se borran solos el /)).toBeVisible();
   await auditPhoneScreen(page, testInfo, "07-detail-rejected", "Negocio rechazado para auditoría");
 
   await page.goto(`/admin/registros/${ids.unpublished}`);
@@ -502,17 +509,14 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
   await auditPhoneScreen(page, testInfo, "11-unpublished-confirmation", "Ya la despublicaste.");
 
   await page.goto(`/admin/registros/${ids.review}/borrar`);
-  await expect(page.getByLabel("Escribe BORRAR para confirmar")).toBeVisible();
-  await auditPhoneScreen(
-    page,
-    testInfo,
-    "12-delete-confirmation",
-    "¿Seguro que quieres borrar esta ficha?",
-  );
+  await expect(page.getByLabel("Para confirmar, escribe BORRAR")).toBeVisible();
+  // Without JavaScript the button is sent enabled, and the server checks the word.
+  await expect(page.getByRole("button", { name: "Sí, borrar para siempre" })).toBeEnabled();
+  await auditPhoneScreen(page, testInfo, "12-delete-confirmation", "para siempre?");
 
   await page.goto("/admin/borrado");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ya se borró para siempre.");
-  await auditPhoneScreen(page, testInfo, "13-deleted-confirmation", "Ya se borró para siempre.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Listo, se borró para siempre");
+  await auditPhoneScreen(page, testInfo, "13-deleted-confirmation", "Listo, se borró para siempre");
 
   await page.goto(`/admin/ediciones/${editIds.pending}`);
   await expect(page.getByTestId("comparison")).toContainText("Lo que está publicado");

@@ -415,26 +415,23 @@ describe("The admin can add a zone to a locality (v2): the form", () => {
 });
 
 describe("The queue leads to the zones screen", () => {
-  const renderQueue = (zonesHref: string | null) =>
-    container.renderToString(ReviewQueue, {
+  // admin-review, "The panel's navigation (v2)": the queue's link
+  // "Administrar colonias" is replaced by the navigation's "Colonias".
+  it("the queue no longer carries Administrar colonias", async () => {
+    const html = await container.renderToString(ReviewQueue, {
       props: {
         rows: [],
         reported: [],
         now: new Date(),
+        sections: { registrations: true, edits: true, reports: true },
         localityFilter: [],
         localityFilterLabel: "Filtrar por municipio",
         localityNames: null,
         listHref: "/admin/negocios",
-        zonesHref,
       },
     });
-
-  it("Administrar colonias only for who manages zones", async () => {
-    const html = await renderQueue("/admin/colonias");
-    expect(html).toMatch(
-      /<a href="\/admin\/colonias" class="[^"]*\bmin-h-11\b[^"]*">\s*Administrar colonias\s*<\/a>/,
-    );
-    expect(visibleText(await renderQueue(null))).not.toContain("Administrar colonias");
+    expect(visibleText(html)).not.toContain("Administrar colonias");
+    expect(html).not.toContain('href="/admin/colonias"');
   });
 
   it("the screen lives under /admin: noindex, nofollow and the panel's referrer policy", async () => {

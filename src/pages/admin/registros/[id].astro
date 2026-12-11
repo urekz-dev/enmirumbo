@@ -14,8 +14,10 @@
 // applied to a registration that is still in review", "Unpublish a published
 // card, with a mandatory reason and conditioned on the status", "The admin
 // can generate a new link, and the previous one stops working" and
-// "Permanent deletion is confirmed in two steps, by typing a word" and
-// "Marking a report as attended, only once").
+// "Permanent deletion is confirmed in two steps, by typing a word",
+// "Marking a report as attended, only once" and "The detail separates what
+// the public sees from what only the panel sees, and groups its actions by
+// the card's status (v2)").
 //
 // Behind the same Access check, headers and layout rules as the rest of the
 // panel (see src/pages/admin/index.astro). The forms of a card in review
@@ -68,6 +70,7 @@ import NewLinkConfirmation from "../../../components/admin/NewLinkConfirmation.a
 import NewLinkForm from "../../../components/admin/NewLinkForm.astro";
 import RegistrationDetail from "../../../components/admin/RegistrationDetail.astro";
 import RejectForm from "../../../components/admin/RejectForm.astro";
+import Notice from "../../../components/ui/Notice.astro";
 import UnpublishForm from "../../../components/admin/UnpublishForm.astro";
 import { dataCopyLink } from "../../../core/review/data-copy.ts";
 import { permissionsOf } from "../../../core/access/queries.ts";
@@ -78,6 +81,7 @@ import { cardAuditEntries } from "../../../core/review/audit-log.ts";
 import { panelLocalities, zoneNamesByLocality, zoneText } from "../../../core/review/localities.ts";
 import { linkVersion } from "../../../core/review/new-link.ts";
 import {
+  businessesPath,
   deletionPath,
   rectificationPath,
   queuePath,
@@ -225,6 +229,7 @@ if (result === "forbidden") return forbiddenResponse();
 if (result === "not-found") return notFound();
 
 const queueHref = result === null || queueLocalities(result.scope).length > 0 ? queuePath() : null;
+const listHref = result !== null && result.scope.cards.length > 0 ? businessesPath() : null;
 const card = result?.card ?? null;
 const approvalDraft =
   card?.form && sent === "approval" && submission !== null
@@ -255,24 +260,15 @@ const reason = (field: string, form: DetailForm) =>
       auditEntries={card.auditEntries}
       now={now}
       queueHref={queueHref}
+      listHref={listHref}
       attendAction={card.reports !== null ? actions.admin.attendReport.queryString : null}
       reportNotice={reportNotice}
       reportAlert={attendFail?.kind === "server"}
       editHref={card.edits ? rectificationPath(card.detail.id) : null}
       copyHref={card.copyHref}
     >
-      {failure?.kind === "server" && (
-        <p role="alert" class="font-semibold text-ink">
-          <span aria-hidden="true">⚠ </span>
-          {SAVE_FAILED}
-        </p>
-      )}
-      {failure?.kind === "no-site-url" && (
-        <p role="alert" class="font-semibold text-ink">
-          <span aria-hidden="true">⚠ </span>
-          {REGENERATE_NO_SITE_URL}
-        </p>
-      )}
+      {failure?.kind === "server" && <Notice variant="error" title={SAVE_FAILED} />}
+      {failure?.kind === "no-site-url" && <Notice variant="error" title={REGENERATE_NO_SITE_URL} />}
       {card.form && approvalDraft && (
         <ApproveForm
           action={actions.admin.approve.queryString}
@@ -290,6 +286,12 @@ const reason = (field: string, form: DetailForm) =>
           error={failure?.kind === "rejection" ? failure.error : null}
         />
       )}
+      {card.links && (
+        <NewLinkForm
+          action={actions.admin.newLink.queryString}
+          version={linkVersion(card.detail.managementLinkCreatedAt)}
+        />
+      )}
       {card.unpublishes && (
         <UnpublishForm
           action={actions.admin.unpublish.queryString}
@@ -297,13 +299,7 @@ const reason = (field: string, form: DetailForm) =>
           error={failure?.kind === "unpublish" ? failure.error : null}
         />
       )}
-      {card.links && (
-        <NewLinkForm
-          action={actions.admin.newLink.queryString}
-          version={linkVersion(card.detail.managementLinkCreatedAt)}
-        />
-      )}
-      {card.deletes && <DeleteControl href={deletionPath(card.detail.id)} />}
+      {card.deletes && <DeleteControl slot="irreversible" href={deletionPath(card.detail.id)} />}
     </RegistrationDetail>
   </BaseLayout>
 )}

@@ -16,7 +16,9 @@
 // 2. A card no longer in review was already resolved: "Este registro ya lo
 //    habías resuelto.", and nothing is written.
 // 3. The form, against the catalogue: 0 to 3 trades of the catalogue, or
-//    "Elige máximo 3 giros"; a zone of the card's locality, hidden ones
+//    "Elige máximo 3 giros"; each of the card's category or one the card
+//    already has (data-model, "Each trade belongs to one category (v2)"), or
+//    "Elige giros de la categoría de este negocio"; a zone of the card's locality, hidden ones
 //    included, when the card's zone is the free text of "Otra", or "Elige
 //    la colonia de este negocio"; and the origin, `seeded` or else
 //    `organic`. Errors, and nothing is written; the page repaints what the
@@ -69,6 +71,12 @@ export interface TradeOption {
   id: number;
   slug: string;
   name: string;
+  /**
+   * A trade of another category that the card already has, assigned before
+   * trades had a category or before its category changed: offered after the
+   * others, marked "(de otra categoría)", so the admin may keep or drop it.
+   */
+  otherCategory?: boolean;
 }
 
 /** A zone of the card's locality, by the name it is shown with. */
@@ -81,8 +89,13 @@ export interface ApprovalZone {
 }
 
 export interface ApprovalCatalogue {
-  /** Every trade, in the catalogue's order. */
+  /**
+   * The trades the form offers: those of the card's category, in the
+   * catalogue's order, then those of another category the card already has.
+   */
   trades: readonly TradeOption[];
+  /** The slugs of every trade of the catalogue, to tell a forged one from another category's. */
+  known: ReadonlySet<string>;
   /** Every zone of the card's locality, hidden ones included, alphabetically by display name. */
   zones: readonly ApprovalZone[];
 }
@@ -96,7 +109,11 @@ export interface ApprovalDraft {
   origin: BusinessOrigin;
 }
 
-export type ApprovalErrors = { trades?: "too-many"; zone?: "required" };
+/**
+ * `too-many`: more than three, or one that is not of the catalogue;
+ * `other-category`: one of another category that the card did not have.
+ */
+export type ApprovalErrors = { trades?: "too-many" | "other-category"; zone?: "required" };
 
 /** A valid approval, in the catalogue's terms. */
 export interface Approval {
@@ -145,16 +162,46 @@ export async function localityZoneChoices(db: Db, localityCode: string): Promise
     .toSorted((a, b) => collator.compare(a.displayName, b.displayName));
 }
 
-/** The trades and every zone of `localityCode`, for the form and its check. */
-export async function approvalCatalogue(db: Db, localityCode: string): Promise<ApprovalCatalogue> {
-  const [tradeRows, zoneChoices] = await Promise.all([
+/** The card an approval form is for: what decides its trades and its zones. */
+export interface ApprovalCard {
+  id: string;
+  localityCode: string;
+  categoryId: number;
+}
+
+/**
+ * The trades the approval of `card` offers and every zone of its locality,
+ * for the form and its check: the trades of the card's category, then the
+ * trades of another category the card already has, marked.
+ */
+export async function approvalCatalogue(db: Db, card: ApprovalCard): Promise<ApprovalCatalogue> {
+  const [tradeRows, assignedRows, zoneChoices] = await Promise.all([
     db
-      .select({ id: trades.id, slug: trades.slug, name: trades.name })
+      .select({
+        id: trades.id,
+        slug: trades.slug,
+        name: trades.name,
+        categoryId: trades.categoryId,
+      })
       .from(trades)
       .orderBy(asc(trades.id)),
-    localityZoneChoices(db, localityCode),
+    db
+      .select({ tradeId: businessTrades.tradeId })
+      .from(businessTrades)
+      .where(eq(businessTrades.businessId, card.id)),
+    localityZoneChoices(db, card.localityCode),
   ]);
-  return { trades: tradeRows, zones: zoneChoices };
+  const assigned = new Set(assignedRows.map((row) => row.tradeId));
+  const option = ({ id, slug, name }: TradeOption): TradeOption => ({ id, slug, name });
+  const own = tradeRows.filter((trade) => trade.categoryId === card.categoryId).map(option);
+  const kept = tradeRows
+    .filter((trade) => trade.categoryId !== card.categoryId && assigned.has(trade.id))
+    .map((trade) => ({ ...option(trade), otherCategory: true }));
+  return {
+    trades: [...own, ...kept],
+    known: new Set(tradeRows.map((trade) => trade.slug)),
+    zones: zoneChoices,
+  };
 }
 
 /** What the approval form of a card in review needs: the catalogue and what it starts with. */
@@ -171,10 +218,10 @@ export interface ApprovalForm {
  */
 export async function approvalForm(
   db: Db,
-  card: { id: string; localityCode: string; origin: BusinessOrigin },
+  card: ApprovalCard & { origin: BusinessOrigin },
 ): Promise<ApprovalForm> {
   const [catalogue, assigned] = await Promise.all([
-    approvalCatalogue(db, card.localityCode),
+    approvalCatalogue(db, card),
     db
       .select({ slug: trades.slug })
       .from(businessTrades)
@@ -207,8 +254,10 @@ export type ApprovalValidation =
 /**
  * Checks `draft` against `catalogue`: at most three trades, every one of the
  * catalogue (a submission that names another is refused like one with too
- * many, since only a forged form can send it), and, when `needsZone`, one of
- * the zones of the card's locality, hidden ones included.
+ * many, since only a forged form can send it) and every one offered, of the
+ * card's category or already the card's (another is refused as of another
+ * category); and, when `needsZone`, one of the zones of the card's locality,
+ * hidden ones included.
  */
 export function validateApproval(
   draft: ApprovalDraft,
@@ -221,8 +270,10 @@ export function validateApproval(
     const id = bySlug.get(slug);
     return id === undefined ? [] : [id];
   });
-  if (draft.trades.length > MAX_TRADES || tradeIds.length !== draft.trades.length) {
+  if (draft.trades.length > MAX_TRADES || draft.trades.some((slug) => !catalogue.known.has(slug))) {
     errors.trades = "too-many";
+  } else if (tradeIds.length !== draft.trades.length) {
+    errors.trades = "other-category";
   }
   let zoneId: number | null = null;
   if (needsZone) {
@@ -348,7 +399,7 @@ export function submitApproval(
     if (access.kind !== "card") return access;
     const { card } = access;
     if (card.status !== "in_review") return RESOLVED;
-    const catalogue = await approvalCatalogue(db, card.localityCode);
+    const catalogue = await approvalCatalogue(db, card);
     const validation = validateApproval(readApproval(form), catalogue, card.zoneId === null);
     if (validation.kind === "invalid") return validation;
     return approveRegistration(db, card.id, validation.approval);

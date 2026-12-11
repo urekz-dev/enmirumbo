@@ -30,9 +30,11 @@ import {
   adminAuditLog,
   businessTrades,
   businesses,
+  categories,
   roleAssignments,
   rolePermissions,
   roles,
+  trades,
   users,
   zones,
 } from "../../src/core/db/schema/index.ts";
@@ -95,6 +97,8 @@ let f: Fixture;
 let hiddenZone: { id: number; slug: string };
 /** The trade slugs of the fixture, in its order. */
 let tradeSlugs: [string, string, string];
+/** A trade of another category than the cards' (data-model, "Each trade belongs to one category (v2)"). */
+let foreignTrade: { id: number; slug: string };
 let reviewer: string;
 
 async function removeTestData(): Promise<void> {
@@ -160,6 +164,21 @@ beforeAll(async () => {
     `giro-prueba-${STATE}-dos`,
     `giro-prueba-${STATE}-tres`,
   ];
+  const [foreign] = await db(async (tx) => {
+    const [category] = await tx
+      .insert(categories)
+      .values({ name: `Categoría de prueba ${STATE} otra`, slug: `categoria-prueba-${STATE}-otra` })
+      .returning({ id: categories.id });
+    return tx
+      .insert(trades)
+      .values({
+        name: `Giro de prueba ${STATE} ajeno`,
+        slug: `giro-prueba-${STATE}-ajeno`,
+        categoryId: category!.id,
+      })
+      .returning({ id: trades.id, slug: trades.slug });
+  });
+  foreignTrade = foreign!;
   reviewer = await createUser("reviewer");
   await assign(reviewer, await role("review", ["businesses.review"]), f.localityA);
 });
@@ -393,7 +412,12 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
     );
 
     const form = await db((tx) =>
-      approvalForm(tx, { id, localityCode: f.localityA, origin: "seeded" }),
+      approvalForm(tx, {
+        id,
+        localityCode: f.localityA,
+        categoryId: f.categoryId,
+        origin: "seeded",
+      }),
     );
     expect(form.draft).toEqual({ trades: tradeSlugs, zone: "", origin: "seeded" });
 
@@ -410,10 +434,15 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
     expect(await tradesOf(id)).toEqual([...f.tradeIds].sort((a, b) => a - b));
   });
 
-  it("the catalogue of the form: every trade in its order, and every zone of the locality, hidden ones marked", async () => {
-    const catalogue = await db((tx) => approvalCatalogue(tx, f.localityA));
-    const own = catalogue.trades.filter((trade) => trade.slug.startsWith(`giro-prueba-${STATE}-`));
-    expect(own.map((trade) => trade.slug)).toEqual(tradeSlugs);
+  it("the catalogue of the form: the trades of the card's category in their order, and every zone of the locality, hidden ones marked", async () => {
+    const id = await card();
+    const catalogue = await db((tx) =>
+      approvalCatalogue(tx, { id, localityCode: f.localityA, categoryId: f.categoryId }),
+    );
+    expect(catalogue.trades).toEqual(
+      tradeSlugs.map((slug, index) => ({ id: f.tradeIds[index], slug, name: expect.any(String) })),
+    );
+    expect(catalogue.known.has(foreignTrade.slug)).toBe(true);
     expect(catalogue.zones).toEqual([
       { id: f.zoneA, slug: "centro", displayName: "Centro", hidden: false },
       { id: hiddenZone.id, slug: "oculta", displayName: "Oculta", hidden: true },
@@ -429,6 +458,7 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
         { id: 1, slug: "a", name: "A" },
         { id: 2, slug: "b", name: "B" },
       ],
+      known: new Set(["a", "b", "c"]),
       zones: [],
     };
     // No trade ticked stays no trade ticked.
@@ -437,6 +467,63 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
       approval: { tradeIds: [], zoneId: null, origin: "seeded" },
     });
     expect(MAX_TRADES).toBe(3);
+    // A trade of the catalogue that is not offered is of another category;
+    // one that is not of the catalogue is refused like too many.
+    expect(
+      validateApproval({ trades: ["c"], zone: "", origin: "seeded" }, catalogue, false),
+    ).toEqual({ kind: "invalid", errors: { trades: "other-category" } });
+    expect(
+      validateApproval({ trades: ["x"], zone: "", origin: "seeded" }, catalogue, false),
+    ).toEqual({ kind: "invalid", errors: { trades: "too-many" } });
+  });
+});
+
+describe("Approving and rejecting are forms of the detail, and their action checks everything again (v2)", () => {
+  it("a trade of another category posted by hand: nothing is published, and the form says so", async () => {
+    const id = await card();
+    expect(await approve(id, { trades: [tradeSlugs[0], foreignTrade.slug] })).toEqual({
+      kind: "invalid",
+      errors: { trades: "other-category" },
+    });
+    expect((await row(id))?.status).toBe("in_review");
+    expect(await tradesOf(id)).toEqual([]);
+  });
+
+  it("a trade of another category the card already has is offered last, ticked and marked, and may be kept or dropped", async () => {
+    const kept = await card({
+      origin: "seeded",
+      publishedAt: hoursAgo(24 * 30),
+      unpublishedAt: hoursAgo(2),
+      unpublishReason: "Lo pidió el dueño",
+    });
+    const dropped = await card();
+    await db((tx) =>
+      tx.insert(businessTrades).values([
+        { businessId: kept, tradeId: foreignTrade.id },
+        { businessId: dropped, tradeId: foreignTrade.id },
+      ]),
+    );
+
+    const form = await db((tx) =>
+      approvalForm(tx, {
+        id: kept,
+        localityCode: f.localityA,
+        categoryId: f.categoryId,
+        origin: "seeded",
+      }),
+    );
+    expect(form.catalogue.trades.map((trade) => trade.slug)).toEqual([
+      ...tradeSlugs,
+      foreignTrade.slug,
+    ]);
+    expect(form.catalogue.trades.at(-1)).toMatchObject({ otherCategory: true });
+    expect(form.draft.trades).toEqual([foreignTrade.slug]);
+
+    tokenOf(await approve(kept, { trades: [tradeSlugs[1], foreignTrade.slug], origin: "seeded" }));
+    expect(await tradesOf(kept)).toEqual([f.tradeIds[1], foreignTrade.id].sort((a, b) => a - b));
+
+    tokenOf(await approve(dropped, { trades: [tradeSlugs[0]] }));
+    expect(await tradesOf(dropped)).toEqual([f.tradeIds[0]]);
   });
 });
 
@@ -849,6 +936,14 @@ describe("The decisions between Astro and the core (src/lib/review.ts)", () => {
         approvalActionError({ kind: "invalid", errors: { zone: "required" } }),
         "approval",
         { kind: "approval", errors: { zone: "required" } },
+      ],
+      [
+        approvalActionError({
+          kind: "invalid",
+          errors: { trades: "other-category", zone: "required" },
+        }),
+        "approval",
+        { kind: "approval", errors: { trades: "other-category", zone: "required" } },
       ],
       [
         rejectionActionError({ kind: "invalid", error: "too-long" }),

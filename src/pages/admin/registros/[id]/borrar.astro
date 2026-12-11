@@ -100,8 +100,8 @@ const { heading, detail } = outcome ?? { heading: DELETE_HEADING, detail: null }
   </BaseLayout>
 ) : (
   <BaseLayout title={heading}>
-    <DecisionScreen heading={heading} queueHref={queueHref}>
-      {detail && <p class="max-w-sm text-ink">{detail}</p>}
+    <DecisionScreen heading={heading} queueHref={queueHref} mark="alert">
+      {detail && <p class="text-body text-ink">{detail}</p>}
     </DecisionScreen>
   </BaseLayout>
 )}

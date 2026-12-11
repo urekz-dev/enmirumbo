@@ -24,7 +24,7 @@ interface Props {
 const { notice, queueHref } = Astro.props;
 ---
 
-<DecisionScreen heading={REGENERATED} queueHref={queueHref}>
+<DecisionScreen heading={REGENERATED} queueHref={queueHref} mark="done">
   <p class="max-w-sm font-semibold text-ink">{LINK_SHOWN_ONCE}</p>
   <NoticeButton
     whatsapp={notice.whatsapp}

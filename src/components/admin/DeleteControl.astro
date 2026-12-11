@@ -1,14 +1,16 @@
 ---
 // "Borrar definitivamente" on the detail of a card, whatever its status
 // (docs/specs/admin-review.md, "Permanent deletion is confirmed in two steps,
-// by typing a word" and "The detail offers the actions that correspond to the
-// status, with the context in sight"): a link to the confirmation of the
-// deletion, which a GET opens and which deletes nothing; never a button that
-// deletes. It is set apart from the other actions as the irreversible one by
-// a stronger border and the text "Acción irreversible", never by a colour
-// alone and without a colour outside the palette. No client JavaScript.
+// by typing a word", "The detail offers the actions that correspond to the
+// status, with the context in sight" and "The detail separates what the
+// public sees from what only the panel sees, and groups its actions by the
+// card's status (v2)"): a link to the confirmation of the deletion, which a
+// GET opens and which deletes nothing; never a button that deletes. It is the
+// card "Acción irreversible", set apart from the other actions by a stronger
+// border and its heading, never by a colour alone. No client JavaScript.
 import { DELETE_CONTROL, IRREVERSIBLE_TAG } from "../../core/review/texts.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
+import Button from "../ui/Button.astro";
+import ActionCard from "./ActionCard.astro";
 
 interface Props {
   /** The confirmation of the deletion of this card. */
@@ -18,15 +20,13 @@ interface Props {
 const { href } = Astro.props;
 ---
 
-<section
-  class="flex flex-col gap-3 rounded-xl border-2 border-ink p-4"
+<ActionCard
+  heading={IRREVERSIBLE_TAG}
+  headingId="irreversible-heading"
+  tone="irreversible"
   data-testid="delete-control"
 >
-  <p class="text-sm font-semibold text-ink">
-    <span aria-hidden="true">⚠ </span>
-    {IRREVERSIBLE_TAG}
-  </p>
-  <a href={href} class={`${SECONDARY_BUTTON} w-full px-4 text-base`}>
+  <Button href={href} variant="danger" fullWidth>
     {DELETE_CONTROL}
-  </a>
-</section>
+  </Button>
+</ActionCard>

@@ -111,8 +111,13 @@ export interface ListQuery {
   page: number;
 }
 
+/** The cards of each status within the search and the locality filter. */
+export type StatusCounts = Readonly<Record<StatusFilter, number>>;
+
 export interface ListPage {
   rows: ListRow[];
+  /** What each status filter would show, within the search and the localities. */
+  counts: StatusCounts;
   /** The cards of the list being viewed: its filters and its search, every page. */
   total: number;
   /** The pages of the list, at least 1. */
@@ -123,20 +128,29 @@ export interface ListPage {
 
 /** One page of "Todos los negocios". */
 export async function businessesPage(db: Db, list: ListQuery): Promise<ListPage> {
+  const counts = { all: 0, in_review: 0, published: 0, rejected: 0 };
   if (list.localityCodes.length === 0)
-    return { rows: [], total: 0, pages: 1, beyond: list.page > 1 };
-  const where = and(
+    return { rows: [], counts, total: 0, pages: 1, beyond: list.page > 1 };
+  const searched = and(
     inArray(businesses.localityCode, [...list.localityCodes]),
-    list.status === "all" ? undefined : eq(businesses.status, list.status),
     list.query === "" ? undefined : searchCondition(list.query),
   );
-  const [counted] = await db
-    .select({ total: sql<number>`count(*)::int`.mapWith(Number) })
+  const where = and(
+    searched,
+    list.status === "all" ? undefined : eq(businesses.status, list.status),
+  );
+  const counted = await db
+    .select({ status: businesses.status, total: sql<number>`count(*)::int`.mapWith(Number) })
     .from(businesses)
-    .where(where);
-  const total = counted?.total ?? 0;
+    .where(searched)
+    .groupBy(businesses.status);
+  for (const { status, total } of counted) {
+    counts[status] = total;
+    counts.all += total;
+  }
+  const total = counts[list.status];
   const pages = Math.max(1, Math.ceil(total / LIST_PAGE_SIZE));
-  if (list.page > pages) return { rows: [], total, pages, beyond: true };
+  if (list.page > pages) return { rows: [], counts, total, pages, beyond: true };
 
   const rows = await db
     .select({
@@ -165,6 +179,7 @@ export async function businessesPage(db: Db, list: ListQuery): Promise<ListPage>
       unpublished:
         row.status === "in_review" && cameFromUnpublishing(row.registeredAt, unpublishedAt),
     })),
+    counts,
     total,
     pages,
     beyond: false,

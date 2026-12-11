@@ -108,8 +108,14 @@ test.describe("the zones screen", () => {
   test("the queue leads to it, and it lists the 105 zones of Tizayuca with no locality filter", async ({
     page,
   }) => {
+    // The queue's "Administrar colonias" became the navigation's "Colonias"
+    // (admin-review, "The panel header names the sections a user may open,
+    // with the count of what waits (v2)").
     await page.goto("/admin");
-    await page.getByRole("link", { name: "Administrar colonias" }).click();
+    await page
+      .getByRole("navigation", { name: "Secciones del panel" })
+      .getByRole("link", { name: /colonias/i })
+      .click();
 
     await expect(page).toHaveURL(SCREEN);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Colonias de Tizayuca");
@@ -299,10 +305,11 @@ test.describe("each user changes only the zones their roles allow", () => {
     );
 
     await page.goto("/admin");
-    await expect(page.getByRole("link", { name: "Administrar colonias" })).toHaveAttribute(
-      "href",
-      SCREEN,
-    );
+    await expect(
+      page
+        .getByRole("navigation", { name: "Secciones del panel" })
+        .getByRole("link", { name: /colonias/i }),
+    ).toHaveAttribute("href", SCREEN);
     expect((await page.goto(SCREEN))?.status()).toBe(200);
   });
 
@@ -322,8 +329,8 @@ test.describe("each user changes only the zones their roles allow", () => {
     });
 
     await page.goto("/admin");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Registros por revisar");
-    await expect(page.getByRole("link", { name: "Administrar colonias" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Por revisar");
+    await expect(page.getByRole("link", { name: /colonias/i })).toHaveCount(0);
     const response = await page.goto(SCREEN);
     expect(response?.status()).toBe(403);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(

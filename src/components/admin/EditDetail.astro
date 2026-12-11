@@ -30,6 +30,8 @@ import {
   PUBLISHED_COLUMN,
   WHATSAPP_CHANGE_WARNING,
 } from "../../core/review/texts.ts";
+import Icon from "../ui/Icon.astro";
+import Notice from "../ui/Notice.astro";
 import PanelPhoto from "./PanelPhoto.astro";
 import PanelTag from "./PanelTag.astro";
 import VerifyButton from "./VerifyButton.astro";
@@ -66,41 +68,49 @@ const proposedPhotoKey =
 const column = "flex min-w-0 flex-col gap-0.5";
 ---
 
-<article class="flex flex-col gap-8">
+<article class="flex max-w-4xl flex-col gap-6">
   {queueHref && (
     <a
       href={queueHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
+      class="inline-flex min-h-11 w-fit items-center gap-1 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
     >
+      <Icon name="previous" size="sm" />
       {BACK_TO_QUEUE}
     </a>
   )}
 
   {notice && (
-    <p role="status" class="rounded-xl border-2 border-ink p-4 font-semibold text-ink">
+    <p
+      role="status"
+      class="flex items-center gap-2 rounded-control border-[1.5px] border-orange bg-warning-surface px-5 py-4 font-semibold text-ink"
+    >
+      <Icon name="alert" />
       {notice}
     </p>
   )}
 
   <div class="flex flex-col gap-1">
-    <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{EDIT_HEADING}</h1>
-    <p class="break-words text-ink-muted">{name}</p>
+    <h1 class="font-display text-screen font-extrabold text-ink">{EDIT_HEADING}</h1>
+    <p class="text-large break-words text-ink-muted">{name}</p>
   </div>
 
-  <div class="flex flex-col" data-testid="comparison">
+  <div
+    class="flex flex-col rounded-block border border-line bg-white px-5 py-2 sm:px-6"
+    data-testid="comparison"
+  >
     {fields.map((field) => (
       <section class="flex min-w-0 flex-col gap-2 border-b border-line py-3" data-field={field.key}>
         <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-sm font-semibold text-ink">{field.label}</h2>
+          <h2 class="text-label font-bold text-ink">{field.label}</h2>
           {field.changed && <PanelTag text={CHANGED_TAG} strong />}
         </div>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div class={column}>
-            <p class="text-xs font-semibold text-ink-muted">{PUBLISHED_COLUMN}</p>
+            <p class="text-mini font-semibold text-ink-muted">{PUBLISHED_COLUMN}</p>
             <p class="break-words text-ink-muted">{field.published}</p>
           </div>
           <div class={column}>
-            <p class="text-xs font-semibold text-ink-muted">{PROPOSED_COLUMN}</p>
+            <p class="text-mini font-semibold text-ink-muted">{PROPOSED_COLUMN}</p>
             <p
               class:list={[
                 "break-words",
@@ -115,16 +125,16 @@ const column = "flex min-w-0 flex-col gap-0.5";
     ))}
     <section class="flex min-w-0 flex-col gap-2 py-3" data-field="photo">
       <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-sm font-semibold text-ink">{PHOTO_LABEL}</h2>
+        <h2 class="text-label font-bold text-ink">{PHOTO_LABEL}</h2>
         {photoChanged && <PanelTag text={CHANGED_TAG} strong />}
       </div>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div class={column}>
-          <p class="text-xs font-semibold text-ink-muted">{PUBLISHED_COLUMN}</p>
+          <p class="text-mini font-semibold text-ink-muted">{PUBLISHED_COLUMN}</p>
           <PanelPhoto photoKey={detail.publishedPhotoKey} alt={`Foto publicada de ${name}`} />
         </div>
         <div class={column}>
-          <p class="text-xs font-semibold text-ink-muted">{PROPOSED_COLUMN}</p>
+          <p class="text-mini font-semibold text-ink-muted">{PROPOSED_COLUMN}</p>
           {detail.photoChange === "replace" && !pending ? (
             <p class="font-semibold text-ink">{NEW_PHOTO}</p>
           ) : detail.photoChange === "remove" ? (
@@ -147,17 +157,15 @@ const column = "flex min-w-0 flex-col gap-0.5";
   </div>
 
   {changesWhatsapp(detail) && (
-    <div class="flex flex-col gap-3 rounded-xl border-2 border-ink p-4">
-      <p class="font-semibold text-ink">
-        <span aria-hidden="true">⚠ </span>
-        {WHATSAPP_CHANGE_WARNING}
-      </p>
-      <VerifyButton
-        whatsapp={detail.proposed.whatsapp}
-        businessName={name}
-        localityName={detail.localityName}
-      />
-    </div>
+    <Notice variant="warning" title={WHATSAPP_CHANGE_WARNING}>
+      <div class="pt-2">
+        <VerifyButton
+          whatsapp={detail.proposed.whatsapp}
+          businessName={name}
+          localityName={detail.localityName}
+        />
+      </div>
+    </Notice>
   )}
 
   <slot />
