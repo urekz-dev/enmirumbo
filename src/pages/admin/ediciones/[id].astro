@@ -55,6 +55,8 @@ import {
   EDIT_HEADING,
   SAVE_FAILED,
 } from "../../../core/review/texts.ts";
+import PanelNavigation from "../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../core/access/home.ts";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../../lib/access/admin-gate.ts";
 import { editFailure } from "../../../lib/edit-review.ts";
@@ -114,17 +116,28 @@ const result = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) =
           zoneOther: detail.proposed.zoneOther,
         })
       : null;
-  return { scope, detail, fields: comparedFields(detail, names), form };
+  return {
+    scope,
+    detail,
+    fields: comparedFields(detail, names),
+    form,
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+  };
 });
 if (result === "forbidden") return forbiddenResponse();
 if (result === "not-found") return notFound();
 
-const { scope, detail, fields, form } = result;
+const { scope, detail, fields, form, header } = result;
 const applyDraft = sent === "apply" && submission !== null ? readApply(submission) : { zone: "" };
 const reason = sent === "discard" && submission !== null ? formText(submission, DISCARD_FIELD) : "";
 ---
 
 <BaseLayout title={EDIT_HEADING}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
   <EditDetail
     detail={detail}
     fields={fields}

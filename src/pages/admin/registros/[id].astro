@@ -68,11 +68,13 @@ import DecisionScreen from "../../../components/admin/DecisionScreen.astro";
 import DeleteControl from "../../../components/admin/DeleteControl.astro";
 import NewLinkConfirmation from "../../../components/admin/NewLinkConfirmation.astro";
 import NewLinkForm from "../../../components/admin/NewLinkForm.astro";
+import PanelNavigation from "../../../components/admin/PanelNavigation.astro";
 import RegistrationDetail from "../../../components/admin/RegistrationDetail.astro";
 import RejectForm from "../../../components/admin/RejectForm.astro";
 import Notice from "../../../components/ui/Notice.astro";
 import UnpublishForm from "../../../components/admin/UnpublishForm.astro";
 import { dataCopyLink } from "../../../core/review/data-copy.ts";
+import { panelHeader } from "../../../core/access/home.ts";
 import { permissionsOf } from "../../../core/access/queries.ts";
 import { withDb } from "../../../core/db/client.ts";
 import { formText } from "../../../core/forms/text.ts";
@@ -180,79 +182,85 @@ const keepsDraft =
 const submission = keepsDraft ? await Astro.request.formData().catch(() => null) : null;
 
 const now = new Date();
-const result =
-  notice !== null
-    ? null
-    : await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
-        const scope = await panelScope(db, admin.email);
-        if (linkNotice !== null || conflict !== null) return { scope, card: null };
-        if (scope.cards.length === 0) return "forbidden" as const;
-        const detail = await registrationDetail(db, id);
-        if (detail === null) return "not-found" as const;
-        const granted = await permissionsOf(db, admin.email, detail.localityCode);
-        if (!opensCard(granted)) return "not-found" as const;
-        const reports = granted.has("reports.manage") ? await pendingReports(db, detail.id) : null;
-        const auditEntries = granted.has("audit_log.view")
-          ? await cardAuditEntries(db, detail.id)
-          : null;
-        const [locality] = await panelLocalities(db, [detail.localityCode]);
-        const names = locality
-          ? (await zoneNamesByLocality(db, [locality])).get(locality.code)
-          : undefined;
-        const published = detail.status === "published";
-        const decides = detail.status === "in_review" && granted.has("businesses.review");
-        const form = decides ? await approvalForm(db, detail) : null;
-        return {
-          scope,
-          card: {
-            detail,
-            reports,
-            edits: granted.has("businesses.edit"),
-            copyHref: await dataCopyLink(
-              db,
-              admin.email,
-              detail,
-              detail.zoneSlug === null
-                ? detail.zoneOther
-                : (names?.get(detail.zoneSlug) ?? detail.zoneName),
-            ),
-            auditEntries,
-            zone: zoneText(detail, names),
-            form,
-            unpublishes: published && granted.has("businesses.unpublish"),
-            links: published && granted.has("links.manage"),
-            deletes: granted.has("businesses.delete"),
-          },
-        };
-      });
+const result = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
+  if (notice !== null)
+    return { scope: null, card: null, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+  const scope = await panelScope(db, admin.email);
+  if (linkNotice !== null || conflict !== null)
+    return { scope, card: null, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+  if (scope.cards.length === 0) return "forbidden" as const;
+  const detail = await registrationDetail(db, id);
+  if (detail === null) return "not-found" as const;
+  const granted = await permissionsOf(db, admin.email, detail.localityCode);
+  if (!opensCard(granted)) return "not-found" as const;
+  const reports = granted.has("reports.manage") ? await pendingReports(db, detail.id) : null;
+  const auditEntries = granted.has("audit_log.view") ? await cardAuditEntries(db, detail.id) : null;
+  const [locality] = await panelLocalities(db, [detail.localityCode]);
+  const names = locality
+    ? (await zoneNamesByLocality(db, [locality])).get(locality.code)
+    : undefined;
+  const published = detail.status === "published";
+  const decides = detail.status === "in_review" && granted.has("businesses.review");
+  const form = decides ? await approvalForm(db, detail) : null;
+  return {
+    scope,
+    card: {
+      detail,
+      reports,
+      edits: granted.has("businesses.edit"),
+      copyHref: await dataCopyLink(
+        db,
+        admin.email,
+        detail,
+        detail.zoneSlug === null
+          ? detail.zoneOther
+          : (names?.get(detail.zoneSlug) ?? detail.zoneName),
+      ),
+      auditEntries,
+      zone: zoneText(detail, names),
+      form,
+      unpublishes: published && granted.has("businesses.unpublish"),
+      links: published && granted.has("links.manage"),
+      deletes: granted.has("businesses.delete"),
+    },
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+  };
+});
 if (result === "forbidden") return forbiddenResponse();
 if (result === "not-found") return notFound();
 
-const queueHref = result === null || queueLocalities(result.scope).length > 0 ? queuePath() : null;
-const listHref = result !== null && result.scope.cards.length > 0 ? businessesPath() : null;
-const card = result?.card ?? null;
+const { scope, card, header } = result;
+const queueHref = scope === null || queueLocalities(scope).length > 0 ? queuePath() : null;
+const listHref = scope !== null && scope.cards.length > 0 ? businessesPath() : null;
 const approvalDraft =
   card?.form && sent === "approval" && submission !== null
     ? readApproval(submission)
     : card?.form?.draft;
+const title =
+  notice !== null
+    ? APPROVED
+    : linkNotice !== null
+      ? REGENERATED
+      : conflict !== null || card === null
+        ? (conflict ?? ALREADY_RESOLVED)
+        : REGISTRATION_TITLE;
 const reason = (field: string, form: DetailForm) =>
   sent === form && submission !== null ? formText(submission, field) : "";
 ---
 
-{notice !== null ? (
-  <BaseLayout title={APPROVED}>
+<BaseLayout title={title}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
+  {notice !== null ? (
     <ApprovalConfirmation notice={notice} queueHref={queuePath()} />
-  </BaseLayout>
-) : linkNotice !== null ? (
-  <BaseLayout title={REGENERATED}>
+  ) : linkNotice !== null ? (
     <NewLinkConfirmation notice={linkNotice} queueHref={queueHref} />
-  </BaseLayout>
-) : conflict !== null || card === null ? (
-  <BaseLayout title={conflict ?? ALREADY_RESOLVED}>
+  ) : conflict !== null || card === null ? (
     <DecisionScreen heading={conflict ?? ALREADY_RESOLVED} queueHref={queueHref} />
-  </BaseLayout>
-) : (
-  <BaseLayout title={REGISTRATION_TITLE}>
+  ) : (
     <RegistrationDetail
       detail={card.detail}
       zone={card.zone}
@@ -301,5 +309,5 @@ const reason = (field: string, form: DetailForm) =>
       )}
       {card.deletes && <DeleteControl slot="irreversible" href={deletionPath(card.detail.id)} />}
     </RegistrationDetail>
-  </BaseLayout>
-)}
+  )}
+</BaseLayout>

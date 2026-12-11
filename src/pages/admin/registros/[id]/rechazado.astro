@@ -17,6 +17,8 @@ import { withDb } from "../../../../core/db/client.ts";
 import { queuePath, registrationPath } from "../../../../core/review/paths.ts";
 import { rejectionNotice } from "../../../../core/review/rejection.ts";
 import { REJECTED } from "../../../../core/review/texts.ts";
+import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../../core/access/home.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../../../lib/access/admin-gate.ts";
 import { seeOther } from "../../../../lib/locality.ts";
@@ -29,13 +31,21 @@ if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
 }
 
 const businessId = Astro.params.id ?? "";
-const notice = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, (db) =>
-  rejectionNotice(db, { email: admin.email, businessId }),
-);
-if (notice === null) return seeOther(registrationPath(businessId));
+const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
+  const notice = await rejectionNotice(db, { email: admin.email, businessId });
+  if (notice === null) return null;
+  return { notice, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+});
+if (found === null) return seeOther(registrationPath(businessId));
+const { notice, header } = found;
 ---
 
 <BaseLayout title={REJECTED}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
   <RejectionConfirmation
     name={notice.name}
     whatsapp={notice.whatsapp}

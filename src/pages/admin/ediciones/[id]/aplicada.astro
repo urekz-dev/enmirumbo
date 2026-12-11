@@ -20,6 +20,8 @@ import { withDb } from "../../../../core/db/client.ts";
 import { appliedNotice } from "../../../../core/review/apply.ts";
 import { editPath, queuePath } from "../../../../core/review/paths.ts";
 import { EDIT_APPLIED } from "../../../../core/review/texts.ts";
+import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../../core/access/home.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../../../lib/access/admin-gate.ts";
 import { appliedCardUrl } from "../../../../lib/edit-review.ts";
@@ -33,13 +35,21 @@ if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
 }
 
 const editId = Astro.params.id ?? "";
-const notice = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, (db) =>
-  appliedNotice(db, { email: admin.email, editId }),
-);
-if (notice === null) return seeOther(editPath(editId));
+const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
+  const notice = await appliedNotice(db, { email: admin.email, editId });
+  if (notice === null) return null;
+  return { notice, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+});
+if (found === null) return seeOther(editPath(editId));
+const { notice, header } = found;
 ---
 
 <BaseLayout title={EDIT_APPLIED}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
   <AppliedConfirmation
     name={notice.name}
     whatsapp={notice.whatsapp}

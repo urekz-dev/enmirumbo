@@ -19,6 +19,8 @@
 // 405 with no body, before anything is read.
 import { env, waitUntil } from "cloudflare:workers";
 import BusinessesList from "../../components/admin/BusinessesList.astro";
+import PanelNavigation from "../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../core/access/home.ts";
 import { withDb } from "../../core/db/client.ts";
 import {
   businessesPage,
@@ -70,11 +72,12 @@ const result = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) =
     page: view.page,
   });
   const list = { ...page, rows: withZoneNames(page.rows, await zoneNamesByLocality(db, seen)) };
-  return { scope, seen, options, view, list };
+  const header = await panelHeader(db, admin.email, env.ENVIRONMENT);
+  return { scope, seen, options, view, list, header };
 });
 if (result === null) return forbiddenResponse();
 
-const { scope, seen, options, view, list } = result;
+const { scope, seen, options, view, list, header } = result;
 const localityFilter =
   options.length === 0
     ? []
@@ -97,6 +100,11 @@ const localityNames =
 ---
 
 <BaseLayout title={BUSINESSES_HEADING}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
   <BusinessesList
     list={list}
     view={view}

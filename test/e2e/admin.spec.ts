@@ -396,6 +396,12 @@ async function expectPhoneReady(page: Page): Promise<void> {
   }
 }
 
+/** An entry of the panel's navigation, by its name. */
+const sectionLink = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Secciones del panel" })
+    .getByRole("link", { name: new RegExp(`^${name}\\b`) });
+
 test.describe("the panel's trunk", () => {
   test("/admin opens the queue for the local identity, not indexed, not cached and not measured", async ({
     page,
@@ -472,6 +478,11 @@ test.describe("the review queue", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Cambios por revisar" }),
     ).toBeVisible();
+    // The details of a pending edit belong to "Por revisar" (admin-review,
+    // "The panel header names the sections a user may open, with the count of
+    // what waits (v2)").
+    await expect(sectionLink(page, "Por revisar")).toHaveAttribute("aria-current", "page");
+    await expect(sectionLink(page, "Negocios")).not.toHaveAttribute("aria-current");
     const hours = page.locator('[data-field="openingHours"]');
     await expect(hours).toContainText("Cambió");
     await expect(hours).toContainText("De 9 a 5");
@@ -500,6 +511,12 @@ test.describe("the review queue", () => {
 
     await expect(page).toHaveURL(`/admin/registros/${ids.old}`);
     await expect(page.getByRole("heading", { level: 1, name: NAMES.old })).toBeVisible();
+    // Opened from the queue, the detail of a card is "Negocios"; the
+    // navigation keeps what waits and "Salir".
+    await expect(sectionLink(page, "Negocios")).toHaveAttribute("aria-current", "page");
+    await expect(sectionLink(page, "Por revisar")).not.toHaveAttribute("aria-current");
+    await expect(sectionLink(page, "Por revisar")).toContainText(/\d+\s*pendientes?/);
+    await expect(sectionLink(page, "Salir")).toHaveAttribute("href", "/cdn-cgi/access/logout");
     const main = page.getByRole("main");
     for (const text of [
       "Foto del negocio",
@@ -565,6 +582,7 @@ test.describe("the review queue", () => {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(404);
       expect(response?.headers()["x-robots-tag"], path).toBe("noindex, nofollow");
+      await expect(page.getByRole("navigation", { name: "Secciones del panel" })).toHaveCount(0);
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
         "content",
         "noindex, nofollow",
