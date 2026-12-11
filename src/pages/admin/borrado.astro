@@ -28,6 +28,8 @@ import {
   DELETED_PHOTO_CACHED_DETAIL,
   SEE_AUDIT_LOG,
 } from "../../core/review/texts.ts";
+import PanelNavigation from "../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../core/access/home.ts";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../lib/access/admin-gate.ts";
 
@@ -38,15 +40,23 @@ if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
   return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
 }
 
-const scope = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, (db) =>
-  panelScope(db, admin.email),
-);
-if (scope.cards.length === 0) return forbiddenResponse();
+const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
+  const scope = await panelScope(db, admin.email);
+  if (scope.cards.length === 0) return null;
+  return { scope, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+});
+if (found === null) return forbiddenResponse();
+const { scope, header } = found;
 const photoCached = Astro.url.searchParams.getAll("foto").join() === PHOTO_CACHED_PARAM;
 const heading = photoCached ? DELETED_PHOTO_CACHED : DELETED;
 ---
 
 <BaseLayout title={heading}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
   <DecisionScreen heading={heading} queueHref={null} mark={photoCached ? "alert" : "done"}>
     {photoCached && <p class="text-body text-ink">{DELETED_PHOTO_CACHED_DETAIL}</p>}
     <p class="text-large text-ink-muted">{DELETED_DELAY}</p>

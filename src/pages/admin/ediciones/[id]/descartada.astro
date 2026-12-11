@@ -20,6 +20,8 @@ import { withDb } from "../../../../core/db/client.ts";
 import { discardedNotice } from "../../../../core/review/discard.ts";
 import { editPath, queuePath } from "../../../../core/review/paths.ts";
 import { EDIT_DISCARDED } from "../../../../core/review/texts.ts";
+import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../../core/access/home.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../../../lib/access/admin-gate.ts";
 import { seeOther } from "../../../../lib/locality.ts";
@@ -32,13 +34,21 @@ if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
 }
 
 const editId = Astro.params.id ?? "";
-const notice = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, (db) =>
-  discardedNotice(db, { email: admin.email, editId }),
-);
-if (notice === null) return seeOther(editPath(editId));
+const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
+  const notice = await discardedNotice(db, { email: admin.email, editId });
+  if (notice === null) return null;
+  return { notice, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+});
+if (found === null) return seeOther(editPath(editId));
+const { notice, header } = found;
 ---
 
 <BaseLayout title={EDIT_DISCARDED}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
   <DiscardedConfirmation
     name={notice.name}
     whatsapp={notice.whatsapp}

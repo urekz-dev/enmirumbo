@@ -22,14 +22,15 @@
 // 3. Reads "Pendientes" and "Negocios reportados" of those localities, with
 //    the clock of this request, and the display names of their zones; the
 //    summary counts them, each card only for who sees its section.
-// 4. Puts the panel's sections in the header, with the number of pending
-//    items of the queue it already read (only for the whole queue, not a
-//    locality chosen in the filter). The zones and the audit log are reached
-//    from there ("Colonias", "Bitácora"), not from the queue.
+// 4. Puts the panel's sections in the header, on the queue and on the home,
+//    with the number of pending items of the whole queue: the rows it already
+//    read, or, while the filter narrows them, the queue's own count for every
+//    locality. The zones and the audit log are reached from there
+//    ("Colonias", "Bitácora"), not from the queue.
 import { env, waitUntil } from "cloudflare:workers";
 import PanelHome from "../../components/admin/PanelHome.astro";
 import PanelNavigation from "../../components/admin/PanelNavigation.astro";
-import { panelHome } from "../../core/access/home.ts";
+import { panelHome, pendingCount } from "../../core/access/home.ts";
 import ReviewQueue from "../../components/admin/ReviewQueue.astro";
 import { withDb } from "../../core/db/client.ts";
 import {
@@ -68,18 +69,23 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
   const zoneNames = await zoneNamesByLocality(db, seen);
   const rows = withZoneNames(await reviewQueue(db, narrowed, now), zoneNames);
   const reported = await reportedBusinesses(db, narrowed.reports);
-  return { kind: "queue" as const, home, scope, seen, options, chosen, rows, reported };
+  // What waits in all of the user's localities: what was just read, unless
+  // the filter narrowed it.
+  const pending =
+    chosen === null ? rows.length + reported.length : await pendingCount(db, scope, now);
+  return { kind: "queue" as const, home, scope, seen, options, chosen, rows, reported, pending };
 });
 if (view === null) return forbiddenResponse();
 
 const queueView = view.kind === "queue" ? view : null;
-const { scope, seen, options, chosen, rows, reported } = queueView ?? {
+const { scope, seen, options, chosen, rows, reported, pending } = queueView ?? {
   scope: { cards: [], review: [], edits: [], reports: [] },
   seen: [],
   options: [],
   chosen: null,
   rows: [],
   reported: [],
+  pending: 0,
 };
 const localityFilter =
   options.length === 0
@@ -99,13 +105,7 @@ const localityNames =
 ---
 
 <BaseLayout title={queueView ? QUEUE_HEADING : "Panel de enmirumbo"}>
-  {queueView && (
-    <PanelNavigation
-      slot="panel-navigation"
-      links={view.home.links}
-      pendingCount={chosen === null ? rows.length : undefined}
-    />
-  )}
+  <PanelNavigation slot="panel-navigation" links={view.home.links} pendingCount={pending} />
   {queueView ? (
     <div class="flex flex-col gap-6">
       <ReviewQueue

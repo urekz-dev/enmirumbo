@@ -19,6 +19,8 @@ import { queuePath, registrationPath } from "../../../../core/review/paths.ts";
 import { panelScope, queueLocalities } from "../../../../core/review/scope.ts";
 import { UNPUBLISHED } from "../../../../core/review/texts.ts";
 import { unpublishNotice } from "../../../../core/review/unpublish.ts";
+import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../../core/access/home.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../../../lib/access/admin-gate.ts";
 import { seeOther } from "../../../../lib/locality.ts";
@@ -34,12 +36,21 @@ const businessId = Astro.params.id ?? "";
 const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
   const notice = await unpublishNotice(db, { email: admin.email, businessId });
   if (notice === null) return null;
-  return { notice, opensQueue: queueLocalities(await panelScope(db, admin.email)).length > 0 };
+  return {
+    notice,
+    opensQueue: queueLocalities(await panelScope(db, admin.email)).length > 0,
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+  };
 });
 if (found === null) return seeOther(registrationPath(businessId));
 ---
 
 <BaseLayout title={UNPUBLISHED}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={found.header?.links ?? []}
+    pendingCount={found.header?.pendingCount}
+  />
   <UnpublishConfirmation
     name={found.notice.name}
     whatsapp={found.notice.whatsapp}

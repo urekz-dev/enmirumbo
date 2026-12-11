@@ -6,7 +6,7 @@ import { eq, and } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { users, roleAssignments } from "../db/schema/index.ts";
 import { reportedBusinesses, reviewQueue } from "../review/queue.ts";
-import { panelScope, queueLocalities } from "../review/scope.ts";
+import { type PanelScope, panelScope, queueLocalities } from "../review/scope.ts";
 import {
   AUDIT_LOG_PATH,
   auditLogPath,
@@ -31,6 +31,16 @@ export async function panelHome(
   email: string,
   environment = "",
 ): Promise<{ queue: boolean; links: PanelLink[] } | null> {
+  const home = await homeOf(db, email, environment);
+  return home === null ? null : { queue: home.queue, links: home.links };
+}
+
+/** `panelHome`, with the scope it read, so the header does not read it again. */
+async function homeOf(
+  db: Db,
+  email: string,
+  environment: string,
+): Promise<{ queue: boolean; links: PanelLink[]; scope: PanelScope } | null> {
   const [user] = await db
     .select({ id: users.id })
     .from(users)
@@ -51,7 +61,20 @@ export async function panelHome(
   if (await can(db, email, "roles.manage", null)) links.push({ href: rolesPath(), text: "Roles" });
   if (manualTasksEnabled(environment) && (await can(db, email, "tasks.run", null)))
     links.push({ href: TASKS_PATH, text: "Tareas" });
-  return { queue, links };
+  return { queue, links, scope };
+}
+
+/**
+ * What waits for a user with `scope`: the rows the queue shows them in all of
+ * its localities (cards in review, pending edits and businesses with
+ * unattended reports), by the queue's own queries.
+ */
+export async function pendingCount(db: Db, scope: PanelScope, now = new Date()): Promise<number> {
+  const [rows, reported] = await Promise.all([
+    reviewQueue(db, scope, now),
+    reportedBusinesses(db, scope.reports),
+  ]);
+  return rows.length + reported.length;
 }
 
 /** What the panel's header needs: the sections the user may open and what waits. */
@@ -73,15 +96,12 @@ export async function panelHeader(
   environment = "",
   now = new Date(),
 ): Promise<PanelHeader | null> {
-  const home = await panelHome(db, email, environment);
+  const home = await homeOf(db, email, environment);
   if (home === null) return null;
-  if (!home.queue) return { links: home.links, pendingCount: 0 };
-  const scope = await panelScope(db, email);
-  const [rows, reported] = await Promise.all([
-    reviewQueue(db, scope, now),
-    reportedBusinesses(db, scope.reports),
-  ]);
-  return { links: home.links, pendingCount: rows.length + reported.length };
+  return {
+    links: home.links,
+    pendingCount: home.queue ? await pendingCount(db, home.scope, now) : 0,
+  };
 }
 
 /** One entry of the panel's navigation. */
