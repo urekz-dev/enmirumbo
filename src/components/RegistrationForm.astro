@@ -6,21 +6,38 @@
 // a consent record", "Nobody consents to a notice version they did not have
 // in front of them", "Form states and registration accessibility", "The
 // zone is chosen from the zones of the postal code the business types, or
-// written when it does not appear (v2)" and "The photo field explains the PRD
-// §6.1 policy and opens the phone gallery"): the trap field, the required
-// fields, the optional ones marked as such, the photo, the consent block with
-// the simplified notice and "Registrar mi negocio".
+// written when it does not appear (v2)", "The photo field explains the PRD
+// §6.1 policy and opens the phone gallery", "The registration is one form in
+// five numbered blocks, beside how it works (v2)", "The category is chosen
+// from option cards (v2)" and "The registration has no "Dejar mi ficha sin
+// foto", and a resubmission keeps only the photo it sends (v2)"): the trap
+// field, five numbered blocks ("Tu negocio", "Cómo te contactan", "Dónde
+// estás", "Cuéntales más" and "Foto"), the consent block with the simplified
+// notice and "Registrar mi negocio", with its note below.
 //
 // It posts to the page it is on, with the action `register`, and the server
-// resolves and validates it. `novalidate`
-// leaves every check to the server, so each error is its Spanish message next
-// to its field, never a browser's tooltip; `required` and the input types
-// stay for screen readers and the phone keyboards. When the form comes back,
-// it shows what the owner sent in that same submission, never from a cookie
-// or the address, except the consent checkbox, which is checked again with
-// the notice in view; Astro escapes every value. The first field with an
-// error takes the focus (`autofocus`), also without JavaScript.
+// resolves and validates it. `novalidate` leaves every check to the server,
+// so each error is its Spanish message next to its field, never a browser's
+// tooltip; `required` and the input types stay for screen readers and the
+// phone keyboards. When the form comes back, it shows what the owner sent in
+// that same submission, never from a cookie or the address, except the
+// consent checkbox, which is checked again with the notice in view; Astro
+// escapes every value.
 //
+// Errors (docs/specs/base-layout.md, "A form shows each error with a border,
+// an icon and text, and its answer with errors opens with a summary that
+// takes the focus (v2)"): an answer with field errors opens with the error
+// summary (ui/Notice), `role="alert"`, `tabindex="-1"` and `autofocus`, so the
+// focus lands on it also without JavaScript, with one link per field in the
+// order of the screen (ERROR_FIELDS) to the field's id, or to the first
+// option of the category. Each field carries `aria-invalid` and names its
+// error in `aria-describedby`, drawn with a thicker error border, an icon and
+// the text. An error of no field (Turnstile refused it, the quota, a failure
+// to save, the server busy with photos or unable to process one) is a notice
+// in the same place that takes the same focus and marks no field.
+//
+// The category is a group of radio buttons drawn as option cards
+// (ui/OptionCard), every option in view, none chosen in a new registration.
 // The postal code comes before the zone. The zone is a select of the visible
 // zones of the locality, by display name, grouped by postal code (an
 // `optgroup` each, whose `data-postal-code` is all the script needs), then
@@ -29,26 +46,33 @@
 // are always shown.
 //
 // The photo travels in the same submission (`multipart/form-data`), from a
-// file field that takes the JPEG, PNG and WebP images the server accepts,
-// so a phone opens its gallery, with the photo policy above it and "Dejar
-// mi ficha sin foto" below, the same for everyone. No browser fills a file
-// field again, so when the form comes back from a submission that carried a
-// photo, the field says it has to be chosen again, unless the photo itself
-// is what came back with an error.
+// file zone (ui/FileDrop) that takes the JPEG, PNG and WebP images the
+// server accepts, so a phone opens its gallery, with the photo policy in it,
+// the same for everyone. The registration offers no way to remove a photo. No
+// browser fills a file field again, so when the form comes back from a
+// submission that carried a photo, the field says it has to be chosen again,
+// unless the photo itself is what came back with an error.
 //
 // The edit mode of the management link (docs/specs/business-registration.md,
 // "The management link opens the card in edit mode with the same prefilled
-// form") is this same form with `mode="edit"`: the same fields, rules and
-// messages, prefilled by its page; in place of the consent block, the note
-// that the registration's consent stays in force (PrivacyNote.astro); its own
-// messages above the form (the quota, a failure to save, no JavaScript) and
-// for a photo Images could not process; by the photo field, while the edit
-// waiting carries a new photo, that it stays unless another is chosen;
-// Turnstile's action `edit`; and "Enviar cambios".
+// form" and "The edit page shows the card's photo, and its form keeps the
+// registration's fields in four blocks (v2)") is this same form with
+// `mode="edit"`: the same fields, rules and messages, prefilled by its page,
+// in four unnumbered blocks ("Lo básico", "Dónde está", "Detalles" and
+// "Foto"); the photo block opens with what the page puts in the slot
+// `current-photo` (the card's photo or its initials) and ends with "Dejar mi
+// ficha sin foto"; in place of the consent block, the note that the
+// registration's consent stays in force (PrivacyNote.astro); its own
+// messages for errors of no field and for a photo Images could not process;
+// by the photo field, while the edit waiting carries a new photo, that it
+// stays unless another is chosen; Turnstile's action `edit`; and "Enviar
+// cambios", with "Cancelar" (`cancelHref`) beside it.
 //
 // The panel uses `mode="panel"`: direct rectification with "Guardar cambios",
-// without the trap, consent or Turnstile; its Access identity and locality
-// permission protect the submission (admin-review, F6).
+// in the edit's four blocks, without the trap, consent or Turnstile; its
+// Access identity and locality permission protect the submission
+// (admin-review, F6, and "The rectification form keeps the edit form's blocks
+// and says what is logged (v2)").
 //
 // While Turnstile is on (docs/specs/business-registration.md, "Without
 // JavaScript the registration says so and cannot be sent while Turnstile is
@@ -60,19 +84,20 @@
 //
 // Its own script, bundled as a file of the site (the content security policy
 // allows no inline script), changes the example of "¿Qué ofreces?" with the
-// category, narrows the zone select to the groups of the postal code typed
-// (and says so when no zone has it), shows the field for the name of a zone
-// only with "Mi colonia no aparece" chosen, and shows "Enviando..." on the
-// disabled button while the form is sent. Without it, the example is the
+// chosen category, narrows the zone select to the groups of the postal code
+// typed (and says so when no zone has it), shows the field for the name of a
+// zone only with "Mi colonia no aparece" chosen, and shows "Enviando..." on
+// the disabled button while the form is sent. Without it, the example is the
 // generic one or the chosen category's, the select lists every group, the
-// field is always there, and the button stays as it is.
-//
+// field is always there, and the button stays as it is. It sets no `style`:
+// only `hidden`, the placeholder and the button's text.
 import {
   EDIT_GENERAL_ERROR_MESSAGES,
   EDIT_NO_JAVASCRIPT_MESSAGE,
   EDIT_PHOTO_KEPT_NOTE,
   EDIT_SUBMIT,
   editErrorMessage,
+  editSummaryHeading,
 } from "../core/edit/submission.ts";
 import {
   ZONE_REQUIRED as CATALOGUE_ZONE_REQUIRED,
@@ -97,21 +122,32 @@ import {
   PHOTO_NOT_KEPT_MESSAGE,
   PHOTO_POLICY,
   postalCodeGroupLabel,
+  rectificationSummaryHeading,
   REGISTRATION_FIELDS as F,
+  REGISTRATION_SUBMIT,
+  REGISTRATION_SUBMIT_NOTE,
+  registrationSummaryHeading,
   REMOVE_PHOTO_LABEL,
   type RegistrationDraft,
   type RegistrationErrors,
   SENDING_TEXT,
+  turnstileRefusedText,
   UNKNOWN_POSTAL_CODE_HINT,
   ZONE_PLACEHOLDER,
 } from "../core/registration/submission.ts";
 import { OTHER_ZONE, postalCodeGroups } from "../core/registration/zone.ts";
-import { PRIMARY_BUTTON } from "../lib/buttons.ts";
 import ConsentBlock from "./ConsentBlock.astro";
 import FieldError from "./FieldError.astro";
 import HoneypotField from "./HoneypotField.astro";
 import PrivacyNote from "./PrivacyNote.astro";
 import TurnstileWidget from "./TurnstileWidget.astro";
+import Button from "./ui/Button.astro";
+import Checkbox from "./ui/Checkbox.astro";
+import FileDrop from "./ui/FileDrop.astro";
+import FormBlock from "./ui/FormBlock.astro";
+import Notice from "./ui/Notice.astro";
+import OptionCard from "./ui/OptionCard.astro";
+import TextField from "./ui/TextField.astro";
 
 interface Props {
   /** Where it posts: the page's own address with the action (`actions.register`). */
@@ -134,6 +170,8 @@ interface Props {
   keptPhoto?: boolean;
   /** Published panel cards must keep a catalogue zone, including hidden choices. */
   catalogueZoneOnly?: boolean;
+  /** The edit and the panel: where "Cancelar", beside the submit button, leads. */
+  cancelHref?: string | undefined;
 }
 
 const {
@@ -147,51 +185,91 @@ const {
   mode = "registration",
   keptPhoto = false,
   catalogueZoneOnly = false,
+  cancelHref,
 } = Astro.props;
 const panel = mode === "panel";
+const registering = mode === "registration";
 const catalogueOnly = panel && catalogueZoneOnly;
-const editing = mode !== "registration";
+const editing = !registering;
 const publicTurnstile = panel ? null : turnstile;
 const generalMessages = editing ? EDIT_GENERAL_ERROR_MESSAGES : GENERAL_ERROR_MESSAGES;
 const fieldMessage = editing ? editErrorMessage : errorMessage;
+const submitLabel = panel ? RECTIFICATION_SUBMIT : editing ? EDIT_SUBMIT : REGISTRATION_SUBMIT;
 
 /** The id of the control of each field. */
 const id = (field: string) => `registration-${field}`;
 const errorId = (field: ErrorField) => `${id(field)}-error`;
+/** The id of the option card of a category. */
+const categoryId = (slug: string) => `${id(F.category)}-${slug}`;
+
+/**
+ * The photo errors that are the server's own trouble (busy with other photos,
+ * or Images could not process it) belong to no field: they are a notice.
+ */
+const photoNotice = errors.photo === "busy" || errors.photo === "failed";
 /** The message next to `field`, or null. */
 const message = (field: ErrorField): string | null => {
   const code = errors[field];
+  if (field === "photo" && photoNotice) return null;
   if (catalogueOnly && field === "zone" && code === "required") return CATALOGUE_ZONE_REQUIRED;
   return code === undefined ? null : fieldMessage(field, code);
 };
-/** The first field with an error, which takes the focus. */
-const first = ERROR_FIELDS.find((field) => errors[field] !== undefined);
-/** What `aria-describedby` names: the field's help, then its error. */
-const describedBy = (field: ErrorField, help?: string) =>
-  [help, errors[field] === undefined ? undefined : errorId(field)].filter(Boolean).join(" ") ||
-  undefined;
-const invalid = (field: ErrorField) => (errors[field] === undefined ? undefined : "true");
 
-const control =
-  "w-full rounded-lg bg-background px-4 py-3 text-base text-ink placeholder:text-ink-muted focus:ring-2 focus:ring-action-strong focus:outline-none";
-const field = (name: ErrorField) =>
-  errors[name] === undefined
-    ? `${control} border border-control`
-    : `${control} border-2 border-ink`;
-const label = "text-sm font-semibold text-ink";
-const help = "text-sm text-ink-muted";
-const checkboxLabel =
-  "flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-ink";
+/** The fields with an error, in the order of the screen, and where each summary link leads. */
+const firstCategory = catalogue.categories[0]?.slug;
+const summary = ERROR_FIELDS.flatMap((field) => {
+  const text = message(field);
+  if (text === null) return [];
+  const target =
+    field === "category" && firstCategory !== undefined ? categoryId(firstCategory) : id(field);
+  return [{ field: target, message: text }];
+});
+const summaryHeading = (
+  panel ? rectificationSummaryHeading : editing ? editSummaryHeading : registrationSummaryHeading
+)(summary.length);
+
+/** The notice of an error of no field: its title, and its text when it has one. */
+const notice =
+  general !== null
+    ? {
+        title: generalMessages[general],
+        text: general === "turnstile" ? turnstileRefusedText(submitLabel) : undefined,
+      }
+    : photoNotice && errors.photo !== undefined
+      ? { title: fieldMessage("photo", errors.photo), text: undefined }
+      : null;
 
 const chosen = catalogue.categories.find(({ slug }) => slug === draft.category);
 const zoneGroups = postalCodeGroups(catalogue.zones);
 const chosenZone = catalogue.zones.find(({ slug }) => slug === draft.zone);
 const otherZone = !catalogueOnly && chosenZone === undefined && draft.zone === OTHER_ZONE;
-/** What the photo field says: its error, or that the photo sent has to be chosen again. */
-const photoMessage = message("photo") ?? (draft.photo ? PHOTO_NOT_KEPT_MESSAGE : null);
+/** What the photo field says besides its error: that the photo sent has to be chosen again. */
+const photoNotKept = message("photo") === null && draft.photo ? PHOTO_NOT_KEPT_MESSAGE : null;
 /** The edit's note that the new photo of the edit waiting stays, when nothing else is said of the photo. */
 const keptPhotoNote =
-  editing && keptPhoto && photoMessage === null && !draft.removePhoto ? EDIT_PHOTO_KEPT_NOTE : null;
+  editing && keptPhoto && message("photo") === null && !draft.photo && !draft.removePhoto
+    ? EDIT_PHOTO_KEPT_NOTE
+    : null;
+/** The example of "¿Qué ofreces?" of each category, which the script shows as one is chosen. */
+const examples = JSON.stringify(
+  Object.fromEntries(catalogue.categories.map(({ slug }) => [slug, whatYouOfferExample(slug)])),
+);
+
+const BLOCKS = registering
+  ? {
+      business: { number: 1, title: "Tu negocio" },
+      contact: { number: 2, title: "Cómo te contactan" },
+      place: { number: 3, title: "Dónde estás" },
+      more: { number: 4, title: "Cuéntales más" },
+      photo: { number: 5, title: "Foto" },
+    }
+  : {
+      business: { number: undefined, title: "Lo básico" },
+      contact: null,
+      place: { number: undefined, title: "Dónde está" },
+      more: { number: undefined, title: "Detalles" },
+      photo: { number: undefined, title: "Foto" },
+    };
 ---
 
 <form
@@ -199,390 +277,335 @@ const keptPhotoNote =
   action={action}
   enctype="multipart/form-data"
   novalidate
-  class="flex flex-col gap-6"
+  class="flex min-w-0 flex-col gap-5"
   data-registration-form
 >
   {!panel && <HoneypotField />}
 
   {publicTurnstile && (
     <noscript>
-      <p class="rounded-lg border border-control px-4 py-3 text-sm font-semibold text-ink">
-        {editing ? EDIT_NO_JAVASCRIPT_MESSAGE : NO_JAVASCRIPT_MESSAGE}
-      </p>
+      <Notice
+        variant="warning"
+        title={editing ? EDIT_NO_JAVASCRIPT_MESSAGE : NO_JAVASCRIPT_MESSAGE}
+      />
     </noscript>
   )}
 
-  {general && (
-    <p role="alert" class="text-sm font-semibold text-ink">
-      <span aria-hidden="true">⚠ </span>
-      {generalMessages[general]}
-    </p>
+  {summary.length > 0 ? (
+    <Notice variant="error" title={summaryHeading} errors={summary} />
+  ) : (
+    notice && <Notice variant="error" title={notice.title} text={notice.text} focus />
   )}
 
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.name)} class={label}>
-      ¿Cómo se llama tu negocio?
-    </label>
-    <input
-      type="text"
+  <FormBlock number={BLOCKS.business.number} title={BLOCKS.business.title}>
+    <TextField
       id={id(F.name)}
       name={F.name}
+      label="¿Cómo se llama tu negocio?"
       value={draft.name}
-      required
-      maxlength={MAX_LENGTHS.name}
-      autocomplete="organization"
-      autofocus={first === "name"}
-      aria-invalid={invalid("name")}
-      aria-describedby={describedBy("name")}
-      class={field("name")}
+      error={message("name")}
+      attributes={{ required: true, maxlength: MAX_LENGTHS.name, autocomplete: "organization" }}
     />
-    <FieldError id={errorId("name")} message={message("name")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.category)} class={label}>
-      ¿A qué se dedica?
-    </label>
-    <select
-      id={id(F.category)}
-      name={F.category}
-      required
-      autofocus={first === "category"}
-      aria-invalid={invalid("category")}
-      aria-describedby={describedBy("category")}
-      class={field("category")}
-      data-example-source
-    >
-      <option value="" selected={chosen === undefined}>
-        Elige una categoría
-      </option>
-      {catalogue.categories.map(({ name, slug }) => (
-        <option
-          value={slug}
-          selected={chosen?.slug === slug}
-          data-example={whatYouOfferExample(slug)}
-        >
-          {name}
-        </option>
-      ))}
-    </select>
-    <FieldError id={errorId("category")} message={message("category")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.whatsapp)} class={label}>
-      Tu WhatsApp (10 dígitos)
-    </label>
-    <input
-      type="tel"
-      id={id(F.whatsapp)}
-      name={F.whatsapp}
-      value={draft.whatsapp}
-      required
-      maxlength={MAX_LENGTHS.whatsapp}
-      inputmode="numeric"
-      autocomplete="tel"
-      autofocus={first === "whatsapp"}
-      aria-invalid={invalid("whatsapp")}
-      aria-describedby={describedBy("whatsapp", `${id(F.whatsapp)}-help`)}
-      class={field("whatsapp")}
-    />
-    <p id={`${id(F.whatsapp)}-help`} class={help}>
-      Sin espacios ni guiones — nosotros lo acomodamos.
-    </p>
-    <FieldError id={errorId("whatsapp")} message={message("whatsapp")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.postalCode)} class={label}>
-      Código postal
-    </label>
-    <input
-      type="text"
-      id={id(F.postalCode)}
-      name={F.postalCode}
-      value={draft.postalCode}
-      required
-      maxlength={MAX_LENGTHS.postalCode}
-      inputmode="numeric"
-      autocomplete="postal-code"
-      autofocus={first === "postalCode"}
-      aria-invalid={invalid("postalCode")}
-      aria-describedby={describedBy("postalCode", `${id(F.postalCode)}-help`)}
-      class={field("postalCode")}
-      data-postal-code-source
-    />
-    <div>
-      <p id={`${id(F.postalCode)}-help`} class={help}>
-        Si no te lo sabes, viene en tu recibo de luz o de agua.
-      </p>
-      {!catalogueOnly && (
-        <p
-          role="status"
-          class="pt-1 text-sm font-semibold text-ink empty:p-0"
-          data-postal-code-hint={UNKNOWN_POSTAL_CODE_HINT}
-        ></p>
-      )}
-    </div>
-    <FieldError id={errorId("postalCode")} message={message("postalCode")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.zone)} class={label}>
-      ¿En qué colonia estás?
-    </label>
-    <select
-      id={id(F.zone)}
-      name={F.zone}
-      required
-      autofocus={first === "zone"}
-      aria-invalid={invalid("zone")}
-      aria-describedby={describedBy("zone", catalogueOnly ? undefined : `${id(F.zone)}-help`)}
-      class={field("zone")}
-      data-zone-select
-    >
-      <option value="" selected={chosenZone === undefined && !otherZone}>
-        {ZONE_PLACEHOLDER}
-      </option>
-      {zoneGroups.map((group) => (
-        <optgroup
-          label={
-            group.postalCode === null
-              ? NO_POSTAL_CODE_GROUP
-              : postalCodeGroupLabel(group.postalCode)
-          }
-          data-postal-code={group.postalCode ?? ""}
-        >
-          {group.zones.map((zone) => (
-            <option value={zone.slug} selected={chosenZone?.slug === zone.slug}>
-              {zone.displayName}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-      {!catalogueOnly && (
-        <option value={OTHER_ZONE} selected={otherZone} data-other-zone>
-          {OTHER_ZONE_LABEL}
-        </option>
-      )}
-    </select>
-    {!catalogueOnly && (
-      <p id={`${id(F.zone)}-help`} class={help}>
-        Si tu colonia no aparece en la lista, elige “Mi colonia no aparece” y escríbela abajo.
-      </p>
+    <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+      <legend class="mb-2 p-0 text-label font-semibold text-ink">¿A qué se dedica?</legend>
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {catalogue.categories.map(({ name, slug }) => (
+          <OptionCard
+            name={F.category}
+            value={slug}
+            title={name}
+            category={slug}
+            hideControl
+            checked={chosen?.slug === slug}
+            id={categoryId(slug)}
+            describedBy={errors.category === undefined ? undefined : errorId("category")}
+            class="min-w-0 px-3! [overflow-wrap:anywhere]"
+          />
+        ))}
+      </div>
+      <FieldError id={errorId("category")} message={message("category")} announced={false} />
+    </fieldset>
+    {BLOCKS.contact === null && (
+      <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <TextField
+          id={id(F.whatsapp)}
+          name={F.whatsapp}
+          label="Tu WhatsApp (10 dígitos)"
+          type="tel"
+          prefix="+52"
+          value={draft.whatsapp}
+          help="10 dígitos. Aquí te escribimos para confirmar y es el número que verán los vecinos."
+          error={message("whatsapp")}
+          attributes={{
+            required: true,
+            maxlength: MAX_LENGTHS.whatsapp,
+            inputmode: "numeric",
+            autocomplete: "tel",
+          }}
+        />
+        <TextField
+          id={id(F.landline)}
+          name={F.landline}
+          label="Teléfono fijo"
+          optional
+          type="tel"
+          value={draft.landline}
+          error={message("landline")}
+          attributes={{ maxlength: MAX_LENGTHS.landline, inputmode: "tel" }}
+        />
+      </div>
     )}
-    <FieldError id={errorId("zone")} message={message("zone")} />
-  </div>
+  </FormBlock>
 
-  {!catalogueOnly && (
-    <div class="flex flex-col gap-1.5" data-zone-other>
-      <label for={id(F.zoneOther)} class={label}>
-        Si tu colonia no aparece, escribe cómo se llama
-      </label>
-      <input
-        type="text"
-        id={id(F.zoneOther)}
-        name={F.zoneOther}
-        value={draft.zoneOther}
-        maxlength={MAX_LENGTHS.zoneOther}
-        autocomplete="off"
-        autofocus={first === "zoneOther"}
-        aria-invalid={invalid("zoneOther")}
-        aria-describedby={describedBy("zoneOther")}
-        class={field("zoneOther")}
+  {BLOCKS.contact !== null && (
+    <FormBlock number={BLOCKS.contact.number} title={BLOCKS.contact.title}>
+      <TextField
+        id={id(F.whatsapp)}
+        name={F.whatsapp}
+        label="Tu WhatsApp (10 dígitos)"
+        type="tel"
+        prefix="+52"
+        value={draft.whatsapp}
+        help="10 dígitos. Aquí te escribimos para confirmar y es el número que verán los vecinos."
+        error={message("whatsapp")}
+        attributes={{
+          required: true,
+          maxlength: MAX_LENGTHS.whatsapp,
+          inputmode: "numeric",
+          autocomplete: "tel",
+        }}
       />
-      <FieldError id={errorId("zoneOther")} message={message("zoneOther")} />
-    </div>
+      <TextField
+        id={id(F.landline)}
+        name={F.landline}
+        label="Teléfono fijo"
+        optional
+        type="tel"
+        value={draft.landline}
+        error={message("landline")}
+        attributes={{ maxlength: MAX_LENGTHS.landline, inputmode: "tel" }}
+      />
+    </FormBlock>
   )}
 
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.whatYouOffer)} class={label}>
-      ¿Qué ofreces? (opcional)
-    </label>
-    <textarea
+  <FormBlock number={BLOCKS.place.number} title={BLOCKS.place.title}>
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <div class="flex min-w-0 flex-col gap-1">
+        <TextField
+          id={id(F.postalCode)}
+          name={F.postalCode}
+          label="Código postal"
+          value={draft.postalCode}
+          help="Si no te lo sabes, viene en tu recibo de luz o de agua."
+          error={message("postalCode")}
+          attributes={{
+            required: true,
+            maxlength: MAX_LENGTHS.postalCode,
+            inputmode: "numeric",
+            autocomplete: "postal-code",
+            "data-postal-code-source": "",
+          }}
+        />
+        {!catalogueOnly && (
+          <p
+            role="status"
+            class="text-help font-semibold text-ink empty:hidden"
+            data-postal-code-hint={UNKNOWN_POSTAL_CODE_HINT}
+          ></p>
+        )}
+      </div>
+      <TextField
+        id={id(F.zone)}
+        name={F.zone}
+        label="¿En qué colonia estás?"
+        kind="select"
+        help={
+          catalogueOnly
+            ? undefined
+            : "Si tu colonia no aparece en la lista, elige “Mi colonia no aparece” y escríbela abajo."
+        }
+        error={message("zone")}
+        attributes={{ required: true, "data-zone-select": "" }}
+      >
+        <option value="" selected={chosenZone === undefined && !otherZone}>
+          {ZONE_PLACEHOLDER}
+        </option>
+        {zoneGroups.map((group) => (
+          <optgroup
+            label={
+              group.postalCode === null
+                ? NO_POSTAL_CODE_GROUP
+                : postalCodeGroupLabel(group.postalCode)
+            }
+            data-postal-code={group.postalCode ?? ""}
+          >
+            {group.zones.map((zone) => (
+              <option value={zone.slug} selected={chosenZone?.slug === zone.slug}>
+                {zone.displayName}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        {!catalogueOnly && (
+          <option value={OTHER_ZONE} selected={otherZone} data-other-zone>
+            {OTHER_ZONE_LABEL}
+          </option>
+        )}
+      </TextField>
+    </div>
+    {!catalogueOnly && (
+      <div data-zone-other>
+        <TextField
+          id={id(F.zoneOther)}
+          name={F.zoneOther}
+          label="Si tu colonia no aparece, escribe cómo se llama"
+          value={draft.zoneOther}
+          error={message("zoneOther")}
+          attributes={{ maxlength: MAX_LENGTHS.zoneOther, autocomplete: "off" }}
+        />
+      </div>
+    )}
+    <TextField
+      id={id(F.address)}
+      name={F.address}
+      label="Dirección o referencias"
+      optional
+      kind="textarea"
+      rows={2}
+      value={draft.address}
+      placeholder="ej. a un lado de la primaria, calle y número"
+      help="Si la escribes, se publica tal cual. Si atiendes desde tu casa, piénsalo: sin dirección solo se ve tu colonia."
+      error={message("address")}
+      attributes={{ maxlength: MAX_LENGTHS.address }}
+    />
+  </FormBlock>
+
+  <FormBlock number={BLOCKS.more.number} title={BLOCKS.more.title} optional={registering}>
+    {registering && (
+      <p class="-mt-2 text-help text-ink-muted">Todo opcional, pero ayuda a que te elijan.</p>
+    )}
+    <TextField
       id={id(F.whatYouOffer)}
       name={F.whatYouOffer}
-      rows="2"
-      maxlength={MAX_LENGTHS.whatYouOffer}
+      label="¿Qué ofreces?"
+      optional
+      kind="textarea"
+      rows={2}
+      value={draft.whatYouOffer}
       placeholder={whatYouOfferExample(chosen?.slug)}
-      autofocus={first === "whatYouOffer"}
-      aria-invalid={invalid("whatYouOffer")}
-      aria-describedby={describedBy("whatYouOffer")}
-      class={field("whatYouOffer")}
-      data-generic-example={GENERIC_WHAT_YOU_OFFER_EXAMPLE}
-    >{draft.whatYouOffer}</textarea>
-    <FieldError id={errorId("whatYouOffer")} message={message("whatYouOffer")} />
-  </div>
-
-  <label for={id(F.homeDelivery)} class={checkboxLabel}>
-    <input
-      type="checkbox"
+      help="Las palabras que escribas aquí son las que encuentran los vecinos al buscar."
+      error={message("whatYouOffer")}
+      attributes={{
+        maxlength: MAX_LENGTHS.whatYouOffer,
+        "data-generic-example": GENERIC_WHAT_YOU_OFFER_EXAMPLE,
+        "data-examples": examples,
+      }}
+    />
+    <TextField
+      id={id(F.openingHours)}
+      name={F.openingHours}
+      label="Horario"
+      optional
+      value={draft.openingHours}
+      placeholder="Lunes a sábado de 9 de la mañana a 7 de la tarde"
+      help="Escríbelo como se lo dirías a un cliente: 'L-S 9am-7pm', 'Todos los días de 8 a 8', 'Solo fines de semana'."
+      error={message("openingHours")}
+      attributes={{ maxlength: MAX_LENGTHS.openingHours }}
+    />
+    <TextField
+      id={id(F.facebookUrl)}
+      name={F.facebookUrl}
+      label="Link de tu Facebook"
+      optional
+      type="url"
+      value={draft.facebookUrl}
+      placeholder="https://facebook.com/tunegocio"
+      error={message("facebookUrl")}
+      attributes={{ maxlength: MAX_LENGTHS.facebookUrl }}
+    />
+    <Checkbox
       id={id(F.homeDelivery)}
       name={F.homeDelivery}
       checked={draft.homeDelivery}
-      class="h-5 w-5 shrink-0"
+      label="¿Haces entregas o vas a domicilio? (opcional)"
+      class="rounded-control border-[1.5px] border-control bg-white px-4 py-3 font-semibold"
     />
-    ¿Haces entregas o vas a domicilio? (opcional)
-  </label>
+  </FormBlock>
 
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.landline)} class={label}>
-      Teléfono fijo (opcional)
-    </label>
-    <input
-      type="tel"
-      id={id(F.landline)}
-      name={F.landline}
-      value={draft.landline}
-      maxlength={MAX_LENGTHS.landline}
-      inputmode="tel"
-      autofocus={first === "landline"}
-      aria-invalid={invalid("landline")}
-      aria-describedby={describedBy("landline")}
-      class={field("landline")}
-    />
-    <FieldError id={errorId("landline")} message={message("landline")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.address)} class={label}>
-      Dirección o referencias (opcional)
-    </label>
-    <textarea
-      id={id(F.address)}
-      name={F.address}
-      rows="2"
-      maxlength={MAX_LENGTHS.address}
-      placeholder="ej. a un lado de la primaria, calle y número"
-      autofocus={first === "address"}
-      aria-invalid={invalid("address")}
-      aria-describedby={describedBy("address")}
-      class={field("address")}
-    >{draft.address}</textarea>
-    <FieldError id={errorId("address")} message={message("address")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.openingHours)} class={label}>
-      Horario (opcional)
-    </label>
-    <input
-      type="text"
-      id={id(F.openingHours)}
-      name={F.openingHours}
-      value={draft.openingHours}
-      maxlength={MAX_LENGTHS.openingHours}
-      placeholder="Lunes a sábado de 9 de la mañana a 7 de la tarde"
-      autofocus={first === "openingHours"}
-      aria-invalid={invalid("openingHours")}
-      aria-describedby={describedBy("openingHours", `${id(F.openingHours)}-help`)}
-      class={field("openingHours")}
-    />
-    <p id={`${id(F.openingHours)}-help`} class={help}>
-      Escríbelo como se lo dirías a un cliente: 'L-S 9am-7pm', 'Todos los días de 8 a 8', 'Solo
-      fines de semana'.
-    </p>
-    <FieldError id={errorId("openingHours")} message={message("openingHours")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.facebookUrl)} class={label}>
-      Link de tu Facebook (opcional)
-    </label>
-    <input
-      type="url"
-      id={id(F.facebookUrl)}
-      name={F.facebookUrl}
-      value={draft.facebookUrl}
-      maxlength={MAX_LENGTHS.facebookUrl}
-      placeholder="https://facebook.com/tunegocio"
-      autofocus={first === "facebookUrl"}
-      aria-invalid={invalid("facebookUrl")}
-      aria-describedby={describedBy("facebookUrl")}
-      class={field("facebookUrl")}
-    />
-    <FieldError id={errorId("facebookUrl")} message={message("facebookUrl")} />
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <label for={id(F.photo)} class={label}>
-      Foto de tu negocio (opcional)
-    </label>
-    <p id={`${id(F.photo)}-help`} class={help}>
-      {PHOTO_POLICY}
-    </p>
-    <input
-      type="file"
+  <FormBlock number={BLOCKS.photo.number} title={BLOCKS.photo.title}>
+    {editing && <slot name="current-photo" />}
+    <FileDrop
       id={id(F.photo)}
       name={F.photo}
+      label="Foto de tu negocio"
+      optional
+      help={PHOTO_POLICY}
+      error={message("photo")}
       accept={PHOTO_ACCEPT}
-      autofocus={first === "photo"}
-      aria-invalid={invalid("photo")}
-      aria-describedby={[
-        `${id(F.photo)}-help`,
-        photoMessage && errorId("photo"),
-        keptPhotoNote && `${id(F.photo)}-kept`,
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      class={`block min-h-11 w-full cursor-pointer rounded-lg bg-background px-3 py-2.5 text-sm text-ink file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-surface file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-ink focus:ring-2 focus:ring-action-strong focus:outline-none ${errors.photo === undefined ? "border border-control" : "border-2 border-ink"}`}
     />
-    <FieldError id={errorId("photo")} message={photoMessage} />
+    <FieldError id={`${id(F.photo)}-not-kept`} message={photoNotKept} announced={false} />
     {keptPhotoNote && (
-      <p id={`${id(F.photo)}-kept`} class="text-sm font-semibold text-ink">
+      <p id={`${id(F.photo)}-kept`} class="text-help font-semibold text-ink">
         {keptPhotoNote}
       </p>
     )}
-    <label for={id(F.removePhoto)} class={checkboxLabel}>
-      <input
-        type="checkbox"
+    {editing && (
+      <Checkbox
         id={id(F.removePhoto)}
         name={F.removePhoto}
         checked={draft.removePhoto}
-        class="h-5 w-5 shrink-0"
+        label={REMOVE_PHOTO_LABEL}
+        class="font-semibold"
       />
-      {REMOVE_PHOTO_LABEL}
-    </label>
-  </div>
+    )}
+  </FormBlock>
 
   {panel ? null : editing ? (
     <PrivacyNote />
   ) : (
-    <>
-      <ConsentBlock
-        municipality={municipality}
-        checkboxId={id(F.consent)}
-        autofocus={first === "consent"}
-        invalid={errors.consent !== undefined}
-        errorId={errorId("consent")}
-      />
-      <FieldError id={errorId("consent")} message={message("consent")} />
-    </>
+    <ConsentBlock
+      municipality={municipality}
+      checkboxId={id(F.consent)}
+      invalid={errors.consent !== undefined}
+      errorId={errorId("consent")}
+      error={message("consent")}
+    />
   )}
 
   {publicTurnstile && (
     <TurnstileWidget siteKey={publicTurnstile.siteKey} action={editing ? "edit" : "registration"} />
   )}
 
-  <button
-    type="submit"
-    class={`${PRIMARY_BUTTON} w-full px-6 py-3 text-base disabled:cursor-not-allowed disabled:opacity-70`}
-    disabled={Boolean(publicTurnstile)}
-    data-sending-text={SENDING_TEXT}
-  >
-    {panel ? RECTIFICATION_SUBMIT : editing ? EDIT_SUBMIT : "Registrar mi negocio"}
-  </button>
+  <div class="flex flex-col items-center gap-2">
+    <Button
+      type="submit"
+      fullWidth
+      disabled={Boolean(publicTurnstile)}
+      data-sending-text={SENDING_TEXT}
+    >
+      {submitLabel}
+    </Button>
+    {registering && <p class="text-center text-help text-ink-muted">{REGISTRATION_SUBMIT_NOTE}</p>}
+    {editing && cancelHref && (
+      <a
+        href={cancelHref}
+        class="inline-flex min-h-11 items-center px-4 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+      >
+        Cancelar
+      </a>
+    )}
+  </div>
 </form>
 
 <script>
   // What the registration form does with JavaScript besides Turnstile
   // (TurnstileWidget.astro), and nothing else: the example of "¿Qué
-  // ofreces?" follows the category, without touching what was written; the
-  // zone select follows the postal code; and the submit button says
-  // "Enviando..." and stays disabled while the form is sent, so a second tap
-  // sends nothing. A page restored from the browser's history gets its button
-  // back (and, with Turnstile, the widget then holds it until it has a new
-  // token).
+  // ofreces?" follows the chosen category, without touching what was
+  // written; the zone select follows the postal code; and the submit button
+  // says "Enviando..." and stays disabled while the form is sent, so a second
+  // tap sends nothing. A page restored from the browser's history gets its
+  // button back (and, with Turnstile, the widget then holds it until it has a
+  // new token).
   //
   // The zone select comes from the server with every zone, one group per
   // postal code. Once the postal code has five digits, the select keeps only
@@ -633,15 +656,30 @@ const keptPhotoNote =
     narrow();
   }
 
+  /** The example of each category, as the server wrote it on the field. */
+  function examplesOf(offer: HTMLTextAreaElement): Record<string, string> {
+    try {
+      const parsed: unknown = JSON.parse(offer.dataset["examples"] ?? "{}");
+      return typeof parsed === "object" && parsed !== null
+        ? (parsed as Record<string, string>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
   for (const form of document.querySelectorAll("form[data-registration-form]")) {
     followPostalCode(form);
-    const category = form.querySelector("select[data-example-source]");
     const offer = form.querySelector("textarea[data-generic-example]");
-    if (category instanceof HTMLSelectElement && offer instanceof HTMLTextAreaElement) {
-      category.addEventListener("change", () => {
-        const example = category.selectedOptions[0]?.dataset["example"];
-        offer.placeholder = example || offer.dataset["genericExample"] || "";
-      });
+    if (offer instanceof HTMLTextAreaElement) {
+      const examples = examplesOf(offer);
+      for (const option of form.querySelectorAll('input[type="radio"][name="category"]')) {
+        if (!(option instanceof HTMLInputElement)) continue;
+        option.addEventListener("change", () => {
+          if (!option.checked) return;
+          offer.placeholder = examples[option.value] || offer.dataset["genericExample"] || "";
+        });
+      }
     }
     const button = form.querySelector("button[data-sending-text]");
     if (button instanceof HTMLButtonElement) {

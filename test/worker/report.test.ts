@@ -196,9 +196,13 @@ describe("Report mini-form without an account, with a closed-list reason and opt
     // Asking about cards that cannot be reported spends no quota.
     expect(calls.quota).toBe(0);
     // The card of the other locality is reported only under its own.
+    // What the report page shows of it: its name, its category's colour and its zone.
     expect(await db((tx) => reportableCard(tx, f.localityB, elsewhere))).toEqual({
       id: elsewhere,
       name: "Plomería de Prueba",
+      categorySlug: expect.stringMatching(/^categoria-prueba-/),
+      zoneName: "Centro",
+      zoneSlug: "centro",
     });
   });
 });

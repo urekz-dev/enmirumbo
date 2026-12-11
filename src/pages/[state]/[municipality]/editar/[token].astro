@@ -13,7 +13,9 @@
 // - The card is read through HYPERDRIVE_FRESH, everything on that one
 //   connection: the edit mode is a verification flow that follows writes,
 //   and the owner's last edit must be there when they come back. Only the
-//   fields of the form are read (src/core/edit/card.ts).
+//   fields of the form are read, and the card's photo key, which its photo
+//   block shows as published (src/core/edit/card.ts). "Ver mi ficha" and
+//   "Cancelar" lead to the card's current public address.
 // - The form is the registration's in its edit mode (EditPage.astro), posted
 //   to this same address with the action `edit` (src/actions/index.ts),
 //   which Astro runs before this page; then a received edit (saved, or a bot
@@ -33,6 +35,7 @@
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import EditPage from "../../../../components/EditPage.astro";
+import { cardPath } from "../../../../core/business/card-path.ts";
 import { withDb } from "../../../../core/db/client.ts";
 import { editForm } from "../../../../core/edit/card.ts";
 import { editThanksPath } from "../../../../core/edit/paths.ts";
@@ -52,7 +55,7 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
   const link = await resolveManagementLink(db, locality.code, Astro.params.token ?? "");
   if (link === null) return null;
   const form = await editForm(db, locality, link.businessId);
-  return form && { ...form, turnstileOn: await isTurnstileEnabled(db) };
+  return form && { ...form, id: link.businessId, turnstileOn: await isTurnstileEnabled(db) };
 });
 if (view === null) return notFound();
 
@@ -81,4 +84,11 @@ const turnstile =
   turnstile={turnstile}
   waiting={view.waiting !== null}
   keptPhoto={view.waiting?.photoChange === "replace"}
+  card={{
+    href: cardPath(locality, { id: view.id, name: view.card.name }),
+    name: view.card.name,
+    categorySlug:
+      view.catalogue.categories.find(({ id }) => id === view.card.categoryId)?.slug ?? null,
+    photoKey: view.photoKey,
+  }}
 />

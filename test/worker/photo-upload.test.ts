@@ -935,7 +935,7 @@ describe("A registration with a photo", () => {
   });
 });
 
-describe("Resubmission after a rejection allows changing or removing the photo", () => {
+describe('The registration has no "Dejar mi ficha sin foto", and a resubmission keeps only the photo it sends (v2)', () => {
   /** A rejected card of locality A with a stored photo. */
   async function rejectedWithPhoto() {
     const whatsapp = newPhone();
@@ -950,7 +950,7 @@ describe("Resubmission after a rejection allows changing or removing the photo",
     return { whatsapp, photoKey };
   }
 
-  // Scenario: changing the photo on resubmission
+  // Scenario: a resubmission with a new photo
   it("a new photo replaces the old one, whose objects are deleted after the card is saved", async () => {
     const { whatsapp, photoKey } = await rejectedWithPhoto();
     const d = deps();
@@ -966,50 +966,42 @@ describe("Resubmission after a rejection allows changing or removing the photo",
     expect(d.bucket.deletes.toSorted()).toEqual(photoObjectKeys(photoKey).toSorted());
   });
 
-  // Scenario: removing the photo on resubmission
-  it('"Dejar mi ficha sin foto" leaves the card without its photo, whose objects are deleted', async () => {
-    const { whatsapp, photoKey } = await rejectedWithPhoto();
-    const d = deps();
-    expect(
-      await submit(form(required({ [F.whatsapp]: whatsapp, [F.removePhoto]: "on" })), d.using),
-    ).toEqual({ kind: "received" });
-    expect((await businessOf(whatsapp))?.photoKey).toBeNull();
-    expect(await objectsOf(photoKey)).toEqual([]);
-  });
-
-  it("the checkbox wins over a file chosen with it, which is never opened", async () => {
-    const { whatsapp, photoKey } = await rejectedWithPhoto();
-    const d = deps();
-    const data = form(
-      required({ [F.whatsapp]: whatsapp, [F.removePhoto]: "on", [F.photo]: photoFile(jpeg) }),
-    );
-    expect(await submit(data, d.using)).toEqual({ kind: "received" });
-    expect((await businessOf(whatsapp))?.photoKey).toBeNull();
-    expect(await objectsOf(photoKey)).toEqual([]);
-    expect(d.images.info + d.images.inputs).toBe(0);
-    // Nor does the form say to choose it again.
-    expect(registrationDraft(data)).toMatchObject({ photo: false, removePhoto: true });
-  });
-
-  // Scenario: resubmission that does not touch the photo
-  it("without a file or the checkbox, the card keeps exactly its photo", async () => {
+  // Scenario: a resubmission without a photo
+  it("without a file, the card ends up in review without a photo, and the objects of the one it had are deleted", async () => {
     const { whatsapp, photoKey } = await rejectedWithPhoto();
     const d = deps();
     const data = form(required({ [F.whatsapp]: whatsapp, [F.openingHours]: "Lunes a viernes" }));
     expect(await submit(data, d.using)).toEqual({ kind: "received" });
-    expect(await businessOf(whatsapp)).toMatchObject({ photoKey, openingHours: "Lunes a viernes" });
-    expect(await objectsOf(photoKey)).toHaveLength(2);
-    expect(d.bucket.deletes).toEqual([]);
+    expect(await businessOf(whatsapp)).toMatchObject({
+      status: "in_review",
+      photoKey: null,
+      openingHours: "Lunes a viernes",
+    });
+    expect(await objectsOf(photoKey)).toEqual([]);
+    expect(d.bucket.deletes.toSorted()).toEqual(photoObjectKeys(photoKey).toSorted());
   });
 
-  it("the checkbox counts only as a browser sends it", async () => {
+  // The registration offers no checkbox: a field of that name, crafted, is
+  // ignored, and the photo the submission carries is the card's.
+  it("a removePhoto field sent to the registration changes nothing: the file it carries is the card's", async () => {
     const { whatsapp, photoKey } = await rejectedWithPhoto();
-    const data = form(required({ [F.whatsapp]: whatsapp, [F.removePhoto]: "true" }));
-    expect(await submit(data, deps().using)).toEqual({ kind: "received" });
-    expect((await businessOf(whatsapp))?.photoKey).toBe(photoKey);
+    const d = deps();
+    const data = form(
+      required({
+        [F.whatsapp]: whatsapp,
+        [F.removePhoto]: "on",
+        [F.photo]: photoFile(png, "f.png"),
+      }),
+    );
+    expect(await submit(data, d.using)).toEqual({ kind: "received" });
+    const after = await businessOf(whatsapp);
+    expect(isPhotoKey(after?.photoKey)).toBe(true);
+    expect(after?.photoKey).not.toBe(photoKey);
+    expect(await objectsOf(after?.photoKey ?? "")).toHaveLength(2);
+    expect(await objectsOf(photoKey)).toEqual([]);
   });
 
-  // Scenario: the resubmission with a photo goes through the same defenses
+  // Scenario: a refused resubmission
   it("a 6 MB photo, the trap field or the quota leave the rejected card and its photo as they were", async () => {
     const { whatsapp, photoKey } = await rejectedWithPhoto();
     const before = await businessOf(whatsapp);
@@ -1031,7 +1023,7 @@ describe("Resubmission after a rejection allows changing or removing the photo",
     expect(await objectsOf(photoKey)).toHaveLength(2);
   });
 
-  it("a new card with the checkbox and no file is saved without a photo, as the checkbox changes nothing there", async () => {
+  it("a new card with a crafted removePhoto field and no file is saved without a photo", async () => {
     const whatsapp = newPhone();
     const data = form(required({ [F.whatsapp]: whatsapp, [F.removePhoto]: "on" }));
     expect(await submit(data, deps().using)).toEqual({ kind: "received" });

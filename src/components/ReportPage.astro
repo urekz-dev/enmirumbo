@@ -1,22 +1,27 @@
 ---
 // The report page of a card, in the global layout (docs/specs/
 // public-directory.md, "Report mini-form without an account, with a
-// closed-list reason and optional comment"): "Reportar este negocio" as its
-// only `h1`, the name of the business as it wrote it, "Dinos qué pasa y lo
-// revisamos. No te pedimos ningún dato tuyo.", the form (ReportForm.astro)
-// and "Volver a la ficha". The page (src/pages/[state]/[municipality]/
+// closed-list reason and optional comment" and "The report page shows its
+// reasons as option cards, and its counter is an enhancement (v2)"), at most
+// 640px wide: "Volver a la ficha", "Reportar este negocio" as its only `h1`, a
+// small card of the business (its initials on its category's colour,
+// decorative, its name as it wrote it, and its zone as the listing card
+// writes it, by its display name), "Dinos qué pasa y lo revisamos. No te
+// pedimos ningún dato tuyo." and the form (ReportForm.astro). The page (src/pages/[state]/[municipality]/
 // negocio/[card]/reportar.astro) reads the card and the submission; this
 // renders them, so each state is tested with the Container API.
 //
 // It is never indexed (`noindex`, so no canonical either), and its title is
 // static: neither the business nor what the resident wrote leaves through
-// it. No client JavaScript.
+// it. Its only script is the form's counter (ReportForm.astro).
 import type { ReportableCard } from "../core/report/save.ts";
 import type { ReportDraft, ReportFormError } from "../core/report/submission.ts";
 import { cardPath } from "../core/business/card-path.ts";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { requireLocality } from "../lib/locality.ts";
 import ReportForm from "./ReportForm.astro";
+import Icon from "./ui/Icon.astro";
+import Initials from "./ui/Initials.astro";
 
 interface Props {
   card: ReportableCard;
@@ -31,18 +36,27 @@ const locality = requireLocality(Astro.locals);
 ---
 
 <BaseLayout title="Reportar este negocio" noindex>
-  <section class="flex flex-col gap-6 py-4">
-    <div class="flex flex-col gap-2">
-      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">Reportar este negocio</h1>
-      <p class="font-semibold break-words text-ink">{card.name}</p>
-      <p class="text-ink-muted">Dinos qué pasa y lo revisamos. No te pedimos ningún dato tuyo.</p>
-    </div>
-    <ReportForm action={action} error={error} draft={draft} />
+  <section class="mx-auto flex w-full max-w-160 min-w-0 flex-col gap-5">
     <a
       href={cardPath(locality, card)}
-      class="inline-flex min-h-11 items-center self-start text-base font-semibold text-action-strong underline underline-offset-4"
+      class="inline-flex min-h-11 w-fit items-center gap-1.5 font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
     >
+      <Icon name="previous" size="sm" />
       Volver a la ficha
     </a>
+    <h1 class="font-display text-screen font-extrabold tracking-tight text-ink">
+      Reportar este negocio
+    </h1>
+    <div class="flex items-center gap-3 rounded-card border border-line bg-white p-3">
+      <Initials name={card.name} category={card.categorySlug} class="size-12! text-body!" />
+      <p class="flex min-w-0 flex-col">
+        <strong class="break-words text-ink">{card.name}</strong>
+        {card.zoneName && <span class="text-help break-words text-ink-muted">{card.zoneName}</span>}
+      </p>
+    </div>
+    <p class="text-large text-ink-muted">
+      Dinos qué pasa y lo revisamos. No te pedimos ningún dato tuyo.
+    </p>
+    <ReportForm action={action} error={error} draft={draft} />
   </section>
 </BaseLayout>

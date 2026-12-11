@@ -2,33 +2,52 @@
 // The report mini-form (docs/specs/public-directory.md, "Report mini-form
 // without an account, with a closed-list reason and optional comment", "The
 // server validates the report's reason and comment, and keeps the draft
-// without a cookie (v2)" and "No data is requested or stored about the
-// reporter"): the trap field, the four reasons under "¿Qué pasa?" with none
-// chosen, the optional comment of at most 300 characters and "Enviar
-// reporte". It asks nothing about the resident.
+// without a cookie (v2)", "No data is requested or stored about the
+// reporter" and "The report page shows its reasons as option cards, and its
+// counter is an enhancement (v2)"): the trap field, the four reasons under
+// "¿Qué pasa?" as option cards with their helps, none chosen, the optional
+// comment of at most 300 characters and the primary button "Enviar reporte".
+// It asks nothing about the resident.
 //
 // It posts to the page it is on, with the action `report`, and the server
 // resolves it, so it works without JavaScript. No field is `required`: a
 // missing reason is answered by the server, with its own message. When the
 // form comes back with an error, it shows the reason and the comment the
 // resident sent in that same submission, never from a cookie or the address;
-// Astro escapes the comment, so it is always text. Each error sits next to
-// what it is about, announced as an alert: the reason's in its group, the
-// comment's under its help, and the quota's and the server's above the form.
-// The button is neutral: reporting is no action to celebrate in green. No
-// client JavaScript.
+// Astro escapes the comment, so it is always text.
+//
+// Errors (docs/specs/base-layout.md, "A form shows each error with a border,
+// an icon and text, and its answer with errors opens with a summary that
+// takes the focus (v2)"): an error of the reason or the comment opens the
+// form with the summary "Revisa tu reporte", which takes the focus without
+// JavaScript and links to the first option or to the comment; the error is
+// also next to what it is about. The quota's and the server's are a notice in
+// the same place, with the same focus.
+//
+// Its script, bundled as a file of the site, adds below the comment the count
+// "<n> de 300 caracteres", announced politely, counted as `maxlength`
+// counts. Without it the help "Máximo 300 caracteres." says the limit, and the
+// server checks it.
 import type { ReportReason } from "../core/db/schema/index.ts";
 import {
   COMMENT_FIELD,
+  COMMENT_HELP,
   COMMENT_MAX_LENGTH,
+  commentCount,
   REASON_FIELD,
   REPORT_ERROR_MESSAGES,
+  REPORT_REASON_HELPS,
   REPORT_REASON_LABELS,
+  REPORT_SUMMARY_HEADING,
   type ReportDraft,
   type ReportFormError,
 } from "../core/report/submission.ts";
-import { SECONDARY_BUTTON } from "../lib/buttons.ts";
+import FieldError from "./FieldError.astro";
 import HoneypotField from "./HoneypotField.astro";
+import Button from "./ui/Button.astro";
+import Notice from "./ui/Notice.astro";
+import OptionCard from "./ui/OptionCard.astro";
+import TextField from "./ui/TextField.astro";
 
 interface Props {
   /** Where it posts: the page's own address with the action (`actions.report`). */
@@ -44,69 +63,85 @@ const reasons = Object.entries(REPORT_REASON_LABELS) as [ReportReason, string][]
 const general = error === "quota" || error === "server" ? REPORT_ERROR_MESSAGES[error] : null;
 const reasonError = error === "reason";
 const commentError = error === "comment";
-const field =
-  "w-full rounded-lg bg-background px-4 py-3 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none";
+const reasonId = (reason: string) => `report-reason-${reason}`;
+const firstReason = reasons[0]?.[0] ?? "closed";
+const summary = reasonError
+  ? [{ field: reasonId(firstReason), message: REPORT_ERROR_MESSAGES.reason }]
+  : commentError
+    ? [{ field: "report-comment", message: REPORT_ERROR_MESSAGES.comment }]
+    : [];
 ---
 
-<form method="post" action={action} class="flex flex-col gap-6">
+<form method="post" action={action} class="flex min-w-0 flex-col gap-6" data-report-form>
   <HoneypotField />
 
-  {general && (
-    <p role="alert" class="text-sm font-semibold text-ink">
-      <span aria-hidden="true">⚠ </span>
-      {general}
-    </p>
-  )}
+  {summary.length > 0 && <Notice variant="error" title={REPORT_SUMMARY_HEADING} errors={summary} />}
+  {general && <Notice variant="error" title={general} focus />}
 
-  <fieldset class="flex flex-col gap-2" aria-describedby={reasonError ? "reason-error" : undefined}>
-    <legend class="text-sm font-semibold text-ink">¿Qué pasa?</legend>
-    {reasonError && (
-      <p id="reason-error" role="alert" class="text-sm font-semibold text-ink">
-        <span aria-hidden="true">⚠ </span>
-        {REPORT_ERROR_MESSAGES.reason}
-      </p>
-    )}
-    <div class="flex flex-col gap-1">
-      {reasons.map(([value, label]) => (
-        <label class="flex min-h-11 cursor-pointer items-center gap-3 text-base text-ink">
-          <input
-            type="radio"
-            name={REASON_FIELD}
-            value={value}
-            checked={draft.reason === value}
-            class="h-5 w-5 shrink-0"
-          />
-          {label}
-        </label>
-      ))}
-    </div>
+  <fieldset class="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
+    <legend class="mb-2.5 p-0 text-label font-semibold text-ink">¿Qué pasa?</legend>
+    {reasons.map(([value, label]) => (
+      <OptionCard
+        name={REASON_FIELD}
+        value={value}
+        title={label}
+        help={REPORT_REASON_HELPS[value]}
+        checked={draft.reason === value}
+        id={reasonId(value)}
+        describedBy={reasonError ? "reason-error" : undefined}
+      />
+    ))}
+    <FieldError
+      id="reason-error"
+      message={reasonError ? REPORT_ERROR_MESSAGES.reason : null}
+      announced={false}
+    />
   </fieldset>
 
-  <div class="flex flex-col gap-1.5">
-    <label for="report-comment" class="text-sm font-semibold text-ink">
-      ¿Nos quieres contar más? (opcional)
-    </label>
-    <textarea
+  <div class="flex min-w-0 flex-col gap-1">
+    <TextField
       id="report-comment"
       name={COMMENT_FIELD}
-      rows="3"
-      maxlength={COMMENT_MAX_LENGTH}
-      aria-invalid={commentError ? "true" : undefined}
-      aria-describedby={commentError ? "comment-error comment-help" : "comment-help"}
-      class={commentError ? `${field} border-2 border-ink` : `${field} border border-control`}
-    >{draft.comment}</textarea>
-    <p id="comment-help" class="text-sm text-ink-muted">
-      Máximo 300 caracteres.
-    </p>
-    {commentError && (
-      <p id="comment-error" role="alert" class="text-sm font-semibold text-ink">
-        <span aria-hidden="true">⚠ </span>
-        {REPORT_ERROR_MESSAGES.comment}
-      </p>
-    )}
+      label="¿Nos quieres contar más?"
+      optional
+      kind="textarea"
+      rows={4}
+      value={draft.comment}
+      help={COMMENT_HELP}
+      error={commentError ? REPORT_ERROR_MESSAGES.comment : null}
+      attributes={{ maxlength: COMMENT_MAX_LENGTH, "data-counted": "" }}
+    />
+    <p
+      class="text-right text-help text-ink-muted"
+      aria-live="polite"
+      hidden
+      data-counter
+      data-counter-template={commentCount(0)}
+    ></p>
   </div>
 
-  <button type="submit" class={`${SECONDARY_BUTTON} w-full px-6 py-3 text-base`}>
+  <Button type="submit" fullWidth>
     Enviar reporte
-  </button>
+  </Button>
 </form>
+
+<script>
+  // The live count of the report's comment (public-directory, "The report
+  // page shows its reasons as option cards, and its counter is an
+  // enhancement (v2)"): "<n> de 300 caracteres" below the field, announced
+  // politely as it changes. A textarea's value counts a line break as one
+  // character, as its `maxlength` does. The server wrote the text for 0; the
+  // script only puts the number in it, and shows it.
+  for (const form of document.querySelectorAll("form[data-report-form]")) {
+    const field = form.querySelector("textarea[data-counted]");
+    const counter = form.querySelector("[data-counter]");
+    if (!(field instanceof HTMLTextAreaElement) || !(counter instanceof HTMLElement)) continue;
+    const template = counter.dataset["counterTemplate"] ?? "";
+    const count = () => {
+      counter.textContent = template.replace(/^0/, String(field.value.length));
+    };
+    count();
+    counter.hidden = false;
+    field.addEventListener("input", count);
+  }
+</script>

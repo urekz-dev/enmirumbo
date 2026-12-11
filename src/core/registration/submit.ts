@@ -4,8 +4,9 @@
 // number", "A successful submission queues the business and shows the
 // thank-you screen", "The registration's honeypot and per-IP quota are
 // those of the public forms (v2)", "Turnstile is checked on the server,
-// fails closed and has a switch in the database (v2)", "Resubmission after
-// a rejection allows changing or removing the photo" and "Photos are
+// fails closed and has a switch in the database (v2)", "The registration
+// has no "Dejar mi ficha sin foto", and a resubmission keeps only the photo
+// it sends (v2)" and "Photos are
 // uploaded through the Images binding, within a ceiling of work (v2)"). The
 // action of the form (src/actions/index.ts) only finds the locality of the
 // page and gives this its connection, its quota, its Turnstile check and

@@ -149,6 +149,13 @@ test("every page is an es-MX document inside the layout, with its base metadata"
           expect.stringMatching(/^module \/_astro\/RegistrationForm\.[^/]*\.js$/),
           expect.stringMatching(/^module \/_astro\/TurnstileWidget\.[^/]*\.js$/),
         ]);
+    } else if (/^\/[^/]+\/[^/]+\/negocio\/[^/]+\/reportar$/.test(new URL(page.url()).pathname)) {
+      // The report form's counter alone (base-layout, "Each page carries only
+      // the scripts it names, and each script only adds to what works without
+      // it (v2)").
+      await expect.soft(own, path).toHaveCount(1);
+      await expect.soft(own, path).toHaveAttribute("type", "module");
+      await expect.soft(own, path).toHaveAttribute("src", /^\/_astro\/ReportForm\.[^/]*\.js$/);
     } else if (/^\/admin\/registros\/[^/]+\/editar$/.test(new URL(page.url()).pathname)) {
       // The shared registration form's progressive enhancement only; no widget.
       await expect.soft(own, path).toHaveCount(1);

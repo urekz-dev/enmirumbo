@@ -3,7 +3,13 @@
 // (docs/specs/business-registration.md, "Public registration page on a
 // single screen" and "The registration page of a locality lives under it,
 // and lands on its thank-you page (v2)"): "Registra tu negocio gratis" as its
-// only `h1`, the phrase under it and the form (RegistrationForm.astro). The
+// only `h1`, the phrase under it, the form (RegistrationForm.astro) and, beside
+// it from a tablet or after it on a phone, the yellow aside "Así funciona"
+// with its three steps and "Gratis. Sin comisiones." (business-registration,
+// "The registration is one form in five numbered blocks, beside how it works
+// (v2)"). The layout's main column is narrower than the form and its aside,
+// so from a tablet the page widens to the content width, centred, by CSS
+// alone. The
 // page (src/pages/[state]/[municipality]/registro.astro) reads the catalogue
 // and the submission; this renders them, so each state is tested with the
 // Container API.
@@ -13,14 +19,17 @@
 // carries anything the owner wrote.
 import type { RegistrationCatalogue } from "../core/registration/catalogue.ts";
 import { registrationPath } from "../core/registration/paths.ts";
-import type {
-  GeneralError,
-  RegistrationDraft,
-  RegistrationErrors,
+import {
+  type GeneralError,
+  HOW_IT_WORKS,
+  REGISTRATION_PHRASE,
+  type RegistrationDraft,
+  type RegistrationErrors,
 } from "../core/registration/submission.ts";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { requireLocality } from "../lib/locality.ts";
 import RegistrationForm from "./RegistrationForm.astro";
+import Steps from "./ui/Steps.astro";
 
 interface Props {
   catalogue: RegistrationCatalogue;
@@ -42,22 +51,33 @@ const locality = requireLocality(Astro.locals);
   description={`Registra gratis tu negocio de ${locality.name} en enmirumbo: un solo formulario, sin cuenta ni contraseña. Lo revisamos y te contactamos por WhatsApp.`}
   canonicalPath={registrationPath(locality)}
 >
-  <section class="flex flex-col gap-6 py-4">
-    <div class="flex flex-col gap-2">
-      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">Registra tu negocio gratis</h1>
-      <p class="text-ink-muted">
-        Llena este formulario en un par de minutos, sin cuenta ni contraseña. En cuanto lo
-        revisemos, te contactamos por WhatsApp.
-      </p>
-    </div>
-    <RegistrationForm
-      action={action}
-      catalogue={catalogue}
-      municipality={locality.name}
-      draft={draft}
-      errors={errors}
-      general={general}
-      turnstile={turnstile}
-    />
-  </section>
+  <div class="flex flex-col gap-8 md:relative md:left-1/2 md:grid md:w-[min(var(--container-content),calc(100vw-3rem))] md:-translate-x-1/2 md:grid-cols-[minmax(0,1fr)_280px] md:items-start md:gap-x-8">
+    <section class="flex min-w-0 flex-col gap-6">
+      <div class="flex flex-col gap-2">
+        <h1 class="font-display text-screen font-extrabold tracking-tight text-ink">
+          Registra tu negocio gratis
+        </h1>
+        <p class="text-large text-ink-muted">{REGISTRATION_PHRASE}</p>
+      </div>
+      <RegistrationForm
+        action={action}
+        catalogue={catalogue}
+        municipality={locality.name}
+        draft={draft}
+        errors={errors}
+        general={general}
+        turnstile={turnstile}
+      />
+    </section>
+    <aside
+      aria-labelledby="how-it-works"
+      class="flex flex-col gap-5 rounded-block bg-yellow p-6 text-ink md:sticky md:top-6"
+    >
+      <h2 id="how-it-works" class="font-display text-subsection font-extrabold">
+        Así funciona
+      </h2>
+      <Steps items={HOW_IT_WORKS} />
+      <p class="border-t border-ink/20 pt-4 font-bold">Gratis. Sin comisiones.</p>
+    </aside>
+  </div>
 </BaseLayout>
