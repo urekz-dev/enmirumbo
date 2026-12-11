@@ -10,7 +10,7 @@
 // ("Public pages may show a change up to a minute late (v2)") and the panel
 // says so after each change.
 import { and, asc, eq, exists, like, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
-import type { ListingBusiness } from "../business/listing.ts";
+import { type ListingBusiness, type ListingRow, listingColumns } from "../business/listing.ts";
 import type { Db } from "../db/client.ts";
 import { businesses, businessTrades, categories, trades, zones } from "../db/schema/index.ts";
 import { searchTerms } from "./normalize.ts";
@@ -56,12 +56,13 @@ export function normalizedSql(text: SQLWrapper): SQL<string> {
  * two identical searches, which is also what lets a page continue where the
  * previous one ended.
  */
-export async function searchPublishedBusinesses(
+export async function searchPublished(
   db: Db,
   locality: SearchLocality,
   query: string,
   slice: { limit: number; offset: number },
-): Promise<SearchResult[] | null> {
+  options: { homeDelivery?: boolean } = {},
+): Promise<{ rows: ListingRow[]; total: number } | null> {
   const terms = searchTerms(query, locality.name);
   if (terms.length === 0) return null;
 
@@ -84,17 +85,8 @@ export async function searchPublishedBusinesses(
     );
   };
 
-  return db
-    .select({
-      id: businesses.id,
-      name: businesses.name,
-      categorySlug: categories.slug,
-      zoneName: sql<string | null>`coalesce(${zones.name}, ${businesses.zoneOther})`,
-      zoneSlug: zones.slug,
-      homeDelivery: businesses.homeDelivery,
-      whatsapp: businesses.whatsapp,
-      photoKey: businesses.photoKey,
-    })
+  const rows = await db
+    .select(listingColumns)
     .from(businesses)
     .innerJoin(categories, eq(categories.id, businesses.categoryId))
     .leftJoin(zones, eq(zones.id, businesses.zoneId))
@@ -102,6 +94,7 @@ export async function searchPublishedBusinesses(
       and(
         eq(businesses.localityCode, locality.code),
         eq(businesses.status, "published"),
+        options.homeDelivery === true ? eq(businesses.homeDelivery, true) : undefined,
         ...terms.map(matches),
       ),
     )
@@ -112,4 +105,16 @@ export async function searchPublishedBusinesses(
     )
     .limit(slice.limit)
     .offset(slice.offset);
+  return { rows, total: rows[0]?.total ?? 0 };
+}
+
+/** The same search without its count: every row read, as cards, or null for an empty query. */
+export async function searchPublishedBusinesses(
+  db: Db,
+  locality: SearchLocality,
+  query: string,
+  slice: { limit: number; offset: number },
+): Promise<SearchResult[] | null> {
+  const found = await searchPublished(db, locality, query, slice);
+  return found === null ? null : found.rows.map(({ total: _total, ...business }) => business);
 }

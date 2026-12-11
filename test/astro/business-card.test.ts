@@ -97,6 +97,14 @@ function minimal(overrides: Partial<PublishedCard> = {}): PublishedCard {
  */
 const SECONDARY_TEXT = ["Reportar este negocio", "¿Es tu negocio?", "Perdí mi enlace"];
 const SECONDARY_LINKS = ["Reportar este negocio", "Perdí mi enlace"];
+const VERIFIED_NOTE =
+  "Verificado quiere decir que confirmamos que el negocio existe y que este número es de quien lo registró.";
+const CONTACT_NOTE =
+  "Al escribirle, el trato es directo entre tú y el negocio. enmirumbo no cobra ni interviene.";
+/** The links of the breadcrumb, which every card starts with. */
+const CRUMBS = ["Inicio", "Servicios del hogar"];
+/** The bar of a phone: the WhatsApp link, and the call link, which has no text, only a name. */
+const BAR_LINKS = ["Escribir por WhatsApp", ""];
 
 let container: AstroContainer;
 
@@ -137,7 +145,10 @@ function visibleText(html: string): string {
   return html
     .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "")
     .replace(/<(\w+)\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, "")
-    .replace(/<\/?(?:p|div|h[1-6]|li|ul|a|span|article|nav)\b[^>]*>/gi, "\n")
+    .replace(
+      /<\/?(?:p|div|h[1-6]|li|ul|ol|a|span|article|nav|section|dl|dt|dd|button)\b[^>]*>/gi,
+      "\n",
+    )
     .replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -179,26 +190,37 @@ describe("Business card at its own URL with the registered information and the v
   it("a complete card shows the name as the only h1, the seal and everything it registered", async () => {
     const html = await renderCard(complete());
 
-    expect(headings(html)).toEqual(["h1"]);
+    expect(headings(html)).toEqual(["h1", "h2", "h2", "h2"]);
     expect(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1]?.trim()).toBe(
       "Plomería Los Fontaneros Ficticios",
     );
     expect(visibleText(html).split("\n")).toEqual([
+      "Inicio",
+      "Servicios del hogar",
+      "Plomería Los Fontaneros Ficticios",
       "Plomería Los Fontaneros Ficticios",
       "Negocio verificado",
       "A domicilio",
-      "Huicalco",
-      "Plomería, destape de drenajes y bombas de agua",
-      "a un lado de la primaria, calle Morelos",
-      "Horario:",
-      "Lunes a sábado de 9 a 7",
       "Plomería",
       "Fondas y comida corrida",
-      "Enviar WhatsApp",
-      "Llamar",
+      VERIFIED_NOTE,
+      "Qué ofrece",
+      "Plomería, destape de drenajes y bombas de agua",
+      "Dónde y cuándo",
+      "Colonia",
+      "Huicalco, Tizayuca",
+      "Dirección o referencias",
+      "a un lado de la primaria, calle Morelos",
+      "Horario",
+      "Lunes a sábado de 9 a 7",
+      "Contáctalo",
+      "Escribir por WhatsApp",
+      "Llamar al fijo · 771 999 0151",
       "Cómo llegar",
       "Ver su página (mi-negocio.example)",
+      CONTACT_NOTE,
       ...SECONDARY_TEXT,
+      "Escribir por WhatsApp",
     ]);
   });
 
@@ -207,13 +229,21 @@ describe("Business card at its own URL with the registered information and the v
     const text = visibleText(await renderCard(minimal()));
 
     expect(text.split("\n")).toEqual([
+      ...CRUMBS,
+      "Plomería Los Fontaneros Ficticios",
       "Plomería Los Fontaneros Ficticios",
       "Negocio verificado",
-      "Huicalco",
-      "Enviar WhatsApp",
+      VERIFIED_NOTE,
+      "Dónde y cuándo",
+      "Colonia",
+      "Huicalco, Tizayuca",
+      "Contáctalo",
+      "Escribir por WhatsApp",
+      CONTACT_NOTE,
       ...SECONDARY_TEXT,
+      "Escribir por WhatsApp",
     ]);
-    expect(text).not.toMatch(/No disponible|Horario|Teléfono|A domicilio/);
+    expect(text).not.toMatch(/No disponible|Horario|Teléfono|A domicilio|Qué ofrece/);
   });
 
   // "The card shows the business photo when it has one", scenario: card
@@ -241,23 +271,42 @@ describe("Business card at its own URL with the registered information and the v
 
 describe("Contact buttons on the card with WhatsApp as the main action", () => {
   // Scenario: WhatsApp as the main action
-  it('"Enviar WhatsApp" is the only control in the action green, and opens the conversation', async () => {
+  it('"Escribir por WhatsApp" is the only control in the action green, 56px tall, and opens the conversation', async () => {
     const html = await renderCard(complete());
-    const whatsapp = anchor(html, "Enviar WhatsApp");
+    const whatsapp = anchor(html, "Escribir por WhatsApp");
 
     expect(whatsapp.href).toBe(WHATSAPP_HREF);
     expect(whatsapp.tag).toContain('target="_blank"');
     expect(whatsapp.tag).toContain('rel="noopener noreferrer"');
     expect(whatsapp.tag).toContain(
-      'aria-label="Enviar WhatsApp a Plomería Los Fontaneros Ficticios"',
+      'aria-label="Escribir por WhatsApp a Plomería Los Fontaneros Ficticios"',
     );
     expect(whatsapp.tag).toMatch(/\bbg-action\b/);
-    expect(whatsapp.tag).toMatch(/\bmin-h-11\b/);
-    // Nothing else uses the action green.
+    expect(whatsapp.tag).toMatch(/\bmin-h-14\b/);
+    expect(whatsapp.tag).toMatch(/\bw-full\b/);
+    // Nothing else uses the action green but the same button of the phone's bar.
     const green = [...html.matchAll(/class="([^"]*)"/g)].filter(([, list = ""]) =>
       /(?:^|\s)(?:bg|text|border)-action(?:-strong)?(?:\s|$)/.test(list),
     );
-    expect(green).toHaveLength(1);
+    expect(green).toHaveLength(2);
+    expect(anchors(html).filter((a) => /\bbg-action\b/.test(a.tag))).toHaveLength(2);
+  });
+
+  // Scenario: the contact block
+  it("the contact block is in the order of the spec, and only the first is green", async () => {
+    const block = await container.renderToString(ContactButtons, {
+      props: { card: complete(), locality: TIZAYUCA, analytics: null },
+    });
+
+    expect(visibleText(block).split("\n")).toEqual([
+      "Contáctalo",
+      "Escribir por WhatsApp",
+      "Llamar al fijo · 771 999 0151",
+      "Cómo llegar",
+      "Ver su página (mi-negocio.example)",
+      CONTACT_NOTE,
+    ]);
+    expect(anchors(block).filter((a) => /\bbg-action\b/.test(a.tag))).toHaveLength(1);
   });
 
   // Scenario: buttons that depend on what was registered
@@ -266,38 +315,44 @@ describe("Contact buttons on the card with WhatsApp as the main action", () => {
     const html = await renderCard(complete({ pageUrl: null, trades: [] }));
 
     expect(anchors(html).map((a) => a.text)).toEqual([
-      "Enviar WhatsApp",
-      "Llamar",
+      ...CRUMBS,
+      "Escribir por WhatsApp",
+      "Llamar al fijo · 771 999 0151",
       "Cómo llegar",
       ...SECONDARY_LINKS,
+      ...BAR_LINKS,
     ]);
   });
 
   // Scenario: business without a phone or an address
-  it("without a landline or an address the only contact is Enviar WhatsApp", async () => {
+  it("without a landline or an address the only contact is Escribir por WhatsApp", async () => {
     const html = await renderCard(
       complete({ landline: null, address: null, pageUrl: null, trades: [] }),
     );
 
-    expect(anchors(html).map((a) => a.text)).toEqual(["Enviar WhatsApp", ...SECONDARY_LINKS]);
+    expect(anchors(html).map((a) => a.text)).toEqual([
+      ...CRUMBS,
+      "Escribir por WhatsApp",
+      ...SECONDARY_LINKS,
+      "Escribir por WhatsApp",
+    ]);
   });
 
   // base-layout, "Internal links to existing routes and protected external
   // links", scenario: call link
-  it("Llamar is a tel: link that opens no new tab, and the buttons never show the number", async () => {
+  it("Llamar al fijo is a tel: link that opens no new tab, and shows the number grouped", async () => {
     const html = await renderCard(complete());
-    const call = anchor(html, "Llamar");
+    const call = anchor(html, "Llamar al fijo · 771 999 0151");
 
     expect(call.href).toBe("tel:+527719990151");
     expect(call.tag).not.toContain("target=");
-    expect(visibleText(html)).not.toMatch(/771\s*999/);
   });
 
   it("a landline that is not a number is shown as written, with no Llamar", async () => {
     const html = await renderCard(complete({ landline: "pregunta en la tienda" }));
 
-    expect(anchors(html).map((a) => a.text)).not.toContain("Llamar");
     expect(html).not.toContain("tel:");
+    expect(html).not.toContain("Llamar al fijo");
     expect(visibleText(html)).toContain("Teléfono:\npregunta en la tienda");
   });
 
@@ -337,15 +392,15 @@ describe("Contact buttons on the card with WhatsApp as the main action", () => {
       props: { card: complete(), locality: TIZAYUCA, analytics: null },
     });
     expect(anchors(block).map((a) => a.text)).toEqual([
-      "Enviar WhatsApp",
-      "Llamar",
+      "Escribir por WhatsApp",
+      "Llamar al fijo · 771 999 0151",
       "Cómo llegar",
       "Ver su página (mi-negocio.example)",
     ]);
 
     const text = visibleText(await renderCard(complete()));
     expect(text.indexOf("Ver su página")).toBeLessThan(text.indexOf("Reportar este negocio"));
-    expect(text.endsWith(SECONDARY_TEXT.join("\n"))).toBe(true);
+    expect(text).toContain(SECONDARY_TEXT.join("\n"));
   });
 });
 
@@ -353,7 +408,7 @@ describe("The prefilled WhatsApp message names the directory with the current br
   // Scenarios: the resident writes from a listing card; the resident writes
   // from the card
   it("the card and the listing card open the conversation with the same message", async () => {
-    const fromCard = anchor(await renderCard(complete()), "Enviar WhatsApp").href;
+    const fromCard = anchor(await renderCard(complete()), "Escribir por WhatsApp").href;
     const fromListing = anchor(await renderListing({ whatsapp: "7719990101" }), "WhatsApp").href;
 
     expect(fromListing).toBe(fromCard);
@@ -371,20 +426,31 @@ describe("Only the WhatsApp buttons of the card and the listing card are measure
   });
 
   // Scenario: WhatsApp click
-  it("with it on, Enviar WhatsApp declares whatsapp-card with the locality and the business's category", async () => {
+  it("with it on, both WhatsApp buttons (the block's and the phone bar's) declare whatsapp-card with the locality and the business's category", async () => {
     const html = await renderCard(complete(), { analytics: MEASURED });
-    const whatsapp = anchor(html, "Enviar WhatsApp");
+    const buttons = anchors(html).filter((a) => a.text === "Escribir por WhatsApp");
 
-    expect(whatsapp.tag).toContain('data-umami-event="whatsapp-card"');
-    expect(whatsapp.tag).toContain('data-umami-event-locality="hidalgo/tizayuca"');
-    expect(whatsapp.tag).toContain('data-umami-event-category="servicios-del-hogar"');
-    // Only those three attributes, and only on that button.
+    expect(buttons).toHaveLength(2);
+    for (const whatsapp of buttons) {
+      expect(whatsapp.tag).toContain('data-umami-event="whatsapp-card"');
+      expect(whatsapp.tag).toContain('data-umami-event-locality="hidalgo/tizayuca"');
+      expect(whatsapp.tag).toContain('data-umami-event-category="servicios-del-hogar"');
+    }
+    // Only those three attributes, and only on those two buttons.
     expect(html.match(/data-umami[\w-]*/g)).toEqual([
       "data-umami-event",
       "data-umami-event-locality",
       "data-umami-event-category",
+      "data-umami-event",
+      "data-umami-event-locality",
+      "data-umami-event-category",
     ]);
-    for (const text of ["Llamar", "Cómo llegar", "Ver su página (mi-negocio.example)"]) {
+    for (const text of [
+      "Llamar al fijo · 771 999 0151",
+      "Cómo llegar",
+      "Ver su página (mi-negocio.example)",
+      "",
+    ]) {
       expect(anchor(html, text).tag).not.toContain("data-umami");
     }
   });
@@ -394,7 +460,14 @@ describe("Only the WhatsApp buttons of the card and the listing card are measure
     const html = await renderCard(complete(), { analytics: MEASURED });
     const values = [...html.matchAll(/data-umami[\w-]*="([^"]*)"/g)].map(([, value]) => value);
 
-    expect(values).toEqual(["whatsapp-card", "hidalgo/tizayuca", "servicios-del-hogar"]);
+    expect(values).toEqual([
+      "whatsapp-card",
+      "hidalgo/tizayuca",
+      "servicios-del-hogar",
+      "whatsapp-card",
+      "hidalgo/tizayuca",
+      "servicios-del-hogar",
+    ]);
   });
 });
 
@@ -481,9 +554,20 @@ describe("The listing card brings the essentials and WhatsApp without extra taps
       "Ver ficha",
     ]);
     expect(anchor(html, "Ver ficha").tag).toContain(
-      'aria-label="Ver la ficha de Estética Tijeras de Mentira"',
+      'aria-label="Ver ficha de Estética Tijeras de Mentira"',
     );
-    expect(anchor(html, "Ver ficha").tag).toMatch(/\bz-10\b/);
+  });
+
+  // Scenario: the line of the zone and the trade
+  it("the line reads the zone, a dot and the first trade, or the category without one", async () => {
+    const withTrade = visibleText(
+      await renderListing({ tradeName: "Electricidad", categoryName: "Servicios del hogar" }),
+    );
+    const withCategory = visibleText(await renderListing({ categoryName: "Belleza" }));
+
+    expect(withTrade).toContain("Haciendas de Tizayuca · Electricidad");
+    expect(withTrade).not.toContain("Servicios del hogar");
+    expect(withCategory).toContain("Haciendas de Tizayuca · Belleza");
   });
 
   it("shows the trade, what it offers and its hours only when the listing brings them", async () => {
@@ -506,19 +590,18 @@ describe("The listing card brings the essentials and WhatsApp without extra taps
   });
 
   // Scenario: direct WhatsApp from the card; scenario: accessible button label
-  it("the WhatsApp button leaves in a new tab, above the card's link, and says whom it writes to", async () => {
+  it("the WhatsApp button leaves in a new tab and says whom it writes to; the card is not one big link", async () => {
     const whatsapp = anchor(await renderListing(), "WhatsApp");
 
     expect(whatsapp.tag).toContain('target="_blank"');
     expect(whatsapp.tag).toContain('rel="noopener noreferrer"');
-    expect(whatsapp.tag).toContain('aria-label="Enviar WhatsApp a Estética Tijeras de Mentira"');
+    expect(whatsapp.tag).toContain(
+      'aria-label="Escribir por WhatsApp a Estética Tijeras de Mentira"',
+    );
     expect(whatsapp.tag).toMatch(/\bbg-action\b/);
     expect(whatsapp.tag).toMatch(/\bmin-h-11\b/);
-    expect(whatsapp.tag).toMatch(/\bz-10\b/);
-    // The name's link stretches over the whole card.
-    expect(anchor(await renderListing(), "Estética Tijeras de Mentira").tag).toContain(
-      "after:absolute after:inset-0",
-    );
+    // The card leads to its page from the name and from "Ver ficha", not from its surface.
+    expect(await renderListing()).not.toContain("after:absolute");
   });
 
   // Scenario: "A domicilio" tag only when it applies
@@ -701,7 +784,7 @@ describe("The listing card and the card show the photo the server generated", ()
         height: "900",
         alt: "Foto de Plomería Los Fontaneros Ficticios",
         decoding: "async",
-        class: "aspect-4/3 w-full rounded-xl bg-surface object-cover",
+        class: "aspect-4/3 w-full rounded-block bg-surface object-cover min-[900px]:aspect-16/5",
       },
     ]);
     expect(html.indexOf("<img")).toBeLessThan(html.indexOf("<h1"));

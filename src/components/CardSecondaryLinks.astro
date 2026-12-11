@@ -1,47 +1,59 @@
 ---
-// The end of a card, after its contact block and apart from it (docs/specs/
-// public-directory.md, "Discreet "Reportar este negocio" control on the
-// card", ""Perdí mi enlace" button on the card, toward the admin's
-// WhatsApp" and ""Perdí mi enlace" opens WhatsApp to the admin of the
-// card's locality (v2)"). Neither is a contact button, so both are small
-// underlined links in muted ink, never the action green or the size of a
-// button, each with a touch area 44px tall, behind one separator:
+// The end of a card, after its contact block and apart from it, on sand
+// (docs/specs/public-directory.md, "Discreet "Reportar este negocio" control
+// on the card", ""Perdí mi enlace" button on the card, toward the admin's
+// WhatsApp", ""Perdí mi enlace" opens WhatsApp to the admin of the card's
+// locality (v2)" and "The card leads with its cover, says what it offers,
+// where and when, and keeps WhatsApp at hand on a phone (v2)"). Neither is a
+// contact button, so both are plain links, each with a touch area 44px tall:
 //
 // - "Reportar este negocio" leads to the report form of the card. Its
 //   accessible name says which business it reports.
 // - "¿Es tu negocio?" with "Perdí mi enlace", which opens WhatsApp in a new
 //   tab to the contact WhatsApp of the card's locality, read from its record,
 //   with the message already written. Without a number of ten digits there is
-//   no block at all: no broken link, no made-up number.
+//   no block at all: no broken link, no made-up number. The site never sends
+//   a link by itself: only the panel issues one.
 //
 // Only the card has them: no listing card shows either. No client JavaScript.
 import { lostLinkLink } from "../core/business/contact.ts";
 import type { ServedLocality } from "../core/locality/served.ts";
 import { reportPath } from "../core/report/paths.ts";
+import Icon from "./ui/Icon.astro";
 
 interface Props {
   card: { id: string; name: string };
   locality: ServedLocality;
+  class?: string | undefined;
 }
 
-const { card, locality } = Astro.props;
+const { card, locality, class: extra } = Astro.props;
 const lostLink = lostLinkLink(locality.contactWhatsapp, card.name);
-const link =
-  "inline-flex min-h-11 items-center self-start text-sm text-ink-muted underline underline-offset-4 hover:text-ink";
 ---
 
-<div class="flex flex-col gap-3 border-t border-line pt-4">
+<div
+  class:list={[
+    "flex flex-col gap-x-8 gap-y-1 rounded-block bg-surface p-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-6",
+    extra,
+  ]}
+>
   <a
     href={reportPath(locality, card)}
     aria-label={`Reportar este negocio: ${card.name}`}
-    class={link}
+    class="inline-flex min-h-11 items-center gap-2 font-semibold text-ink underline underline-offset-4 hover:text-brand"
   >
+    <Icon name="report" size="sm" />
     Reportar este negocio
   </a>
   {lostLink && (
-    <div class="flex flex-col gap-1">
-      <p class="text-sm font-semibold text-ink">¿Es tu negocio?</p>
-      <a href={lostLink} target="_blank" rel="noopener noreferrer" class={link}>
+    <div class="flex flex-wrap items-center gap-x-2">
+      <p class="font-semibold text-ink">¿Es tu negocio?</p>
+      <a
+        href={lostLink}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
+      >
         Perdí mi enlace
       </a>
     </div>

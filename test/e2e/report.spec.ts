@@ -107,12 +107,12 @@ test.afterAll(removeReports);
 test.describe('Discreet "Reportar este negocio" control on the card', () => {
   // Scenarios: the card offers reporting without stealing WhatsApp's place;
   // reporting stays outside the contact block
-  test("comes after the contact buttons, smaller than Enviar WhatsApp, and announces the business", async ({
+  test("comes after the contact buttons, smaller than Escribir por WhatsApp, and announces the business", async ({
     page,
   }) => {
     await page.goto(ELECTRICIAN_CARD);
     const main = page.getByRole("main");
-    const whatsapp = main.getByRole("link", { name: /^Enviar WhatsApp/ });
+    const whatsapp = main.getByRole("link", { name: /^Escribir por WhatsApp/ }).first();
     const report = main.getByRole("link", {
       name: `Reportar este negocio: ${ELECTRICIAN.name}`,
       exact: true,
@@ -144,8 +144,13 @@ test.describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsA
     expect(href.searchParams.get("text")).toBe(LOST_LINK_MESSAGE);
     await expect(lost).toHaveAttribute("target", "_blank");
     await expect(lost).toHaveAttribute("rel", "noopener noreferrer");
-    // The last control of the card.
-    await expect(main.getByRole("link").last()).toHaveText("Perdí mi enlace");
+    // The last control of the card, before the phone's bar.
+    const texts = await main.locator("a:not(nav a)").allInnerTexts();
+    expect(
+      texts
+        .slice(texts.indexOf("Perdí mi enlace") + 1)
+        .every((text) => ["Escribir por WhatsApp", ""].includes(text)),
+    ).toBe(true);
   });
 });
 

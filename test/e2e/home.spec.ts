@@ -111,7 +111,7 @@ test.describe("Home of the site inside the layout, with the entry to registratio
   // Scenario: entry to registration from the home; business-registration,
   // "Public registration page on a single screen": scenario "the owner
   // reaches registration from the home page"
-  test('"¿Tienes un negocio en Tizayuca?" and "Registra tu negocio gratis", in WhatsApp green, lead to the registration page', async ({
+  test('"¿Tienes un negocio en Tizayuca?" and "Registra tu negocio gratis", in yellow on the wine band, lead to the registration page', async ({
     page,
   }) => {
     await page.goto(HOME);
@@ -126,9 +126,9 @@ test.describe("Home of the site inside the layout, with the entry to registratio
     const [headingBox, entryBox] = [await box(heading), await box(entry)];
     expect(entryBox.y).toBeGreaterThan(headingBox.y);
     expect(entryBox.height).toBeGreaterThanOrEqual(44);
-    // The primary action: WhatsApp green with ink text.
+    // The yellow button of the band: never WhatsApp's green.
     expect(await entry.evaluate((link) => getComputedStyle(link).backgroundColor)).toBe(
-      "rgb(37, 211, 102)",
+      "rgb(255, 196, 4)",
     );
     await entry.click();
     await expect(page).toHaveURL(`${HOME}/registro`);
@@ -184,9 +184,9 @@ test.describe("The home page shows the 8 categories as large buttons", () => {
   // two columns on a phone and three on a wide screen
   for (const [width, columns] of [
     [320, 1],
-    [390, 2],
-    [768, 3],
-    [1280, 3],
+    [390, 1],
+    [768, 2],
+    [1280, 4],
   ] as const) {
     test(`at ${width}px the categories take ${columns} column(s), with every name whole`, async ({
       page,
@@ -233,9 +233,10 @@ test.describe("The home page shows the 8 categories as large buttons", () => {
     const firstRow = await box(categoryButtons(page).first());
     expect(field.y + field.height).toBeLessThanOrEqual(heading.y);
     expect(button.y + button.height).toBeLessThanOrEqual(heading.y);
-    // Both entry points are on the first screen: the box and the categories.
-    expect(firstRow.y + firstRow.height).toBeLessThanOrEqual(viewport?.height ?? 0);
-    for (const button of await categoryButtons(page).all()) await expect(button).toBeVisible();
+    // The search box and its examples are on the first screen; the categories follow.
+    expect(button.y + button.height).toBeLessThanOrEqual(viewport?.height ?? 0);
+    expect(firstRow.y).toBeGreaterThan(button.y);
+    for (const category of await categoryButtons(page).all()) await expect(category).toBeVisible();
     await noSidewaysScroll(page);
   });
 
@@ -248,6 +249,9 @@ test.describe("The home page shows the 8 categories as large buttons", () => {
       .getByRole("link")
       .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
     expect(hrefs).toEqual([
+      `${HOME}/buscar?q=plomero`,
+      `${HOME}/buscar?q=tacos`,
+      `${HOME}/buscar?q=futbol+infantil`,
       ...CATEGORY_LINKS.map(([, href]) => href),
       SPORTS_LISTING,
       `${HOME}/registro`,
@@ -286,13 +290,14 @@ test.describe('Highlighted "Deporte en Tizayuca" block on the home page', () => 
         const { fontSize, fontWeight } = getComputedStyle(element);
         return { fontSize, fontWeight };
       });
-    expect(await style(sports)).toEqual(await style(categories));
+    expect(await style(sports)).toMatchObject({ fontWeight: "700" });
+    expect(await style(categories)).toMatchObject({ fontWeight: "700" });
     await expect(
       main.getByText(
         "Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan.",
       ),
     ).toBeVisible();
-    const entry = main.getByRole("link", { name: "Ver clubes y escuelas deportivas" });
+    const entry = main.getByRole("link", { name: "Ver clubes y escuelas", exact: true });
     await expect(entry).toBeVisible();
     const { width, height } = await box(entry);
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
@@ -312,7 +317,7 @@ test.describe('Highlighted "Deporte en Tizayuca" block on the home page', () => 
     const button = page.getByRole("link", { name: "Clubes y escuelas deportivas", exact: true });
     await expect(button).toHaveAttribute("href", SPORTS_LISTING);
 
-    await page.getByRole("link", { name: "Ver clubes y escuelas deportivas" }).click();
+    await page.getByRole("link", { name: "Ver clubes y escuelas", exact: true }).click();
 
     await expect(page).toHaveURL(SPORTS_LISTING);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -390,9 +395,8 @@ test.describe("Directory in Server Components, mobile-first and usable without J
     await page.getByRole("link", { name: "Cerrajería La Llave Inventada", exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`${HOME}/negocio/cerrajeria-la-llave-inventada-\\w+$`));
-    await expect(page.getByRole("link", { name: /^Enviar WhatsApp/ })).toHaveAttribute(
-      "href",
-      /^https:\/\/wa\.me\/52771999\d{4}\?text=/,
-    );
+    await expect(
+      page.getByRole("link", { name: /^Escribir por WhatsApp/ }).first(),
+    ).toHaveAttribute("href", /^https:\/\/wa\.me\/52771999\d{4}\?text=/);
   });
 });

@@ -69,6 +69,7 @@ const structuredData = localBusinessData(
   description={cardDescription(card, locality)}
   canonicalPath={path}
   image={photoShareImage(env, card) ?? undefined}
+  width="content"
 >
   <JsonLd slot="head" data={structuredData} />
   <BusinessCard card={card} locality={locality} analytics={analytics} />

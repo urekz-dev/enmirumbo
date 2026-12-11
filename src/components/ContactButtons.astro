@@ -1,87 +1,122 @@
 ---
-// The contact block of a card (docs/specs/public-directory.md, "Contact
-// buttons on the card with WhatsApp as the main action"): "Enviar WhatsApp"
-// always, the only main action, in the action green; "Llamar", "Cómo llegar"
-// and the link to the page the business registered only when it registered
-// that data, all neutral, so nothing competes with the green. The buttons say
-// the action, never the number. The block holds nothing else: reporting and
-// "¿Es tu negocio?" go after it, apart.
+// "Contáctalo", the contact block of a card (docs/specs/public-directory.md,
+// "The card leads with its cover, says what it offers, where and when, and
+// keeps WhatsApp at hand on a phone (v2)" and "Contact buttons on the card
+// with WhatsApp as the main action"): a white block, in this order, with
+// - the green button "Escribir por WhatsApp", the full width of the block and
+//   56px tall, always: the card's main action and the only green one;
+// - "Llamar al fijo · 771 999 0151", only when the landline normalizes to ten
+//   digits, and "Cómo llegar", only with an address or references, both the
+//   secondary button; a landline that does not normalize stays as the text
+//   "Teléfono: <texto>", with no link;
+// - the link to the page the business registered, which keeps showing the
+//   real domain it leads to ("Ver su página (<dominio>)"), never "Facebook";
+// - the note that the deal is direct between the neighbour and the business.
+// Reporting and "¿Es tu negocio?" go after the block, apart.
 //
 // Every link that leaves the site in a new tab carries `rel="noopener
 // noreferrer"`; `tel:` opens none (base-layout, "Internal links to existing
 // routes and protected external links").
 //
 // Measurement (base-layout, "Two product events and the no-results tag are
-// recorded, only in production (v2)"; public-directory, "Only the WhatsApp buttons of the card
-// and the listing card are measured (v2)"): "Enviar WhatsApp" declares
-// `whatsapp-card` with the locality and the business's category, on the link
-// itself, since it opens a new tab. The other buttons declare nothing. With
-// the measurement off there are no attributes at all. No client JavaScript.
+// recorded, only in production (v2)"; public-directory, "Only the WhatsApp
+// buttons of the card and the listing card are measured (v2)"): the WhatsApp
+// button declares `whatsapp-card` with the locality and the business's
+// category, on the link itself, since it opens a new tab. The other controls
+// declare nothing. With the measurement off there are no attributes at all.
+// No client JavaScript.
 import type { PublishedCard } from "../core/business/card.ts";
 import {
   callLink,
   directionsLink,
+  groupedLandline,
   registeredPage,
   whatsappLink,
 } from "../core/business/contact.ts";
 import type { ServedLocality } from "../core/locality/served.ts";
 import { ANALYTICS_EVENTS, eventAttributes, type Analytics } from "../lib/analytics.ts";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../lib/buttons.ts";
+import Button from "./ui/Button.astro";
+import Icon from "./ui/Icon.astro";
 
 interface Props {
   card: PublishedCard;
   locality: ServedLocality;
   /** The measurement of the page (pageAnalytics), or null when it is off. */
   analytics: Analytics | null;
+  class?: string | undefined;
 }
 
-const { card, locality, analytics } = Astro.props;
+const { card, locality, analytics, class: extra } = Astro.props;
 const whatsapp = whatsappLink(card.whatsapp);
 const call = callLink(card.landline);
+const landline = groupedLandline(card.landline);
 const directions = directionsLink(card.address, card.zoneName, locality);
 const page = registeredPage(card.pageUrl);
-const secondary = `${SECONDARY_BUTTON} px-6 py-3 text-base`;
+// Registered, but not a number one can dial: shown as written, with no call.
+const undialableLandline = card.landline !== null && call === null;
 const whatsappEvent = eventAttributes(analytics, ANALYTICS_EVENTS.whatsappCard, {
   locality,
   category: card.category.slug,
 });
 ---
 
-<div class="flex flex-col gap-3">
+<section
+  aria-labelledby="contact-heading"
+  class:list={["flex flex-col gap-3 rounded-block border border-line bg-white p-5 sm:p-6", extra]}
+>
+  <h2 id="contact-heading" class="font-display text-subsection font-bold text-ink">
+    Contáctalo
+  </h2>
   {whatsapp && (
-    <a
+    <Button
       href={whatsapp}
+      variant="whatsapp"
+      icon="whatsapp"
+      fullWidth
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Enviar WhatsApp a ${card.name}`}
-      class={`${PRIMARY_BUTTON} w-full px-6 py-3 text-lg`}
+      aria-label={`Escribir por WhatsApp a ${card.name}`}
+      class="min-h-14 text-large"
       {...whatsappEvent}
     >
-      Enviar WhatsApp
+      Escribir por WhatsApp
+    </Button>
+  )}
+  {call && (
+    <Button href={call} variant="secondary" icon="call" fullWidth>
+      {`Llamar al fijo · ${landline}`}
+    </Button>
+  )}
+  {undialableLandline && (
+    <p class="break-words text-ink-muted">
+      <span class="font-semibold text-ink">Teléfono: </span>
+      {card.landline}
+    </p>
+  )}
+  {directions && (
+    <Button
+      href={directions}
+      variant="secondary"
+      icon="directions"
+      fullWidth
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Cómo llegar
+    </Button>
+  )}
+  {page && (
+    <a
+      href={page.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="inline-flex min-h-11 items-center justify-center gap-1.5 text-center font-semibold break-all text-brand underline underline-offset-4 hover:text-brand-strong"
+    >
+      {`Ver su página (${page.domain})`}
+      <Icon name="external" size="sm" />
     </a>
   )}
-  {(call || directions || page) && (
-    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-      {call && (
-        <a href={call} class={secondary}>
-          Llamar
-        </a>
-      )}
-      {directions && (
-        <a href={directions} target="_blank" rel="noopener noreferrer" class={secondary}>
-          Cómo llegar
-        </a>
-      )}
-      {page && (
-        <a
-          href={page.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          class={`${secondary} max-w-full break-all`}
-        >
-          {`Ver su página (${page.domain})`}
-        </a>
-      )}
-    </div>
-  )}
-</div>
+  <p class="mt-1 border-t border-line pt-3 text-help text-ink-muted">
+    Al escribirle, el trato es directo entre tú y el negocio. enmirumbo no cobra ni interviene.
+  </p>
+</section>

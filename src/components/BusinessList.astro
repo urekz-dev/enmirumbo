@@ -1,12 +1,14 @@
 ---
-// The list of listing cards of a page (docs/specs/public-directory.md, "The
-// listing card brings the essentials and WhatsApp without extra taps"): the
-// listings by category, by trade and by trade and zone render this one list,
-// so "the same card and the same order" is the same component. The order is
-// the query's. Each card's name is an `h2` under the page's `h1` ("Heading
-// levels never skip (v2)"). The list is one column, so its first row is its
-// first card, the only one whose photo loads at once ("Photo weight does not
-// break the 4G budget"). No client JavaScript.
+// The list of listing cards of a page (docs/specs/public-directory.md, "One
+// results template serves the category, the trades, the zone and the search
+// (v2)"; "The listing card shows the essentials, initials when there is no
+// photo, and two ways out (v2)"): the listings by category, by trade and by
+// trade and zone render this one list, so "the same card and the same order"
+// is the same component. The order is the query's. Each card's name is an
+// `h2` under the page's `h1` ("Heading levels never skip (v2)"). The list is
+// one column, and two from 900px; its first card is the only one whose photo
+// loads at once ("Photo weight does not break the 4G budget"). No client
+// JavaScript.
 import type { ListingBusiness } from "../core/business/listing.ts";
 import type { LocalityRef } from "../core/locality/paths.ts";
 import type { Analytics } from "../lib/analytics.ts";
@@ -23,14 +25,15 @@ const { businesses, locality, analytics } = Astro.props;
 ---
 
 {businesses.length > 0 && (
-  <ul class="flex flex-col gap-4">
+  <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 min-[900px]:grid-cols-2">
     {businesses.map((business, index) => (
-      <li>
+      <li class="flex">
         <ListingCard
           business={business}
           locality={locality}
           analytics={analytics}
           firstRow={index === 0}
+          class="w-full"
         />
       </li>
     ))}

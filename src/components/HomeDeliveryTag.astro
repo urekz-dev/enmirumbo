@@ -1,12 +1,11 @@
 ---
 // The "A domicilio" tag (docs/specs/public-directory.md, "The listing card
-// brings the essentials and WhatsApp without extra taps" and "Business card
-// at its own URL with the registered information and the verified seal").
-// The caller draws it only when the business registered home delivery. It
-// measures only what its text does (`w-fit`), never the width of the card.
-// No client JavaScript.
+// shows the essentials, initials when there is no photo, and two ways out
+// (v2)" and "Business card at its own URL with the registered information and
+// the verified seal"): the delivery badge of ui/Badge. The caller draws it
+// only when the business registered home delivery. It measures only what its
+// text does, never the width of the card. No client JavaScript.
+import Badge from "./ui/Badge.astro";
 ---
 
-<span class="inline-flex w-fit items-center rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-ink-muted">
-  A domicilio
-</span>
+<Badge variant="delivery">A domicilio</Badge>

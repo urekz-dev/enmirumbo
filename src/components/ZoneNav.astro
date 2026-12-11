@@ -1,16 +1,19 @@
 ---
 // The zone navigation of a listing (docs/specs/public-directory.md, "Zone
 // filter in the listing, without client-side JavaScript", "Indexable trade
-// page at the root, generated from the closed catalogue" and "Indexable trade
-// and zone page"): "Todas las colonias" and one option per zone with
-// published cards. On a category listing each option is the listing with
-// `?colonia=`; on the trade pages, each is its own trade and zone page. The
-// paths come built (src/core/business/listing-page.ts).
+// page at the root, generated from the closed catalogue", "Indexable trade and
+// zone page" and "A list can keep only the businesses that deliver, with
+// `domicilio=si` (v2)"): "Todas las colonias" and one option per zone with
+// published cards that pass the filters. On a category listing each option is
+// the listing with `?colonia=`; on the trade pages, each is its own trade and
+// zone page. The paths come built (src/core/business/listing-page.ts) and keep
+// `domicilio=si` while it is on.
 //
 // Links, not a `<select>`: they work without JavaScript and each option is a
-// URL people can share. The current option is marked with `aria-current` and
-// a stronger border. Each pill is at least 44px tall. No client JavaScript.
+// URL people can share. The current option is a filled ui/FilterChip with
+// `aria-current`, each at least 44px tall. No client JavaScript.
 import type { ZoneNav } from "../core/business/listing-page.ts";
+import FilterChip from "./ui/FilterChip.astro";
 
 interface Props {
   nav: ZoneNav;
@@ -18,25 +21,16 @@ interface Props {
 
 const { nav } = Astro.props;
 const options = [{ name: "Todas las colonias", ...nav.all }, ...nav.zones];
-const pill =
-  "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold break-words transition-colors";
 ---
 
-<nav aria-label="Filtrar por colonia">
-  <ul class="flex flex-wrap gap-2">
+<nav aria-label="Filtrar por colonia" class="flex flex-wrap items-center gap-x-2 gap-y-2">
+  <span class="mr-1 text-label font-bold text-ink">Colonia</span>
+  <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
     {options.map((option) => (
       <li>
-        <a
-          href={option.path}
-          aria-current={option.current ? "page" : undefined}
-          class={
-            option.current
-              ? `${pill} border-action-strong bg-surface text-ink`
-              : `${pill} border-line text-ink-muted hover:bg-surface`
-          }
-        >
+        <FilterChip href={option.path} active={option.current}>
           {option.name}
-        </a>
+        </FilterChip>
       </li>
     ))}
   </ul>

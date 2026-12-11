@@ -73,7 +73,7 @@ test.describe('Directory lists show 20 cards per page, with "Ver más" to the ne
   test('20 results, then "Ver más" leads to the rest, without JavaScript', async ({ page }) => {
     await page.goto(`/hidalgo/tizayuca/buscar?q=${encodeURIComponent(QUERY)}`);
     const main = page.getByRole("main");
-    const names = () => main.getByRole("heading", { level: 2 }).allInnerTexts();
+    const names = () => main.locator("article h2").allInnerTexts();
 
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(`Resultados para "${QUERY}"`);
     expect(await names()).toEqual(NEWEST_FIRST.slice(0, PAGE_SIZE));
