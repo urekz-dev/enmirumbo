@@ -22,3 +22,42 @@ export const PERMISSIONS = {
 } as const satisfies Record<string, string>;
 
 export type Permission = keyof typeof PERMISSIONS;
+
+/**
+ * How the role form groups the permissions (admin-review, "'Equipo y
+ * ajustes' groups the users, the roles and the tasks as tabs over their own
+ * addresses (v2)"), in the order it shows them. Every permission belongs to
+ * exactly one group; test/worker/access.test.ts fails when one has none.
+ */
+export const PERMISSION_GROUPS = [
+  {
+    title: "Registros y fichas",
+    permissions: [
+      "businesses.review",
+      "businesses.edit",
+      "edits.review",
+      "reports.manage",
+      "links.manage",
+      "businesses.unpublish",
+      "businesses.delete",
+    ],
+  },
+  { title: "Colonias y ciudades", permissions: ["zones.manage", "localities.manage"] },
+  {
+    title: "Equipo y sistema",
+    permissions: ["audit_log.view", "users.manage", "roles.manage", "tasks.run"],
+  },
+] as const satisfies readonly { title: string; permissions: readonly Permission[] }[];
+
+/** The permissions that act only through a global assignment: "Solo global". */
+export const GLOBAL_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
+  "localities.manage",
+  "users.manage",
+  "roles.manage",
+  "tasks.run",
+]);
+
+/** The permissions whose action cannot be undone: "Irreversible". */
+export const IRREVERSIBLE_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
+  "businesses.delete",
+]);

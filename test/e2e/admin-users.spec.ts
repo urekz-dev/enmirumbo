@@ -27,14 +27,31 @@ test.afterEach(async () => {
 });
 test.use({ javaScriptEnabled: false });
 
-test("creates and edits a role, adds a user, assigns it in one municipality and sees that user's permissions", async ({
+test("creates and edits a role, adds a user with that role in one municipality, and sees that user's permissions", async ({
   page,
 }) => {
-  await page.goto("/admin");
-  await page.getByRole("link", { name: "Roles", exact: true }).click();
+  await page.goto("/admin/usuarios");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Equipo y ajustes");
+  const tabs = page.getByRole("navigation", { name: "Equipo y ajustes" });
+  await expect(tabs.getByRole("link", { name: "Usuarios", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await tabs.getByRole("link", { name: "Roles y permisos", exact: true }).click();
+  await expect(tabs.getByRole("link", { name: "Roles y permisos", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // The system role: no "Editar", its permissions behind the browser's own disclosure.
+  const system = page.getByRole("listitem").filter({ hasText: "Global · rol del sistema" });
+  await expect(system.getByRole("link", { name: /Editar/ })).toHaveCount(0);
+  await system.getByText("Ver sus 13 permisos", { exact: true }).click();
+  await expect(
+    system.getByText("Tiene todos los permisos, incluidos los que se agreguen después."),
+  ).toBeVisible();
   await page.getByLabel("Nombre del rol", { exact: true }).fill(ROLE);
-  await page.getByLabel("Descripción", { exact: true }).fill("EMR72 browser role");
-  await page.getByLabel("Alcance", { exact: true }).selectOption("locality");
+  await page.getByLabel(/^Descripción/).fill("EMR72 browser role");
+  await page.getByRole("radio", { name: /^Por municipio/ }).check();
   await page
     .getByLabel("Revisar registros: ver la cola y el detalle, aprobar y rechazar", { exact: true })
     .check();
@@ -42,26 +59,48 @@ test("creates and edits a role, adds a user, assigns it in one municipality and 
   await expect(page.getByRole("status")).toHaveText("Listo. Se guardó el cambio.");
   await page.getByLabel("Nombre del rol", { exact: true }).fill(`${ROLE} editada`);
   await page.getByRole("button", { name: "Guardar rol", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${ROLE} editada`);
-  await page.getByRole("link", { name: "Usuarios", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: `${ROLE} editada` })).toBeVisible();
+  await expect(page.getByText("Ya asignado, un rol no puede cambiar de alcance.")).toHaveCount(0);
+
+  await tabs.getByRole("link", { name: "Usuarios", exact: true }).click();
   await expect(page.getByText(/Además agrega su correo a la política de Access/)).toBeVisible();
   await page.getByLabel("Correo", { exact: true }).fill(EMAIL.toUpperCase());
   await page.getByLabel("Nombre", { exact: true }).fill(NAME);
+  // Without a role, nothing is created, and what was typed stays.
   await page.getByRole("button", { name: "Agregar usuario", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(NAME);
+  await expect(page.getByText("Elige un rol.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Correo", { exact: true })).toHaveValue(EMAIL.toUpperCase());
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue(NAME);
+  let created = -1;
+  await withDatabase(async (db) => {
+    created = (await db.select().from(users).where(eq(users.email, EMAIL))).length;
+  });
+  expect(created).toBe(0);
+  await page
+    .getByLabel("Rol", { exact: true })
+    .selectOption({ label: `${ROLE} editada · Tizayuca` });
+  await page.getByRole("button", { name: "Agregar usuario", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/usuarios\?listo=1$/);
+  await expect(page.getByRole("status")).toHaveText("Listo. Se guardó el cambio.");
+  await expect(page.getByTestId("panel-users")).toContainText(NAME);
+  await expect(page.getByTestId("panel-users")).toContainText(EMAIL);
+  await page.getByRole("link", { name: `Administrar: ${NAME}`, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: NAME })).toBeVisible();
   await expect(page.getByText(EMAIL, { exact: true })).toBeVisible();
+  const assigned = page.getByRole("heading", { name: "Roles asignados" }).locator("..");
+  await expect(assigned).toContainText(`${ROLE} editada`);
+  await expect(assigned).toContainText("Tizayuca");
   const target = page.url();
+  // The role page now says its scope can no longer change.
+  await page.goto("/admin/roles");
+  await page.getByRole("link", { name: `Editar: ${ROLE} editada`, exact: true }).click();
+  await expect(page.getByText("Ya asignado, un rol no puede cambiar de alcance.")).toBeVisible();
+  await page.goto(target);
   await page
     .getByLabel("Rol", { exact: true })
     .selectOption({ label: `${ROLE} editada (por municipio)` });
   await page.getByRole("button", { name: "Asignar rol", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("Elige el municipio donde tendrá este rol.");
-  await page.getByLabel("Municipio", { exact: true }).selectOption(STATE);
-  await page.getByRole("button", { name: "Asignar rol", exact: true }).click();
-  await expect(page.getByRole("status")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Roles asignados" }).locator("..")).toContainText(
-    "Tizayuca",
-  );
+  await expect(page.getByText("Elige el municipio donde tendrá este rol.")).toBeVisible();
   // Local Access always proves the same email. Copy only the new user's
   // assignments onto that local test identity to exercise its capabilities.
   await withDatabase(async (db) => {
@@ -82,9 +121,10 @@ test("creates and edits a role, adds a user, assigns it in one municipality and 
     );
   });
   expect((await page.goto("/admin"))?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Registros por revisar");
-  await expect(page.getByRole("link", { name: "Usuarios", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Roles", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /^(Registros por revisar|Por revisar)$/,
+  );
+  await expect(page.getByRole("link", { name: "Equipo y ajustes", exact: true })).toHaveCount(0);
   expect((await page.goto("/admin/usuarios"))?.status()).toBe(403);
   expect((await page.goto("/admin/roles"))?.status()).toBe(403);
   await withDatabase(ensureLocalSuperAdmin);
@@ -98,6 +138,25 @@ test("creates and edits a role, adds a user, assigns it in one municipality and 
   await expect(
     page.getByText("Sin roles. Este usuario todavía no puede entrar al panel."),
   ).toBeVisible();
+});
+
+test("the role form groups the 13 permissions and marks the global-only and irreversible ones", async ({
+  page,
+}) => {
+  await page.goto("/admin/roles");
+  const form = page.getByRole("region", { name: "Crear un rol" });
+  for (const [group, count] of [
+    ["Registros y fichas", 7],
+    ["Colonias y ciudades", 2],
+    ["Equipo y sistema", 4],
+  ] as const)
+    await expect(form.getByRole("group", { name: group }).getByRole("checkbox")).toHaveCount(count);
+  await expect(form.getByText("Solo global", { exact: true })).toHaveCount(4);
+  await expect(form.getByText("Irreversible", { exact: true })).toHaveCount(1);
+  await expect(
+    form.locator("label").filter({ hasText: "Borrar fichas de forma definitiva" }),
+  ).toContainText("Irreversible");
+  await expect(form.getByRole("group", { name: "Alcance" }).getByRole("radio")).toHaveCount(2);
 });
 
 test("the home of a user without queue permissions links only to the sections it may open", async ({

@@ -1,26 +1,29 @@
 ---
 // One entry of the audit log (docs/specs/admin-review.md, "The panel shows
-// the audit log, read-only (v2)"): its action in Spanish, the moment in the
-// time zone of its locality, who did it, the previous status in Spanish and
-// the card. The card is a link to its detail only while it exists and the
-// user may open a card's detail in the entry's locality (`canOpenCard`, the
-// rule the detail page applies); otherwise the identifier is plain text, and
-// once it was deleted it keeps "Ficha borrada" and never a field of what it
-// held. Nothing here is an action: no form, no button, no client JavaScript.
+// the audit log, read-only (v2)" and "The audit log reads as a list of what
+// happened, and still shows nothing of a card (v2)"): the icon of its action,
+// which is decorative; "<actor> · <acción>"; the card; the previous status;
+// and the moment in the time zone of its locality. The card is a link to its
+// detail only while it exists and the user may open a card's detail in the
+// entry's locality (`canOpenCard`, the rule the detail page applies);
+// otherwise the identifier is plain text, and once it was deleted it keeps
+// "Ficha borrada" and never a field of what it held. The log stores no name
+// and no reason, so none is shown. No form, no button, no client JavaScript.
+import type { AuditAction } from "../../core/db/schema/index.ts";
 import type { AuditRow } from "../../core/review/audit-log.ts";
 import { registrationPath } from "../../core/review/paths.ts";
 import { panelDateTime } from "../../core/review/time.ts";
 import {
   AUDIT_ACTION_TEXT,
-  AUDIT_ACTOR_LABEL,
   AUDIT_CARD_LABEL,
   AUDIT_DELETED_TAG,
   AUDIT_PREVIOUS_STATUS_LABEL,
-  AUDIT_WHEN_LABEL,
   auditActorText,
   STATUS_TEXT,
 } from "../../core/review/texts.ts";
-import PanelTag from "./PanelTag.astro";
+import Badge from "../ui/Badge.astro";
+import Icon from "../ui/Icon.astro";
+import type { IconName } from "../ui/icons.ts";
 
 interface Props {
   row: AuditRow;
@@ -31,45 +34,52 @@ interface Props {
 }
 
 const { row, localityName = null, canOpenCard } = Astro.props;
-const label = "text-sm font-semibold text-ink";
-const value = "break-words text-sm text-ink-muted";
+
+/** The icon of each action, and its circle. */
+const LOOKS: Readonly<Record<AuditAction, { icon: IconName; circle: string }>> = {
+  reject: { icon: "close", circle: "bg-error-surface text-error" },
+  unpublish: { icon: "alert", circle: "bg-warning-surface text-ink" },
+  delete: { icon: "delete", circle: "bg-error text-white" },
+  purge: { icon: "hours", circle: "bg-surface text-ink" },
+  edit_contact: { icon: "document", circle: "bg-ink text-background" },
+};
+const look = LOOKS[row.action];
 ---
 
-<li>
-  <article class="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-background p-4">
-    <h2 class="font-semibold break-words text-ink">{AUDIT_ACTION_TEXT[row.action]}</h2>
-    {localityName && <p class="text-sm text-ink-muted">{localityName}</p>}
-    <dl class="flex flex-col gap-1.5">
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <dt class={label}>{AUDIT_WHEN_LABEL}</dt>
-        <dd class={value}>{panelDateTime(row.occurredAt, row.timeZone)}</dd>
-      </div>
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <dt class={label}>{AUDIT_ACTOR_LABEL}</dt>
-        <dd class={value}>{auditActorText(row.actor)}</dd>
-      </div>
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <dt class={label}>{AUDIT_PREVIOUS_STATUS_LABEL}</dt>
-        <dd class={value}>{STATUS_TEXT[row.previousStatus]}</dd>
-      </div>
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <dt class={label}>{AUDIT_CARD_LABEL}</dt>
-        <dd class="flex flex-wrap items-center gap-2">
-          {row.cardExists && canOpenCard ? (
-            <a
-              href={registrationPath(row.businessId)}
-              class="inline-flex min-h-11 items-center font-semibold break-words text-action-strong underline underline-offset-4"
-            >
-              {row.businessId}
-            </a>
-          ) : (
-            <>
-              <span class={value}>{row.businessId}</span>
-              {!row.cardExists && <PanelTag text={AUDIT_DELETED_TAG} />}
-            </>
-          )}
-        </dd>
-      </div>
-    </dl>
-  </article>
+<li class="flex min-w-0 gap-4 border-b border-line py-4">
+  <span
+    class:list={["flex size-10 shrink-0 items-center justify-center rounded-full", look.circle]}
+    aria-hidden="true"
+  >
+    <Icon name={look.icon} size="sm" />
+  </span>
+  <div class="flex min-w-0 flex-col gap-1">
+    <p class="break-words text-ink">
+      <strong class="font-bold">{auditActorText(row.actor)}</strong> ·{" "}
+      {AUDIT_ACTION_TEXT[row.action]}
+    </p>
+    <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-help text-ink-muted">
+      <span>{AUDIT_CARD_LABEL}:</span>
+      {row.cardExists && canOpenCard ? (
+        <a
+          href={registrationPath(row.businessId)}
+          class="inline-flex min-h-11 items-center font-bold break-all text-brand underline underline-offset-4"
+        >
+          {row.businessId}
+        </a>
+      ) : (
+        <span class="break-all">{row.businessId}</span>
+      )}
+      {!row.cardExists && <Badge variant="trade">{AUDIT_DELETED_TAG}</Badge>}
+    </p>
+    <p class="text-help text-ink-muted">
+      {AUDIT_PREVIOUS_STATUS_LABEL}: {STATUS_TEXT[row.previousStatus]}
+    </p>
+    <p class="text-help text-ink-muted">
+      <time datetime={row.occurredAt.toISOString()}>
+        {panelDateTime(row.occurredAt, row.timeZone)}
+      </time>
+      {localityName && <span> · {localityName}</span>}
+    </p>
+  </div>
 </li>

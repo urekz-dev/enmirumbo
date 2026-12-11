@@ -1,11 +1,24 @@
-// The panel entry for an active user, including roles without queue permissions.
+// The panel entry for an active user, including roles without queue
+// permissions, and the sections its header names (admin-review, "The panel
+// home opens the sections a user may use (v2)" and "The panel header names
+// the sections a user may open, with the count of what waits (v2)").
 import { eq, and } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { users, roleAssignments } from "../db/schema/index.ts";
+import { reportedBusinesses, reviewQueue } from "../review/queue.ts";
 import { panelScope, queueLocalities } from "../review/scope.ts";
-import { auditLogPath, businessesPath, queuePath, TASKS_PATH } from "../review/paths.ts";
+import {
+  AUDIT_LOG_PATH,
+  auditLogPath,
+  BUSINESSES_PATH,
+  businessesPath,
+  DELETED_PATH,
+  QUEUE_PATH,
+  queuePath,
+  TASKS_PATH,
+} from "../review/paths.ts";
 import { manualTasksEnabled } from "../tasks/access.ts";
-import { zonesPath } from "../zones/paths.ts";
+import { ZONES_PATH, zonesPath } from "../zones/paths.ts";
 import { zonesLocalities } from "../zones/scope.ts";
 import { can } from "./queries.ts";
 import { rolesPath, usersPath } from "./paths.ts";
@@ -39,4 +52,110 @@ export async function panelHome(
   if (manualTasksEnabled(environment) && (await can(db, email, "tasks.run", null)))
     links.push({ href: TASKS_PATH, text: "Tareas" });
   return { queue, links };
+}
+
+/** What the panel's header needs: the sections the user may open and what waits. */
+export interface PanelHeader {
+  links: PanelLink[];
+  /** The rows the queue shows the user (all their localities); 0 without a queue. */
+  pendingCount: number;
+}
+
+/**
+ * The sections of the panel's header for `email`, and the count of what
+ * waits: the rows of the queue that user sees, by the queue's own queries and
+ * scope, read through the connection the caller passes (the fresh one).
+ * Null for a user the panel does not admit.
+ */
+export async function panelHeader(
+  db: Db,
+  email: string,
+  environment = "",
+  now = new Date(),
+): Promise<PanelHeader | null> {
+  const home = await panelHome(db, email, environment);
+  if (home === null) return null;
+  if (!home.queue) return { links: home.links, pendingCount: 0 };
+  const scope = await panelScope(db, email);
+  const [rows, reported] = await Promise.all([
+    reviewQueue(db, scope, now),
+    reportedBusinesses(db, scope.reports),
+  ]);
+  return { links: home.links, pendingCount: rows.length + reported.length };
+}
+
+/** One entry of the panel's navigation. */
+export interface PanelSection {
+  href: string;
+  text: string;
+  /** What waits, after "Por revisar" only; absent at zero. */
+  count?: number | undefined;
+  /** Whether the page shown belongs to this section (`aria-current="page"`). */
+  current: boolean;
+}
+
+/** The screens of "Equipo y ajustes", in the order of its tabs. */
+export const TEAM_PATHS: readonly string[] = [usersPath(), rolesPath(), TASKS_PATH];
+
+const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
+/**
+ * The entries of the panel's navigation, in its order, from the sections the
+ * user may open (`links`, `panelHome`'s): "Por revisar" (with what waits),
+ * "Negocios", "Colonias", "Bitácora" and "Equipo y ajustes", which leads to
+ * the first of its screens the user may open. "Salir" is the component's.
+ * `path` is the address shown, which marks its section.
+ */
+export function panelSections(
+  links: readonly PanelLink[],
+  path: string,
+  pendingCount = 0,
+): PanelSection[] {
+  const here = path.replace(/\/+$/, "") || "/";
+  const may = (base: string) => links.some((link) => (link.href.split("?")[0] ?? "") === base);
+  const sections: PanelSection[] = [];
+  if (may(QUEUE_PATH))
+    sections.push({
+      href: QUEUE_PATH,
+      text: "Por revisar",
+      count: pendingCount > 0 ? pendingCount : undefined,
+      current: here === QUEUE_PATH || under(here, "/admin/ediciones"),
+    });
+  if (may(BUSINESSES_PATH))
+    sections.push({
+      href: BUSINESSES_PATH,
+      text: "Negocios",
+      current:
+        under(here, BUSINESSES_PATH) || under(here, "/admin/registros") || here === DELETED_PATH,
+    });
+  if (may(ZONES_PATH))
+    sections.push({ href: ZONES_PATH, text: "Colonias", current: under(here, ZONES_PATH) });
+  if (may(AUDIT_LOG_PATH))
+    sections.push({
+      href: AUDIT_LOG_PATH,
+      text: "Bitácora",
+      current: under(here, AUDIT_LOG_PATH),
+    });
+  const team = TEAM_PATHS.find(may);
+  if (team !== undefined)
+    sections.push({
+      href: team,
+      text: "Equipo y ajustes",
+      current: TEAM_PATHS.some((base) => under(here, base)),
+    });
+  return sections;
+}
+
+/** The tabs of "Equipo y ajustes" the user may open, the current one marked. */
+export function teamTabs(
+  links: readonly PanelLink[],
+  path: string,
+): { label: string; href: string; current: boolean }[] {
+  const here = path.replace(/\/+$/, "") || "/";
+  const labels = ["Usuarios", "Roles y permisos", "Tareas programadas"];
+  return TEAM_PATHS.flatMap((base, index) =>
+    links.some((link) => link.href === base)
+      ? [{ label: labels[index] ?? base, href: base, current: under(here, base) }]
+      : [],
+  );
 }

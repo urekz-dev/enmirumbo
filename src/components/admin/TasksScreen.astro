@@ -1,0 +1,183 @@
+---
+// The tab "Tareas programadas" of "Equipo y ajustes" (docs/specs/
+// deployment.md, "Manual scheduled tasks exist only in the local and dev panel
+// (v2)"; docs/specs/admin-review.md, "'Equipo y ajustes' groups the users,
+// the roles and the tasks as tabs over their own addresses (v2)"): under
+// "Correr una tarea a mano", the badge "Solo en local y dev", the task, the
+// time zone and the date and time, and, inside `role="status"`, "En UTC:"
+// with the instant of the values shown, which the server computes.
+//
+// The processed script below (base-layout, "Each page carries only the
+// scripts it names, and each script only adds to what works without it
+// (v2)") recomputes that instant as the date, time or time zone change, with
+// the server's own rule (src/core/tasks/time.ts), and shows none for a wall
+// time that does not exist or exists twice. Without JavaScript, "Ver hora UTC",
+// inside a `noscript`, asks the server for it without running a task.
+import { SCHEDULED_TASKS } from "../../scheduled.ts";
+import type { TaskResult } from "../../lib/manual-tasks.ts";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import Icon from "../ui/Icon.astro";
+import Notice from "../ui/Notice.astro";
+import TextField from "../ui/TextField.astro";
+
+interface Props {
+  /** The distinct time zones of the localities, by name. */
+  zones: readonly string[];
+  action: string;
+  values: { task: string; zone: string; time: string };
+  /** The UTC instant of the values shown, or null when it does not exist once. */
+  instant: Date | null;
+  errors: Record<string, string>;
+  /** The result of the last run, read from the address after its 303. */
+  result: TaskResult | null;
+  /** The run could not be attempted. */
+  failed: boolean;
+}
+
+const { zones, action, values, instant, errors, result, failed } = Astro.props;
+---
+
+<div class="flex min-w-0 flex-col gap-6">
+  {result && (
+    <section
+      aria-label="Resultado de la tarea"
+      class:list={[
+        "flex max-w-3xl flex-col gap-2 rounded-control border-[1.5px] px-5 py-4 break-words",
+        result.failed ? "border-error bg-error-surface" : "border-line bg-white",
+      ]}
+    >
+      <h2 class="font-display text-card font-bold text-ink">
+        {result.failed ? "La tarea falló." : "Listo, la tarea terminó."}
+      </h2>
+      <p class="font-mono">{result.task}</p>
+      <p>
+        Hora UTC: <time datetime={result.instant}>{result.instant}</time>
+      </p>
+      <p>{result.counts}</p>
+      <p class="text-help text-ink-muted">
+        Recargar esta página solo vuelve a mostrar el resultado.
+      </p>
+    </section>
+  )}
+  {failed && <Notice variant="error" title="No se pudo correr la tarea. Vuelve a intentarlo." />}
+
+  <section
+    class="flex max-w-3xl min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6"
+    aria-labelledby="tasks-heading"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="tasks-heading" class="font-display text-subsection font-bold text-ink">
+        Correr una tarea a mano
+      </h2>
+      <Badge variant="review" icon={false}>
+        Solo en local y dev
+      </Badge>
+    </div>
+    <p class="text-ink-muted">
+      Elige la fecha y hora que quieras probar; la tarea corre como si ya fuera ese momento.
+    </p>
+    {zones.length === 0 ? (
+      <p>No hay zonas horarias configuradas en las localidades.</p>
+    ) : (
+      <form method="post" action={action} novalidate class="flex flex-col gap-4" data-task-form>
+        <TextField
+          id="task"
+          name="task"
+          label="Tarea"
+          kind="select"
+          value={values.task}
+          error={errors["task"]}
+          options={SCHEDULED_TASKS.map((task) => ({ value: task.name, label: task.name }))}
+        />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <TextField
+            id="zone"
+            name="zone"
+            label="Zona horaria"
+            kind="select"
+            value={values.zone}
+            error={errors["zone"]}
+            options={zones.map((zone) => ({ value: zone, label: zone }))}
+          />
+          <div class="flex min-w-0 flex-col gap-2">
+            <label for="time" class="text-label font-semibold text-ink">
+              Fecha y hora
+            </label>
+            <input
+              id="time"
+              name="time"
+              type="datetime-local"
+              value={values.time}
+              aria-invalid={errors["time"] ? "true" : undefined}
+              aria-describedby={errors["time"] ? "time-error utc-time" : "utc-time"}
+              class:list={[
+                "min-h-13 w-full min-w-0 rounded-field bg-white px-4 text-body text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none",
+                errors["time"] ? "border-2 border-error" : "border-[1.5px] border-control",
+              ]}
+            />
+            {errors["time"] && (
+              <p
+                id="time-error"
+                class="flex items-center gap-1.5 text-help font-semibold text-error"
+              >
+                <Icon name="alert" size="sm" />
+                {errors["time"]}
+              </p>
+            )}
+          </div>
+        </div>
+        <div
+          id="utc-time"
+          role="status"
+          class="flex items-start gap-3 rounded-control bg-surface px-4 py-3.5 break-words"
+        >
+          <Icon name="hours" class="mt-0.5" />
+          <p>
+            En UTC:{" "}
+            <span class="font-mono" data-task-utc>
+              {instant ? instant.toISOString() : "—"}
+            </span>
+          </p>
+        </div>
+        {errors["intent"] && (
+          <p role="alert" class="font-semibold text-error">
+            {errors["intent"]}
+          </p>
+        )}
+        <div class="flex flex-wrap gap-3">
+          <noscript>
+            <Button name="intent" value="preview" variant="secondary">
+              Ver hora UTC
+            </Button>
+          </noscript>
+          <Button name="intent" value="run">
+            Correr tarea
+          </Button>
+        </div>
+      </form>
+    )}
+  </section>
+</div>
+
+<script>
+  import { taskInstant } from "../../core/tasks/time.ts";
+
+  const form = document.querySelector("[data-task-form]");
+  const time = form?.querySelector("#time");
+  const zone = form?.querySelector("#zone");
+  const output = form?.querySelector("[data-task-utc]");
+  if (
+    form instanceof HTMLFormElement &&
+    time instanceof HTMLInputElement &&
+    zone instanceof HTMLSelectElement &&
+    output instanceof HTMLElement
+  ) {
+    const update = () => {
+      const instant = taskInstant(time.value, zone.value);
+      output.textContent = instant ? instant.toISOString() : "—";
+    };
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+  }
+</script>

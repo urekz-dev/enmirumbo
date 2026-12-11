@@ -972,7 +972,7 @@ test.describe("each user sees only the localities and parts their roles allow", 
 
     // The audit log of that locality: nothing of Tizayuca, and this user sees it.
     await page.goto("/admin/bitacora");
-    await expect(page.getByText("Todavía no hay movimientos en la bitácora.")).toBeVisible();
+    await expect(page.getByText("Todavía no hay movimientos", { exact: true })).toBeVisible();
     expect(await page.content()).not.toContain(ids.old);
   });
 
