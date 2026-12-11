@@ -87,7 +87,20 @@ interface Props {
    * locality's: a card's photo.
    */
   image?: ShareImage | undefined;
+  /**
+   * How wide the page's body is: `narrow` (the default, a reading column),
+   * `content` (the design's 1120px content width) or `bleed` (the whole width,
+   * for a page whose bands run edge to edge and which draws its own content
+   * container).
+   */
+  width?: "narrow" | "content" | "bleed" | undefined;
 }
+
+const MAIN_WIDTHS = {
+  narrow: "mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-8 sm:px-6",
+  content: "mx-auto flex w-full max-w-content flex-1 flex-col px-4 py-8 sm:px-6",
+  bleed: "flex w-full flex-1 flex-col",
+} as const;
 
 const {
   title,
@@ -97,6 +110,7 @@ const {
   analyticsTag,
   showLegalLinks: showLegalLinksProp = true,
   image: ownImage,
+  width = "narrow",
 } = Astro.props;
 // The panel and the edit mode: never indexed nor followed, and no path leaves
 // as a referrer.
@@ -157,12 +171,7 @@ const deploy = readDeployInfo(env);
     <SiteHeader locality={locality} panel={admin}>
       <slot name="panel-navigation" />
     </SiteHeader>
-    <main
-      class:list={[
-        "mx-auto flex w-full flex-1 flex-col px-4 py-8 sm:px-6",
-        admin ? "max-w-content" : "max-w-3xl",
-      ]}
-    >
+    <main class={MAIN_WIDTHS[admin ? "content" : width]}>
       <slot />
     </main>
     {!admin && (

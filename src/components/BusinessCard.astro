@@ -1,38 +1,51 @@
 ---
 // The body of a business's card (docs/specs/public-directory.md, "Business
-// card at its own URL with the registered information and the verified
-// seal", "The zone is published, never the exact address nor the card's
-// internal data" and "Contact buttons on the card with WhatsApp as the main
-// action"), in the prototype's order: the photo, the name as the only `h1`,
-// the seal and the "A domicilio" tag, the zone, what it offers, its address or
-// references, its opening hours, a landline that cannot be dialled, its
-// trades, the contact block and, apart from it, "Reportar este negocio" and
-// "¿Es tu negocio?" with "Perdí mi enlace" (CardSecondaryLinks.astro).
+// card at its own URL with the registered information and the verified seal",
+// "The zone is published, never the exact address nor the card's internal
+// data", "The card shows the business photo when it has one", "Contact
+// buttons on the card with WhatsApp as the main action" and "The card leads
+// with its cover, says what it offers, where and when, and keeps WhatsApp at
+// hand on a phone (v2)"), in this order:
+//
+// 1. The breadcrumb: "Inicio" › the category › the business.
+// 2. The cover: the photo (its 1200×900 `full` variant, from the address
+//    src/lib/media.ts builds from the stored key, announced as "Foto de
+//    <nombre>"), cropped 16:5 on a desktop and 4:3 on a phone, its box keeping
+//    the proportion before it loads; or, without a photo (or with a stored
+//    value that is not a key the server generated), a block of the category's
+//    colour with the initials, large, and a dotted route, all decorative and
+//    hidden from screen readers, saying nothing about a photo.
+// 3. The name as the only `h1`, the badges ("Negocio verificado", "A
+//    domicilio", each trade as a link) and the note on what verified means.
+// 4. "Qué ofrece", and 5. "Dónde y cuándo" with one row per datum the business
+//    registered, each with its icon.
+// 6. "Contáctalo" (ContactButtons.astro), beside the content from 900px wide.
+// 7. On sand, "Reportar este negocio" and "¿Es tu negocio?" (CardSecondary
+//    Links.astro).
+// Below 900px the bar of ContactBar.astro keeps WhatsApp at hand.
 //
 // A field the business did not register is not drawn at all: no empty label,
 // no "No disponible". Everything shown is what the business wrote, as it
 // wrote it, never completed with other data. Text written by the business
 // wraps (`break-words`), so a very long word cannot scroll a 390px phone
-// sideways.
-//
-// The photo ("The card shows the business photo when it has one") is its
-// 1200×900 `full` variant, larger than the listing card's, from the address
-// src/lib/media.ts builds from the stored key, announced as "Foto de
-// <nombre>"; its box keeps the photo's proportion before it loads, so nothing
-// moves. A card without a photo, or whose stored value is not a key the
-// server generated, shows no gap, frame or text about one.
-// No client JavaScript.
+// sideways. No client JavaScript.
 import { env } from "cloudflare:workers";
 import type { PublishedCard } from "../core/business/card.ts";
-import { callLink } from "../core/business/contact.ts";
+import { localityPath } from "../core/locality/paths.ts";
 import type { ServedLocality } from "../core/locality/served.ts";
 import type { Analytics } from "../lib/analytics.ts";
 import { businessPhoto } from "../lib/media.ts";
 import CardSecondaryLinks from "./CardSecondaryLinks.astro";
 import CardTrades from "./CardTrades.astro";
+import ContactBar from "./ContactBar.astro";
 import ContactButtons from "./ContactButtons.astro";
 import HomeDeliveryTag from "./HomeDeliveryTag.astro";
 import VerifiedSeal from "./VerifiedSeal.astro";
+import Breadcrumbs from "./ui/Breadcrumbs.astro";
+import Icon from "./ui/Icon.astro";
+import { categoryLook } from "./ui/icons.ts";
+import { initialsOf } from "./ui/initials.ts";
+import type { IconName } from "./ui/icons.ts";
 
 interface Props {
   card: PublishedCard;
@@ -41,53 +54,125 @@ interface Props {
 }
 
 const { card, locality, analytics } = Astro.props;
-// Registered, but not a number one can dial: shown as written, with no
-// "Llamar" (no hostile dialing code reaches a tel: link).
-const undialableLandline = card.landline !== null && callLink(card.landline) === null;
 const photo = businessPhoto(env, card.photoKey, "full");
+// A catalogue zone reads "Huicalco, Tizayuca"; the free text of "Otra" is
+// shown as the business wrote it.
+const zone =
+  card.zoneName === null
+    ? null
+    : card.zoneSlug === null
+      ? card.zoneName
+      : `${card.zoneName}, ${locality.name}`;
+const where: { icon: IconName; term: string; value: string }[] = [
+  ...(zone ? [{ icon: "zone" as const, term: "Colonia", value: zone }] : []),
+  ...(card.address
+    ? [{ icon: "directions" as const, term: "Dirección o referencias", value: card.address }]
+    : []),
+  ...(card.openingHours
+    ? [{ icon: "hours" as const, term: "Horario", value: card.openingHours }]
+    : []),
+];
+const heading = "font-display text-subsection font-bold text-ink";
 ---
 
-<article class="flex flex-col gap-6 py-4">
-  {photo && (
-    <img
-      src={photo.src}
-      width={photo.width}
-      height={photo.height}
-      alt={`Foto de ${card.name}`}
-      decoding="async"
-      class="aspect-4/3 w-full rounded-xl bg-surface object-cover"
-    />
-  )}
-  <div class="flex flex-col gap-2">
-    <h1 class="text-2xl font-bold tracking-tight break-words sm:text-3xl">{card.name}</h1>
-    <div class="flex flex-wrap items-center gap-2">
-      <VerifiedSeal />
-      {card.homeDelivery && <HomeDeliveryTag />}
+<article class="flex flex-col gap-6">
+  <Breadcrumbs
+    items={[
+      { label: "Inicio", href: localityPath(locality) },
+      { label: card.category.name, href: localityPath(locality, card.category.slug) },
+      { label: card.name },
+    ]}
+    class="-mt-2"
+  />
+
+  <div class="grid grid-cols-1 gap-x-8 gap-y-6 min-[900px]:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="flex min-w-0 flex-col gap-6 min-[900px]:col-start-1 min-[900px]:row-start-1">
+      {photo ? (
+        <img
+          src={photo.src}
+          width={photo.width}
+          height={photo.height}
+          alt={`Foto de ${card.name}`}
+          decoding="async"
+          class="aspect-4/3 w-full rounded-block bg-surface object-cover min-[900px]:aspect-16/5"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          data-testid="card-cover"
+          class={`relative flex aspect-4/3 w-full items-center overflow-hidden rounded-block px-6 min-[900px]:aspect-16/5 min-[900px]:px-8 ${categoryLook(card.category.slug).background}`}
+        >
+          <span class="relative z-10 flex size-28 shrink-0 items-center justify-center rounded-3xl bg-background font-display text-screen font-extrabold tracking-tight text-brand-strong">
+            {initialsOf(card.name)}
+          </span>
+          <svg
+            class="absolute right-4 bottom-4 h-24 w-3/5 max-w-sm"
+            viewBox="0 0 320 100"
+            fill="none"
+            focusable="false"
+          >
+            <path
+              d="M6 92C60 92 70 30 130 26S210 62 240 36S290 12 314 8"
+              class="stroke-peach"
+              stroke-width="5"
+              stroke-linecap="round"
+              stroke-dasharray="0.1 14"
+            ></path>
+          </svg>
+        </div>
+      )}
+
+      <div class="flex flex-col gap-3">
+        <h1 class="font-display text-screen font-extrabold break-words text-ink">{card.name}</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <VerifiedSeal />
+          {card.homeDelivery && <HomeDeliveryTag />}
+          <CardTrades trades={card.trades} locality={locality} />
+        </div>
+        <p class="text-help text-ink-muted">
+          Verificado quiere decir que confirmamos que el negocio existe y que este número es de
+          quien lo registró.
+        </p>
+      </div>
+
+      {card.whatYouOffer && (
+        <section class="flex flex-col gap-2">
+          <h2 class={heading}>Qué ofrece</h2>
+          <p class="text-large break-words text-ink">{card.whatYouOffer}</p>
+        </section>
+      )}
+
+      {where.length > 0 && (
+        <section class="flex flex-col gap-2">
+          <h2 class={heading}>Dónde y cuándo</h2>
+          <dl class="m-0">
+            {where.map((row) => (
+              <div class="flex items-start gap-3 border-b border-line py-3 last:border-b-0">
+                <Icon name={row.icon} class="mt-0.5 text-brand" />
+                <div class="flex min-w-0 flex-col gap-0.5">
+                  <dt class="text-label font-bold text-ink">{row.term}</dt>
+                  <dd class="m-0 break-words text-ink">{row.value}</dd>
+                </div>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </div>
-    {card.zoneName && <p class="break-words text-ink-muted">{card.zoneName}</p>}
+
+    <ContactButtons
+      card={card}
+      locality={locality}
+      analytics={analytics}
+      class="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1 min-[900px]:self-start"
+    />
+
+    <CardSecondaryLinks
+      card={card}
+      locality={locality}
+      class="min-[900px]:col-start-1 min-[900px]:row-start-2"
+    />
   </div>
-
-  {card.whatYouOffer && <p class="break-words text-ink">{card.whatYouOffer}</p>}
-
-  {card.address && <p class="break-words text-ink-muted">{card.address}</p>}
-
-  {card.openingHours && (
-    <p class="break-words text-ink-muted">
-      <span class="font-semibold text-ink">Horario: </span>
-      {card.openingHours}
-    </p>
-  )}
-
-  {undialableLandline && (
-    <p class="break-words text-ink-muted">
-      <span class="font-semibold text-ink">Teléfono: </span>
-      {card.landline}
-    </p>
-  )}
-
-  <CardTrades trades={card.trades} locality={locality} />
-
-  <ContactButtons card={card} locality={locality} analytics={analytics} />
-
-  <CardSecondaryLinks card={card} locality={locality} />
 </article>
+
+<ContactBar card={card} locality={locality} analytics={analytics} />

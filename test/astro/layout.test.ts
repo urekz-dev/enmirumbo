@@ -275,9 +275,23 @@ describe("Base accessibility from PRD §8", () => {
   });
 });
 
-describe("404 page in Spanish inside the layout", () => {
-  // Scenario: unknown URL (inside a locality; the root's is tested end to end)
-  it("inside a locality it answers 404, keeps the locality's footer and leads to its home", async () => {
+describe("One not-found screen, with the search box of its locality (v2)", () => {
+  // Scenario: an unknown address outside a locality (rendered without one)
+  it("outside a locality it names none, has no search box and leads to the root", async () => {
+    const main = element(await renderNotFound(undefined, true), "main");
+
+    expect(element(main, "h1").trim()).toBe("No encontramos esta página");
+    expect(visibleText(main)).toContain(
+      "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.",
+    );
+    expect(visibleText(main)).not.toContain("Búscalo de nuevo");
+    expect(main).not.toContain("<form");
+    expect(links(main)).toEqual([["/", "Ir al inicio"]]);
+    expect(main).toContain('aria-hidden="true"');
+  });
+
+  // Scenario: a card that no longer exists
+  it("inside a locality it answers 404, searches that locality and leads to its home", async () => {
     const response = await container.renderToResponse(NotFound, {
       partial: false,
       locals: localsWith(TIZAYUCA),
@@ -287,9 +301,13 @@ describe("404 page in Spanish inside the layout", () => {
     expect(response.status).toBe(404);
     expect(element(html, "h1").trim()).toBe("No encontramos esta página");
     expect(visibleText(element(html, "main"))).toContain(
-      "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.",
+      "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita. Búscalo de nuevo:",
     );
-    expect(links(element(html, "main"))).toEqual([["/hidalgo/tizayuca", "Ir al inicio"]]);
+    expect(element(html, "main")).toContain('action="/hidalgo/tizayuca/buscar"');
+    expect(element(html, "main")).toContain("Busca lo que necesitas");
+    expect(links(element(html, "main"))).toEqual([
+      ["/hidalgo/tizayuca", "O ve al inicio y elige una categoría"],
+    ]);
     expect(visibleText(element(html, "footer"))).toContain(
       "Hecho para los vecinos de Tizayuca, Hidalgo.",
     );

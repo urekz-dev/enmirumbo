@@ -244,7 +244,11 @@ for (const width of [768, 1280]) {
         };
       });
       expect.soft(layout.scrollWidth, path).toBeLessThanOrEqual(layout.clientWidth);
-      expect.soft(layout.width, path).toBeLessThanOrEqual(768);
+      // Text pages keep 768px; the screens of the redesign (lists, cards) widen to
+      // the content width of 1120px, and the home's bands run the whole width.
+      const isHome = /^\/[^/]+\/[^/]+\/?$/.test(path);
+      const widest = isHome ? width : 1120;
+      expect.soft(layout.width, path).toBeLessThanOrEqual(widest);
       expect.soft(Math.abs(layout.left - layout.right), path).toBeLessThanOrEqual(1);
     }
   });

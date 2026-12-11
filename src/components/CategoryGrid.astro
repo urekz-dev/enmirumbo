@@ -1,15 +1,14 @@
 ---
-// The 8 categories as large buttons that lead to their listings
-// (docs/specs/public-directory.md, "The home page shows the 8 categories as
-// large buttons"): each a tile with the decorative icon of its category on its
-// colour (ui/CategoryIcon), the name as the database writes it and an arrow,
-// in catalogue order. The grid collapses: one column on the narrowest phones,
-// two on a normal phone and three from `sm` up; on a phone the icon sits
-// above the name, and from `sm` beside it. A long name wraps, and the tiles
-// of a row share their height. It adds no heading: the page that shows it
-// heads it (the home page with "Busca por categoría", the results page with
-// its own sentence). Every link is built with `localityPath`. No client
-// JavaScript.
+// The 8 categories as tiles that lead to their listings (docs/specs/
+// public-directory.md, "The home of a locality opens with its search, then its
+// categories, its sports and the call to register (v2)"): each one link, at
+// least 44px tall, with the decorative icon of its category on its colour
+// (ui/CategoryIcon), the name as the catalogue writes it and an arrow, in
+// catalogue order. The grid has one column on a 390px phone, two from `sm` and
+// four from `lg`; a long name wraps, and the tiles of a row share their
+// height. It adds no heading: the page that shows it heads it (the home with
+// "Busca por categoría", the results page with its own sentence). Every link
+// is built with `localityPath`. No client JavaScript.
 import type { CatalogueEntry } from "../core/catalogue/root-urls.ts";
 import { localityPath, type LocalityRef } from "../core/locality/paths.ts";
 import CategoryIcon from "./ui/CategoryIcon.astro";
@@ -24,16 +23,16 @@ interface Props {
 const { locality, categories } = Astro.props;
 ---
 
-<ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[22rem]:grid-cols-2 sm:grid-cols-3 sm:gap-4">
+<ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
   {categories.map((category) => (
     <li>
       <a
         href={localityPath(locality, category.slug)}
-        class="flex h-full min-h-16 flex-col items-center justify-center gap-2 rounded-card border-[1.5px] border-line bg-white p-3 text-center text-body font-bold break-words text-ink no-underline transition-colors hover:border-brand sm:min-h-22 sm:flex-row sm:justify-start sm:gap-4 sm:p-4 sm:text-left"
+        class="flex h-full min-h-22 items-center gap-4 rounded-card border-[1.5px] border-line bg-white p-4 text-body font-bold break-words text-ink no-underline transition-colors hover:border-brand focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
-        <CategoryIcon slug={category.slug} size="sm" class="sm:size-14 sm:rounded-card" />
-        <span class="min-w-0 sm:flex-1">{category.name}</span>
-        <Icon name="next" class="hidden text-brand sm:block" />
+        <CategoryIcon slug={category.slug} />
+        <span class="min-w-0 flex-1">{category.name}</span>
+        <Icon name="next" class="text-brand" />
       </a>
     </li>
   ))}

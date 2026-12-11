@@ -2,11 +2,10 @@
 // The "Negocio verificado" seal (docs/specs/public-directory.md, "Business
 // card at its own URL with the registered information and the verified
 // seal"; PRD §2: every published card went through a human conversation). It
-// is the same wherever it is drawn; the page draws it only on a published
-// card. No client JavaScript.
+// is the verified badge of ui/Badge, never WhatsApp green, and the same
+// wherever it is drawn; the page draws it only on a published card. No client
+// JavaScript.
+import Badge from "./ui/Badge.astro";
 ---
 
-<span class="inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-sm font-semibold text-ink">
-  <span aria-hidden="true">✓</span>
-  Negocio verificado
-</span>
+<Badge variant="verified">Negocio verificado</Badge>

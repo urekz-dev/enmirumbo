@@ -41,15 +41,13 @@ const CATEGORY_LINKS = [
 const search = (query: string) => `${SEARCH}?q=${encodeURIComponent(query)}`;
 
 /** The names of the businesses listed, in order. */
-const names = (page: Page) =>
-  page.getByRole("main").getByRole("heading", { level: 2 }).allInnerTexts();
+const names = (page: Page) => page.getByRole("main").locator("article h2").allInnerTexts();
 
 /** The category buttons of the page, as [name, href]. */
 async function categoryLinks(page: Page): Promise<string[][]> {
   return page
     .getByRole("main")
-    .getByRole("listitem")
-    .getByRole("link")
+    .locator("ul.grid > li > a")
     .evaluateAll((links) =>
       links.map((link) => [
         // What is read: the decorative emoji is aria-hidden.
@@ -80,7 +78,7 @@ test.describe("Results page with the same cards as the listing", () => {
       "href",
       cardPath(TIZAYUCA, plumber),
     );
-    const whatsapp = main.getByRole("link", { name: `Enviar WhatsApp a ${PLUMBER}` });
+    const whatsapp = main.getByRole("link", { name: `Escribir por WhatsApp a ${PLUMBER}` });
     await expect(whatsapp).toHaveAttribute("href", /^https:\/\/wa\.me\/52771999\d{4}\?text=/);
     await expect(whatsapp).toHaveAttribute("target", "_blank");
     // Only one page of results: nothing more to see.

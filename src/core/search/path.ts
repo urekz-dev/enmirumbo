@@ -15,13 +15,39 @@ export const QUERY_PARAM = "q";
 export const PAGE_PARAM = "pagina";
 
 /**
- * The results of `query` in `locality`, at `page`; without a query, the page
- * itself, which the search box posts to.
+ * The parameter of the home-delivery filter, `domicilio=si`: it follows the
+ * list's own parameter and comes before `pagina`.
  */
-export function searchPath(locality: LocalityRef, query?: string, page = 1): string {
+export const DELIVERY_PARAM = "domicilio";
+
+/** The only value that turns the home-delivery filter on. */
+export const DELIVERY_ON = "si";
+
+/**
+ * Whether the address turns the home-delivery filter on: a single `domicilio`
+ * whose value is exactly `si`. Any other value, an empty one or a repeated
+ * parameter is no filter, and never an error.
+ */
+export function homeDeliveryOn(params: URLSearchParams): boolean {
+  const values = params.getAll(DELIVERY_PARAM);
+  return values.length === 1 && values[0] === DELIVERY_ON;
+}
+
+/**
+ * The results of `query` in `locality`, at `page`, keeping only the businesses
+ * that deliver when `homeDelivery`; without a query, the page itself, which
+ * the search box posts to.
+ */
+export function searchPath(
+  locality: LocalityRef,
+  query?: string,
+  page = 1,
+  homeDelivery = false,
+): string {
   const path = localityPath(locality, SEARCH_SEGMENT);
   if (query === undefined) return path;
   const params = new URLSearchParams({ [QUERY_PARAM]: query });
+  if (homeDelivery) params.set(DELIVERY_PARAM, DELIVERY_ON);
   if (page > 1) params.set(PAGE_PARAM, String(page));
   return `${path}?${params.toString()}`;
 }

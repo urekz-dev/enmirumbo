@@ -87,11 +87,13 @@ describe("Zone filter in the listing, without client-side JavaScript", () => {
     for (const list of classes) {
       expect(list.split(" ")).toContain("min-h-11");
       expect(collapseProblems(list)).toEqual([]);
-      // Green is the main action's alone.
+      // Green is WhatsApp's alone.
       expect(list).not.toMatch(/\bbg-action\b/);
+      // The chosen one is filled with ink, by its own state.
+      expect(list).toContain("aria-[current=page]:bg-ink");
     }
-    expect(classes[2]).toContain("border-action-strong");
-    expect(classes[1]).not.toContain("border-action-strong");
+    expect(html).toContain('aria-current="page"');
+    expect(html.match(/aria-current=/g)).toHaveLength(1);
   });
 });
 
@@ -109,8 +111,9 @@ describe('Directory lists show 20 cards per page, with "Ver más" to the next (v
       `${LISTING}?colonia=huicalco&amp;pagina=2`,
     );
     const classes = attribute(link?.attributes ?? "", "class") ?? "";
-    expect(classes.split(" ")).toContain("min-h-11");
-    expect(classes).not.toMatch(/\bbg-action\b/);
+    expect(classes.split(" ")).toContain("min-h-12");
+    expect(classes).toContain("border-brand");
+    expect(classes).not.toMatch(/\bbg-action\b|\bbg-brand\b/);
   });
 
   // Scenario: the last page

@@ -169,14 +169,12 @@ const attribute = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)
 
 describe('Discreet "Reportar este negocio" control on the card', () => {
   // Scenario: the card offers reporting without stealing WhatsApp's place
-  it("comes after the contact buttons, as a small muted link, never green or a button", async () => {
+  it("comes after the contact buttons, as a plain underlined link on sand, never green or a button", async () => {
     const html = await renderCard();
     const report = anchor(html, "Reportar este negocio");
     const texts = anchors(html).map((a) => a.text);
 
     expect(texts.indexOf("Reportar este negocio")).toBeGreaterThan(texts.indexOf("Cómo llegar"));
-    expect(report.tag).toMatch(/\btext-sm\b/);
-    expect(report.tag).toMatch(/\btext-ink-muted\b/);
     expect(report.tag).toMatch(/\bunderline\b/);
     expect(report.tag).not.toMatch(/-action\b|-action-strong\b|rounded-lg|\bborder\b|text-lg/);
     // Its touch area is 44px tall.
@@ -238,19 +236,25 @@ describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsApp', 
 
   // Scenarios: "Perdí mi enlace" does not fight the contact; the control does
   // not compete with the contact
-  it("is a small muted link at the end of the card, after reporting", async () => {
+  it("is a plain link on sand, after reporting and before the phone's bar", async () => {
     const html = await renderCard();
     const lost = anchor(html, "Perdí mi enlace");
+    const texts = anchors(html).map((a) => a.text);
 
-    expect(anchors(html).at(-1)?.text).toBe("Perdí mi enlace");
-    expect(lost.tag).toMatch(/\btext-sm\b.*\btext-ink-muted\b|\btext-ink-muted\b.*\btext-sm\b/);
+    expect(texts.indexOf("Perdí mi enlace")).toBeGreaterThan(
+      texts.indexOf("Reportar este negocio"),
+    );
+    expect(texts.slice(texts.indexOf("Perdí mi enlace") + 1)).toEqual([
+      "Escribir por WhatsApp",
+      "",
+    ]);
     expect(lost.tag).toMatch(/\bmin-h-11\b/);
     expect(lost.tag).not.toMatch(/-action\b|-action-strong\b|rounded-lg/);
-    // "Enviar WhatsApp" stays the only control in the action green.
+    // "Escribir por WhatsApp" stays the only control in the action green (the block's and the bar's).
     const green = [...html.matchAll(/class="([^"]*)"/g)].filter(([, list = ""]) =>
       /(?:^|\s)(?:bg|text|border)-action(?:-strong)?(?:\s|$)/.test(list),
     );
-    expect(green).toHaveLength(1);
+    expect(green).toHaveLength(2);
     // It promises nothing arrives by itself.
     expect(visibleText(html)).not.toMatch(/te llegará|automátic/i);
   });
@@ -271,11 +275,12 @@ describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsApp', 
       expect(visibleText(html), contactWhatsapp).not.toMatch(/¿Es tu negocio\?|Perdí mi enlace/);
       // The only conversation left is the business's own.
       expect(anchors(html).filter((a) => a.href.startsWith("https://wa.me/"))).toEqual([
-        expect.objectContaining({ text: "Enviar WhatsApp" }),
+        expect.objectContaining({ text: "Escribir por WhatsApp" }),
+        expect.objectContaining({ text: "Escribir por WhatsApp" }),
       ]);
       // The card is still complete, and can still be reported.
       expect(anchors(html).map((a) => a.text)).toEqual(
-        expect.arrayContaining(["Enviar WhatsApp", "Reportar este negocio"]),
+        expect.arrayContaining(["Escribir por WhatsApp", "Reportar este negocio"]),
       );
     }
   });
