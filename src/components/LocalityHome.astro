@@ -34,6 +34,7 @@ import CategoryGrid from "./CategoryGrid.astro";
 import SearchBox from "./SearchBox.astro";
 import Button from "./ui/Button.astro";
 import CategoryIcon from "./ui/CategoryIcon.astro";
+import Icon from "./ui/Icon.astro";
 import FilterChip from "./ui/FilterChip.astro";
 
 interface Props {
@@ -98,7 +99,9 @@ const sectionHeading = "font-display text-section font-bold break-words";
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-label font-semibold text-ink">Por ejemplo:</span>
           {EXAMPLES.map((example) => (
-            <FilterChip href={searchPath(locality, example)}>{example}</FilterChip>
+            <FilterChip href={searchPath(locality, example)} tone="onYellow">
+              {example}
+            </FilterChip>
           ))}
         </div>
       </div>
@@ -127,6 +130,7 @@ const sectionHeading = "font-display text-section font-bold break-words";
         class="max-sm:w-full"
       >
         Ver clubes y escuelas
+        <Icon name="next" size="sm" />
       </Button>
     </div>
   </section>

@@ -2,8 +2,8 @@
 // The global footer (docs/specs/base-layout.md, "Global layout with header and
 // footer on every page"), on ink: the logo in its dark variant, the line for
 // the neighbours of the locality, read from the locality record (PRD §5), and,
-// when enabled, links
-// to the two legal pages, each with a touch area of at least 44px. Outside a
+// "Registra tu negocio" (only on a page of a locality, to its registration
+// form) and, when enabled, links to the two legal pages, each with a touch area of at least 44px. Outside a
 // locality there is no locality to name, so the neighbours line is left out (v2).
 // While another locality is active too, a page of a locality offers to change
 // municipality with a link to the list (docs/specs/public-directory.md, "The
@@ -13,6 +13,7 @@
 // deployed (v2)"). Its links take the yellow focus ring, since wine does not
 // stand out on ink. No client JavaScript.
 import { CHANGE_LOCALITY_PATH } from "../core/locality/paths.ts";
+import { registrationPath } from "../core/registration/paths.ts";
 import type { ServedLocality } from "../core/locality/served.ts";
 import type { DeployInfo } from "../lib/deploy-info.ts";
 import Logo from "./ui/Logo.astro";
@@ -36,7 +37,7 @@ const { locality, deploy, showLegalLinks } = Astro.props;
         </p>
       )}
     </div>
-    {(locality?.othersActive || showLegalLinks) && (
+    {(locality || showLegalLinks) && (
       <div class="flex flex-wrap items-center gap-x-6">
         {locality?.othersActive && (
           <a
@@ -44,6 +45,14 @@ const { locality, deploy, showLegalLinks } = Astro.props;
             class="inline-flex min-h-11 items-center text-label font-semibold text-footer-ink underline underline-offset-4 decoration-1 hover:decoration-2 focus-visible:outline-yellow"
           >
             Cambiar de municipio
+          </a>
+        )}
+        {locality && (
+          <a
+            href={registrationPath(locality)}
+            class="inline-flex min-h-11 items-center text-label font-semibold text-footer-ink underline underline-offset-4 decoration-1 hover:decoration-2 focus-visible:outline-yellow"
+          >
+            Registra tu negocio
           </a>
         )}
         {showLegalLinks && (

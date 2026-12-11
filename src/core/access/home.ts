@@ -124,12 +124,15 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
  * user may open (`links`, `panelHome`'s): "Por revisar" (with what waits),
  * "Negocios", "Colonias", "Bitácora" and "Equipo y ajustes", which leads to
  * the first of its screens the user may open. "Salir" is the component's.
- * `path` is the address shown, which marks its section.
+ * `path` is the address shown, which marks its section; a page whose address
+ * does not say it (the detail of a card in review, reached from the queue)
+ * passes `section`.
  */
 export function panelSections(
   links: readonly PanelLink[],
   path: string,
   pendingCount = 0,
+  section?: "queue" | "businesses",
 ): PanelSection[] {
   const here = path.replace(/\/+$/, "") || "/";
   const may = (base: string) => links.some((link) => (link.href.split("?")[0] ?? "") === base);
@@ -139,14 +142,19 @@ export function panelSections(
       href: QUEUE_PATH,
       text: "Por revisar",
       count: pendingCount > 0 ? pendingCount : undefined,
-      current: here === QUEUE_PATH || under(here, "/admin/ediciones"),
+      current:
+        section === undefined
+          ? here === QUEUE_PATH || under(here, "/admin/ediciones")
+          : section === "queue",
     });
   if (may(BUSINESSES_PATH))
     sections.push({
       href: BUSINESSES_PATH,
       text: "Negocios",
       current:
-        under(here, BUSINESSES_PATH) || under(here, "/admin/registros") || here === DELETED_PATH,
+        section === undefined
+          ? under(here, BUSINESSES_PATH) || under(here, "/admin/registros") || here === DELETED_PATH
+          : section === "businesses",
     });
   if (may(ZONES_PATH))
     sections.push({ href: ZONES_PATH, text: "Colonias", current: under(here, ZONES_PATH) });

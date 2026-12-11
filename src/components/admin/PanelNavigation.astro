@@ -25,10 +25,12 @@ interface Props {
   links: readonly PanelLink[];
   /** The number of rows the queue shows the user, when the page read it. */
   pendingCount?: number | undefined;
+  /** The section to mark when the address does not say it. */
+  section?: "queue" | "businesses" | undefined;
 }
 
-const { links, pendingCount } = Astro.props;
-const sections = panelSections(links, Astro.url.pathname, pendingCount ?? 0);
+const { links, pendingCount, section: marked } = Astro.props;
+const sections = panelSections(links, Astro.url.pathname, pendingCount ?? 0, marked);
 
 const ENTRY =
   "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-label font-semibold no-underline";

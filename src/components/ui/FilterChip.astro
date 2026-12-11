@@ -23,6 +23,8 @@ interface Props {
    * with the filter off ("Solo a domicilio").
    */
   current?: "page" | "true" | undefined;
+  /** `onYellow` is the pale chip with an ink outline of the home's hero. */
+  tone?: "default" | "onYellow";
   class?: string | undefined;
 }
 
@@ -34,11 +36,15 @@ const {
   count,
   icon,
   current = "page",
+  tone = "default",
   class: extra,
 } = Astro.props;
 
 const classes = [
-  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-control bg-white px-4.5 text-label font-semibold text-ink no-underline hover:border-brand focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-background aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-background aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-background",
+  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-[1.5px] px-4.5 text-label font-semibold text-ink no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-background aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-background aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-background",
+  tone === "onYellow"
+    ? "border-ink bg-background/70 hover:bg-background"
+    : "border-control bg-white hover:border-brand",
   extra,
 ];
 ---

@@ -9,8 +9,8 @@
 // without going back. It adds no heading of its own: the label is the visible
 // "Busca lo que necesitas" of ui/SearchField, with its search icon in a
 // rounded field, and "Buscar" is the wine button of ui/Button. On a phone the
-// field and the button are stacked, each at full width; from `sm` up they
-// share a row. No client JavaScript.
+// field and the button are stacked, the field at full width and the hero's
+// button compact under it (still 60px tall); from `sm` up they share a row. No client JavaScript.
 import type { LocalityRef } from "../core/locality/paths.ts";
 import { QUERY_PARAM, searchPath } from "../core/search/path.ts";
 import Button from "./ui/Button.astro";
@@ -46,5 +46,7 @@ const hero = size === "hero";
     size={size}
     class="min-w-0 flex-1"
   />
-  <Button class={hero ? "min-h-15 px-7 text-large" : undefined}>Buscar</Button>
+  <Button class={hero ? "min-h-15 self-start px-7 text-large sm:self-auto" : undefined}>
+    Buscar
+  </Button>
 </form>

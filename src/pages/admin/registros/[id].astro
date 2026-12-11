@@ -253,6 +253,7 @@ const reason = (field: string, form: DetailForm) =>
     slot="panel-navigation"
     links={header?.links ?? []}
     pendingCount={header?.pendingCount}
+    section={card ? (card.detail.status === "in_review" ? "queue" : "businesses") : undefined}
   />
   {notice !== null ? (
     <ApprovalConfirmation notice={notice} queueHref={queuePath()} />

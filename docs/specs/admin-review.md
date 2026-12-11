@@ -1964,8 +1964,8 @@ Every screen of the panel MUST show the panel's header: the logo with the word "
 
 The entry of the current section MUST carry `aria-current="page"`:
 
-- "Por revisar" on `/admin` and on the details of pending edits;
-- "Negocios" on `/admin/negocios`, the details of cards and everything under them, and `/admin/borrado`;
+- "Por revisar" on `/admin`, on the details of pending edits and on the detail of a card in review (`/admin/registros/<id>`), which is reached from the queue (amended for the redesign, EMR-TBD);
+- "Negocios" on `/admin/negocios`, on the detail of a card that is published, rejected or unpublished, on the other screens under `/admin/registros`, and on `/admin/borrado`;
 - "Colonias", "Bitácora" and "Equipo y ajustes" on their screens and the screens under them.
 
 Every entry is a link of at least 44px. Below 600px wide, the navigation is one row that scrolls sideways inside itself, while the page never does. It needs no JavaScript.
@@ -1987,8 +1987,13 @@ Every entry is a link of at least 44px. Below 600px wide, the navigation is one 
 
 #### Scenario: the current section
 
-- **WHEN** the admin opens the detail of a card from the queue
-- **THEN** "Negocios" carries `aria-current="page"`
+- **WHEN** the admin opens the detail of a card in review from the queue
+- **THEN** "Por revisar" carries `aria-current="page"` and "Negocios" does not
+
+#### Scenario: the current section on a card already decided
+
+- **WHEN** the admin opens the detail of a published, rejected or unpublished card
+- **THEN** "Negocios" carries `aria-current="page"` and "Por revisar" does not
 
 ### Requirement: "Equipo y ajustes" groups the users, the roles and the tasks as tabs over their own addresses (v2)
 

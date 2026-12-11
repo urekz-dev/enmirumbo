@@ -10,7 +10,9 @@
 // the same event as the contact block's, `whatsapp-card`; the call declares
 // none (base-layout allows the two WhatsApp events alone). With the
 // measurement off there are no attributes. From 900px it is gone: the
-// contact block is beside the content. No client JavaScript.
+// contact block is beside the content. While it is there, the page's scroll
+// padding at the bottom (src/styles/global.css, matched on `contact-bar`)
+// keeps a focused element from landing behind it. No client JavaScript.
 import type { PublishedCard } from "../core/business/card.ts";
 import { callLink, whatsappLink } from "../core/business/contact.ts";
 import { ANALYTICS_EVENTS, eventAttributes, type Analytics } from "../lib/analytics.ts";

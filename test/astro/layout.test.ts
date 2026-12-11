@@ -33,6 +33,9 @@ const OTHER: ServedLocality = {
   seat: null,
 };
 
+/** The footer's link to the registration of a locality, only on its pages. */
+const REGISTER_LINK = ["/hidalgo/tizayuca/registro", "Registra tu negocio"];
+
 /** The links of the footer: the two legal pages, which every page shares. */
 const LEGAL_LINKS = [
   ["/aviso-de-privacidad", "Aviso de privacidad"],
@@ -179,7 +182,17 @@ describe("Global layout with header and footer on every page", () => {
     const footer = element(await renderNotFound(TIZAYUCA), "footer");
 
     expect(visibleText(footer)).toMatch(/^\s*enmirumbo\n/);
-    expect(links(footer)).toEqual(LEGAL_LINKS);
+    expect(links(footer)).toEqual([REGISTER_LINK, ...LEGAL_LINKS]);
+  });
+
+  // Scenario: the footer offers the registration of the locality, and only there
+  it("the footer links to the registration of the locality of the page, and never outside one", async () => {
+    const footer = element(await renderNotFound(TIZAYUCA), "footer");
+    expect(links(footer)).toContainEqual(REGISTER_LINK);
+    expect(footer).not.toMatch(/href="[^"]*(?:\/admin|\/editar)/);
+
+    for (const html of [await renderNotFound(), await renderNotFound(undefined, true)])
+      expect(links(element(html, "footer")).map(([href]) => href)).not.toContain(REGISTER_LINK[0]);
   });
 
   // Scenario: the footer links can be tapped on a phone (measured end to end)
@@ -187,7 +200,7 @@ describe("Global layout with header and footer on every page", () => {
     const footer = element(await renderNotFound(TIZAYUCA), "footer");
     const anchors = footer.match(/<a\b[^>]*>/g) ?? [];
 
-    expect(anchors).toHaveLength(2);
+    expect(anchors).toHaveLength(3);
     for (const anchor of anchors) expect(anchor).toMatch(/\bmin-h-11\b/);
   });
 
@@ -408,6 +421,7 @@ describe("The pages of a locality offer to change municipality while two or more
 
     expect(links(footer)).toEqual([
       ["/?cambiar", "Cambiar de municipio"],
+      REGISTER_LINK,
       ["/aviso-de-privacidad", "Aviso de privacidad"],
       ["/terminos", "Términos y condiciones"],
     ]);

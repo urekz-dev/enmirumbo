@@ -80,6 +80,9 @@ test.describe("Home of the site inside the layout, with the entry to registratio
     await expect(
       footer.getByRole("link", { name: "Términos y condiciones", exact: true }),
     ).toHaveAttribute("href", "/terminos");
+    await expect(
+      footer.getByRole("link", { name: "Registra tu negocio", exact: true }),
+    ).toHaveAttribute("href", `${HOME}/registro`);
     const main = page.getByRole("main");
     // The municipality comes from the locality record.
     await expect(main.getByRole("heading", { level: 1 })).toHaveText("¿Qué necesitas en Tizayuca?");
@@ -360,7 +363,7 @@ test.describe("Search box on the home page that works without client-side JavaSc
   });
 
   // Scenario: the search box stacks on a phone
-  test("on a 390px phone the field takes the whole width and the button goes whole below it", async ({
+  test("on a 390px phone the field takes the whole width and the compact button goes below it", async ({
     page,
   }) => {
     await page.goto(HOME);
@@ -369,7 +372,9 @@ test.describe("Search box on the home page that works without client-side JavaSc
     const field = await box(page.getByRole("searchbox"));
     const button = await box(page.getByRole("button", { name: "Buscar" }));
     expect(Math.round(field.width)).toBe(Math.round(form.width));
-    expect(Math.round(button.width)).toBe(Math.round(form.width));
+    // The hero's button keeps its own width, at least 44px tall.
+    expect(button.width).toBeLessThan(form.width / 2);
+    expect(button.height).toBeGreaterThanOrEqual(44);
     expect(button.y).toBeGreaterThanOrEqual(field.y + field.height);
 
     // With room for both, they share a row.

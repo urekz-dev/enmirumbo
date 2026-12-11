@@ -429,6 +429,15 @@ describe("Panel users and roles from the panel (v2)", () => {
       { href: "/admin", text: "Por revisar", count: 2, current: true },
       { href: "/admin/negocios", text: "Negocios", current: false },
     ]);
+    // The detail of a card in review passes its section: "Por revisar".
+    const marks = (path: string, section?: "queue" | "businesses") =>
+      header &&
+      panelSections(header.links, path, 0, section).flatMap((entry) =>
+        entry.current ? [entry.text] : [],
+      );
+    expect(marks("/admin/registros/x")).toEqual(["Negocios"]);
+    expect(marks("/admin/registros/x", "queue")).toEqual(["Por revisar"]);
+    expect(marks("/admin/registros/x", "businesses")).toEqual(["Negocios"]);
   });
   it("user and role changes do not write the card-only audit log", async () => {
     expect(

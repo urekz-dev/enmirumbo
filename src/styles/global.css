@@ -257,6 +257,15 @@
  * that draw their own ring keep it.
  */
 @layer base {
+  /* A page with the card's sticky contact bar (ContactBar.astro, below 900px)
+     keeps a focused element from landing behind it: the bar is about 77px
+     tall. CSS only. */
+  @media (width < 900px) {
+    html:has([data-testid="contact-bar"]) {
+      scroll-padding-bottom: 6rem;
+    }
+  }
+
   h1,
   h2,
   h3 {

@@ -828,7 +828,7 @@ While an edit awaits review, the directory MUST keep showing **exactly the publi
 
 The home page MUST show, above the categories, a search box that is a GET-submit form toward the results page, so that it works without client-side JavaScript. The field MUST have an associated visible label with the literal text "Busca lo que necesitas", an example inside the field with the literal text "ej. plomero, tacos, futbol infantil" and a submit button with the literal text "Buscar". The field and the button MUST be at least 44px in their smaller dimension. The search box MUST NOT add a heading of its own: the home page keeps a single `h1` and its second-level headings remain those of categories, sports and registration.
 
-AMENDED (amendment approved by the founder, visual review batch 2): on a phone, the field and the "Buscar" button MUST be stacked —the field at full width and the button below, also at full width— and MUST only sit on the same row when the screen has room for both. This applies equally to the home page search box and to the one repeated by the results page.
+AMENDED (amendment approved by the founder, visual review batch 2; the button's width amended for the redesign, EMR-TBD, which makes it compact, at its own width, on the home's hero): on a phone, the field and the "Buscar" button MUST be stacked —the field at full width and the button below, at full width except in the hero of the home— and MUST only sit on the same row when the screen has room for both. This applies equally to the home page search box and to the one repeated by the results page.
 
 #### Scenario: the search box stacks on a phone
 
@@ -1902,13 +1902,13 @@ The home of a locality MUST show, in this order:
 1. **The hero**, on a yellow band the full width of the page:
    - the `h1` "¿Qué necesitas en {municipio}?";
    - the phrase "Encuentra negocios y servicios de aquí cerquita y contáctalos directo por WhatsApp.";
-   - the search box, with its visible label "Busca lo que necesitas", a rounded field with a search icon, and the wine primary button "Buscar", the home's only wine button;
-   - "Por ejemplo:" and three links, "plomero", "tacos" and "futbol infantil", each to the results page of the locality with that query (`?q=plomero`, `?q=tacos`, `?q=futbol+infantil`).
+   - the search box, with its visible label "Busca lo que necesitas", a rounded field with a search icon, and the wine primary button "Buscar", the home's only wine button; on a phone the button sits under the field at its own width (not full width, still at least 44px tall), and from `sm` up it shares the field's row;
+   - "Por ejemplo:" and three links, drawn as pale chips with an ink outline on the yellow, "plomero", "tacos" and "futbol infantil", each to the results page of the locality with that query (`?q=plomero`, `?q=tacos`, `?q=futbol+infantil`).
 
    From 960px wide a decorative illustration sits beside the hero: a point, a dotted route and a pin with the label "aquí cerquita". It is hidden from screen readers and absent on narrower screens.
 
 2. **"Busca por categoría"**, an `h2` over the 8 categories as tiles. Each tile is one link to its category's listing, with the category's icon from the site's sprite on the category's background colour, and the name exactly as the catalogue writes it. The grid has one column on a 390px phone, two on a tablet and four on a desktop.
-3. **"Deporte en {municipio}"**, an `h2` on a peach block, with the sports icon at 88px (decorative). It keeps the phrase "Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan." and the secondary button "Ver clubes y escuelas", which leads to the listing of "Clubes y escuelas deportivas".
+3. **"Deporte en {municipio}"**, an `h2` on a peach block, with the sports icon at 88px (decorative). It keeps the phrase "Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan." and the secondary button "Ver clubes y escuelas", which ends in a decorative arrow icon from the sprite (hidden from screen readers) and leads to the listing of "Clubes y escuelas deportivas".
 4. **The call to register**, on a wine band:
    - the `h2` "¿Tienes un negocio en {municipio}?";
    - the text "Regístralo gratis en un par de minutos, sin cuenta ni contraseña. Te escribimos por WhatsApp para confirmar y lo publicamos.";
