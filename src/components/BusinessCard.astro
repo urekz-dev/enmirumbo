@@ -147,12 +147,12 @@ const heading = "font-display text-subsection font-bold text-ink";
           <h2 class={heading}>Dónde y cuándo</h2>
           <dl class="m-0">
             {where.map((row) => (
-              <div class="flex items-start gap-3 border-b border-line py-3 last:border-b-0">
-                <Icon name={row.icon} class="mt-0.5 text-brand" />
-                <div class="flex min-w-0 flex-col gap-0.5">
-                  <dt class="text-label font-bold text-ink">{row.term}</dt>
-                  <dd class="m-0 break-words text-ink">{row.value}</dd>
-                </div>
+              <div class="flex flex-col gap-0.5 border-b border-line py-3 last:border-b-0">
+                <dt class="flex items-start gap-3 text-label font-bold text-ink">
+                  <Icon name={row.icon} class="mt-0.5 shrink-0 text-brand" />
+                  {row.term}
+                </dt>
+                <dd class="m-0 min-w-0 pl-8 break-words text-ink">{row.value}</dd>
               </div>
             ))}
           </dl>
