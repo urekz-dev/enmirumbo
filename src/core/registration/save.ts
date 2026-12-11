@@ -18,11 +18,12 @@
 //   (`registered_at`), and its consent record is kept whole. When the notice
 //   in force is later than the record's, the re-acceptance is noted beside
 //   it. Its origin, trades, management link, publication date and
-//   unpublishing trace do not change. Its photo is replaced by the one just
-//   stored, removed ("Dejar mi ficha sin foto") or kept, as the submission
-//   asks; the photo it no longer names is given back so its objects are
-//   deleted once the card is saved (business-registration, "Resubmission
-//   after a rejection allows changing or removing the photo").
+//   unpublishing trace do not change. Its photo is the one the submission
+//   sends: replaced by the one just stored, or removed when it sent none;
+//   the photo it no longer names is given back so its objects are deleted
+//   once the card is saved (business-registration, "The registration has no
+//   "Dejar mi ficha sin foto", and a resubmission keeps only the photo it
+//   sends (v2)").
 // - A number whose card is in review or published is a duplicate, and
 //   nothing changes.
 //

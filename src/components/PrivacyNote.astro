@@ -12,11 +12,11 @@ import { PRIVACY_NOTICE_PATH } from "../core/legal/document.ts";
 import { EDIT_PRIVACY_NOTE } from "../core/edit/submission.ts";
 ---
 
-<div class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-  <p class="text-sm text-ink-muted">{EDIT_PRIVACY_NOTE}</p>
+<div class="flex flex-col gap-1 rounded-block border border-line bg-surface px-4 py-3 sm:px-6">
+  <p class="text-help leading-normal text-ink">{EDIT_PRIVACY_NOTE}</p>
   <a
     href={PRIVACY_NOTICE_PATH}
-    class="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-action-strong underline underline-offset-4"
+    class="inline-flex min-h-11 w-fit items-center text-help font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
   >
     Lee el aviso de privacidad completo
   </a>

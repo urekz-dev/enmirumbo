@@ -6,7 +6,13 @@
 // locality lives under it, and lands on its confirmation (v2)"): "Edita tu
 // ficha" as its only `h1`, the phrase under it, the warning while an edit
 // waits for review, and the registration form in its edit mode
-// (RegistrationForm.astro). The page
+// (RegistrationForm.astro), after the link "Ver mi ficha" to the card's
+// public address (business-registration, "The edit page shows the card's
+// photo, and its form keeps the registration's fields in four blocks (v2)").
+// The photo block opens with the card's photo as it is published, its `card`
+// variant through businessPhoto, or its initials on its category's colour
+// with "Ahora no tiene foto"; never the new photo of an edit waiting, which no
+// page outside the panel names. The page
 // (src/pages/[state]/[municipality]/editar/[token].astro) reads the card and
 // the submission; this renders them, so each state is tested with the
 // Container API.
@@ -14,9 +20,19 @@
 // Its title is static and names nothing of the card. The layout gives it, by
 // where it lives, `noindex, nofollow`, the referrer policy `strict-origin`, no
 // canonical and no measurement (src/lib/edit-mode.ts). It has no link that
-// leaves the site, and none that carries the token.
+// leaves the site, and none that carries the token: "Ver mi ficha" and
+// "Cancelar" lead to the card's public address.
+import type { EditedCard } from "../core/edit/card.ts";
+import { env } from "cloudflare:workers";
 import type { RegistrationCatalogue } from "../core/registration/catalogue.ts";
-import { EDIT_HEADING, EDIT_PHRASE, PENDING_EDIT_WARNING } from "../core/edit/submission.ts";
+import {
+  EDIT_HEADING,
+  EDIT_NO_PHOTO_TEXT,
+  EDIT_NO_PHOTO_TITLE,
+  EDIT_PHRASE,
+  EDIT_SEE_CARD,
+  PENDING_EDIT_WARNING,
+} from "../core/edit/submission.ts";
 import type {
   GeneralError,
   RegistrationDraft,
@@ -24,7 +40,11 @@ import type {
 } from "../core/registration/submission.ts";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { requireLocality } from "../lib/locality.ts";
+import { businessPhoto } from "../lib/media.ts";
 import RegistrationForm from "./RegistrationForm.astro";
+import Icon from "./ui/Icon.astro";
+import Initials from "./ui/Initials.astro";
+import Notice from "./ui/Notice.astro";
 
 interface Props {
   catalogue: RegistrationCatalogue;
@@ -39,6 +59,7 @@ interface Props {
   waiting: boolean;
   /** Whether the edit waiting carries a new photo, which stays unless another comes. */
   keptPhoto?: boolean;
+  card: EditedCard;
 }
 
 const {
@@ -50,21 +71,28 @@ const {
   turnstile,
   waiting,
   keptPhoto = false,
+  card,
 } = Astro.props;
 const locality = requireLocality(Astro.locals);
+const photo = businessPhoto(env, card.photoKey, "card");
 ---
 
 <BaseLayout title={EDIT_HEADING}>
-  <section class="flex flex-col gap-6 py-4">
+  <section class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
+    <a
+      href={card.href}
+      class="inline-flex min-h-11 w-fit items-center gap-1.5 font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
+    >
+      <Icon name="previous" size="sm" />
+      {EDIT_SEE_CARD}
+    </a>
     <div class="flex flex-col gap-2">
-      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{EDIT_HEADING}</h1>
-      <p class="text-ink-muted">{EDIT_PHRASE}</p>
+      <h1 class="font-display text-screen font-extrabold tracking-tight text-ink">
+        {EDIT_HEADING}
+      </h1>
+      <p class="text-large text-ink-muted">{EDIT_PHRASE}</p>
     </div>
-    {waiting && (
-      <p role="status" class="rounded-lg border border-ink p-4 text-sm font-semibold text-ink">
-        {PENDING_EDIT_WARNING}
-      </p>
-    )}
+    {waiting && <Notice variant="warning" title={PENDING_EDIT_WARNING} />}
     <RegistrationForm
       mode="edit"
       action={action}
@@ -75,6 +103,28 @@ const locality = requireLocality(Astro.locals);
       general={general}
       turnstile={turnstile}
       keptPhoto={keptPhoto}
-    />
+      cancelHref={card.href}
+    >
+      <div slot="current-photo" class="flex items-center gap-4">
+        {photo ? (
+          <img
+            src={photo.src}
+            width={photo.width}
+            height={photo.height}
+            alt={`Foto de ${card.name}`}
+            decoding="async"
+            class="size-24 shrink-0 rounded-card bg-surface object-cover"
+          />
+        ) : (
+          <>
+            <Initials name={card.name} category={card.categorySlug} class="size-24!" />
+            <p class="flex min-w-0 flex-col">
+              <strong class="text-ink">{EDIT_NO_PHOTO_TITLE}</strong>
+              <span class="text-help text-ink-muted">{EDIT_NO_PHOTO_TEXT}</span>
+            </p>
+          </>
+        )}
+      </div>
+    </RegistrationForm>
   </section>
 </BaseLayout>

@@ -52,7 +52,8 @@ import {
   EDIT_GENERAL_ERROR_MESSAGES,
   EDIT_NO_JAVASCRIPT_MESSAGE,
   EDIT_PHOTO_KEPT_NOTE,
-  EDIT_THANK_YOU_MESSAGE,
+  EDIT_THANK_YOU_HEADING,
+  EDIT_THANK_YOU_TEXT,
   editErrorMessage,
   validateEdit,
   waitingEditDraft,
@@ -393,11 +394,11 @@ describe("The edit mode of a locality lives under it, and lands on its confirmat
     expect(EDIT_PHOTO_KEPT_NOTE).toBe(
       "La foto nueva que nos mandaste se queda, a menos que elijas otra.",
     );
-    expect(EDIT_THANK_YOU_MESSAGE).toBe(
+    expect(`${EDIT_THANK_YOU_HEADING}. ${EDIT_THANK_YOU_TEXT}`).toBe(
       "¡Gracias! Ya recibimos tus cambios. Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.",
     );
     expect(EDIT_GENERAL_ERROR_MESSAGES).toEqual({
-      turnstile: "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
+      turnstile: "No pudimos comprobar que eres una persona",
       quota: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
       server: "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",
     });

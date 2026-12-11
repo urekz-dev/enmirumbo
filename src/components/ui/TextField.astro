@@ -89,7 +89,7 @@ const BOX = `w-full rounded-field bg-white text-body text-ink placeholder:text-i
 <div class:list={["flex min-w-0 flex-col gap-2", extra]}>
   <label for={id} class="text-label font-semibold text-ink">
     {label}
-    {optional && <span class="font-normal text-ink-muted">(opcional)</span>}
+    {optional && <span class="font-normal text-ink-muted">{" (opcional)"}</span>}
   </label>
   {kind === "textarea" ? (
     <textarea

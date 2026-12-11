@@ -6,8 +6,9 @@
 // consents to a notice version they did not have in front of them", "The
 // zone is chosen from the zones of the postal code the business types, or
 // written when it does not appear (v2)", "The photo field explains the PRD
-// §6.1 policy and opens the phone gallery" and "Resubmission after a
-// rejection allows changing or removing the photo"). The form works without
+// §6.1 policy and opens the phone gallery" and "The registration has no
+// "Dejar mi ficha sin foto", and a resubmission keeps only the photo it sends
+// (v2)"). The form works without
 // JavaScript and a submission can arrive without it, so every rule is
 // enforced here, on whatever arrives: no browser validation is trusted, and
 // only the fields below are read. Status, origin, the consent record, the search text, the
@@ -17,7 +18,6 @@ import { nationalNumber } from "../business/contact.ts";
 import { boundedText, formText, isChecked } from "../forms/text.ts";
 import { NOTICE_VERSION } from "../legal/version.ts";
 import { MAX_PHOTO_BYTES, PHOTO_FORMATS } from "../photos/limits.ts";
-import { TURNSTILE_FAILED_MESSAGE } from "../turnstile/keys.ts";
 import type { RegistrationCatalogue } from "./catalogue.ts";
 import { isPostalCode, POSTAL_CODE_LENGTH } from "../catalogue/postal-code.ts";
 import { chooseZone } from "./zone.ts";
@@ -57,17 +57,22 @@ export const MAX_LENGTHS = {
 
 export type TextField = keyof typeof MAX_LENGTHS;
 
-/** The fields an error is shown next to, in the order of the screen. */
+/**
+ * The fields an error is shown next to, in the order of the screen, which the
+ * error summary follows: the blocks of the registration (business-
+ * registration, "The registration is one form in five numbered blocks, beside
+ * how it works (v2)"), whose order the edit's four blocks keep.
+ */
 export const ERROR_FIELDS = [
   "name",
   "category",
   "whatsapp",
+  "landline",
   "postalCode",
   "zone",
   "zoneOther",
-  "whatYouOffer",
-  "landline",
   "address",
+  "whatYouOffer",
   "openingHours",
   "facebookUrl",
   "photo",
@@ -173,7 +178,10 @@ export const PHOTO_POLICY =
  */
 export const PHOTO_ACCEPT = PHOTO_FORMATS.join(",");
 
-/** The checkbox that leaves a card without a photo, the same for everyone. */
+/**
+ * The checkbox that leaves a card without a photo: the edit form's and the
+ * panel's, never the registration's, which offers no way to remove a photo.
+ */
 export const REMOVE_PHOTO_LABEL = "Dejar mi ficha sin foto";
 
 /** The first option of the zone select, which chooses none. */
@@ -207,8 +215,25 @@ export function errorMessage(field: ErrorField, code: string): string {
 /** Why the whole form comes back, above it, rather than next to a field. */
 export type GeneralError = "turnstile" | "quota" | "server";
 
+/**
+ * The title of the notice of a submission Turnstile refused (business-
+ * registration, "The registration is one form in five numbered blocks, beside
+ * how it works (v2)"). TURNSTILE_FAILED_MESSAGE stays by the widget alone, for
+ * when its script cannot load or there is no site key.
+ */
+export const TURNSTILE_REFUSED_TITLE = "No pudimos comprobar que eres una persona";
+
+/** The text of that notice, which names the button to tap again. */
+export function turnstileRefusedText(button: string): string {
+  return `Tus datos siguen aquí. Vuelve a tocar «${button}» y, si sigue fallando, recarga la página.`;
+}
+
+/** The submit button of the registration. */
+export const REGISTRATION_SUBMIT = "Registrar mi negocio";
+
+/** The title of the notice of each error of no field. */
 export const GENERAL_ERROR_MESSAGES: Readonly<Record<GeneralError, string>> = {
-  turnstile: TURNSTILE_FAILED_MESSAGE,
+  turnstile: TURNSTILE_REFUSED_TITLE,
   quota: "Ya recibimos varios registros desde aquí. Espera un rato y vuelve a intentar.",
   server: "No pudimos guardar tu registro. Vuelve a intentarlo en un momento.",
 };
@@ -221,11 +246,54 @@ export const NO_JAVASCRIPT_MESSAGE =
   "Para registrar tu negocio, activa JavaScript en tu navegador. Lo usamos para comprobar que eres una persona.";
 
 /**
- * What the thank-you page says, the literal of PRD §6.1, whatever the
- * submission was: a new card, a resubmission or a bot caught by the trap.
+ * What the thank-you page says, the literal of PRD §6.1 split between its
+ * `h1` and the text below it (business-registration, "The registration's
+ * thank-you page shows the steps that follow (v2)"), whatever the submission
+ * was: a new card, a resubmission or a bot caught by the trap.
  */
-export const THANK_YOU_MESSAGE =
-  "¡Gracias! Tu negocio está en revisión. Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.";
+export const THANK_YOU_HEADING = "¡Gracias! Tu negocio está en revisión";
+export const THANK_YOU_TEXT =
+  "Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.";
+
+/** The steps the thank-you page lists, the first one done. */
+export const THANK_YOU_STEPS = [
+  "Recibimos tu registro",
+  "Te escribimos por WhatsApp para confirmar tus datos",
+  "Publicamos tu ficha y te mandamos su link",
+] as const;
+
+/** The phrase under the `h1` of the registration page. */
+export const REGISTRATION_PHRASE =
+  "Un par de minutos, sin cuenta ni contraseña. Solo lo marcado como opcional puedes dejarlo en blanco.";
+
+/** The steps of "Así funciona", beside the registration form. */
+export const HOW_IT_WORKS = [
+  { title: "Llenas este formulario", text: "Sin cuenta ni contraseña." },
+  {
+    title: "Te escribimos por WhatsApp",
+    text: "Para confirmar que el negocio existe y que el número es tuyo.",
+  },
+  { title: "Publicamos tu ficha", text: "Te mandamos su link para que la compartas." },
+] as const;
+
+/** The note under the registration's button. */
+export const REGISTRATION_SUBMIT_NOTE =
+  "Te escribimos por WhatsApp para confirmar antes de publicarlo.";
+
+/** "1 dato" or "<n> datos": the count of an error summary's heading. */
+export function dataCount(count: number): string {
+  return count === 1 ? "1 dato" : `${count} datos`;
+}
+
+/** The heading of the error summary of the panel's rectification. */
+export function rectificationSummaryHeading(count: number): string {
+  return `Revisa ${dataCount(count)} para guardar los cambios`;
+}
+
+/** The heading of the error summary of the registration. */
+export function registrationSummaryHeading(count: number): string {
+  return `Revisa ${dataCount(count)} para registrar tu negocio`;
+}
 
 /** The submit button while the form is sent, which only the page's script shows. */
 export const SENDING_TEXT = "Enviando...";
@@ -253,9 +321,11 @@ export interface NewRegistration {
 
 /**
  * What a valid submission asks of the photo: leave the card's as it is (a
- * new card has none), take the uploaded file, or leave the card without one
- * ("Dejar mi ficha sin foto", which wins over a file chosen with it, so the
- * file is never opened).
+ * new card has none), take the uploaded file, or leave the card without one.
+ * The edit and the panel remove it with "Dejar mi ficha sin foto", which wins
+ * over a file chosen with it, so the file is never opened. A registration
+ * without a file always removes it: a resubmission keeps only the photo it
+ * sends.
  */
 export type PhotoRequest = { kind: "keep" } | { kind: "upload"; file: File } | { kind: "remove" };
 
@@ -332,6 +402,7 @@ function readBusinessFields(
   form: FormData,
   catalogue: RegistrationCatalogue,
   errors: RegistrationErrors,
+  { registering = false }: { registering?: boolean } = {},
 ): BusinessFields | null {
   const F = REGISTRATION_FIELDS;
   const text = (field: string) => formText(form, field).trim();
@@ -388,7 +459,8 @@ function readBusinessFields(
 
   // Only its weight here: the file is opened after every defense
   // (src/core/registration/submit.ts, src/core/edit/submit.ts).
-  const removePhoto = isChecked(form, F.removePhoto);
+  // The registration offers no "Dejar mi ficha sin foto", so it never reads it.
+  const removePhoto = !registering && isChecked(form, F.removePhoto);
   const file = removePhoto ? null : uploadedFile(form, F.photo);
   if (file !== null && file.size > MAX_PHOTO_BYTES) errors.photo = "too-large";
 
@@ -416,11 +488,12 @@ function readBusinessFields(
       openingHours,
       facebookUrl,
     },
-    photo: removePhoto
-      ? { kind: "remove" }
-      : file === null
-        ? { kind: "keep" }
-        : { kind: "upload", file },
+    photo:
+      file !== null
+        ? { kind: "upload", file }
+        : removePhoto || registering
+          ? { kind: "remove" }
+          : { kind: "keep" },
   };
 }
 
@@ -441,6 +514,11 @@ function validation(
  * (`noticeVersion`), missing or forged, is the notice that changed, which
  * matters more than an unchecked box. The version only detects the
  * mismatch: the one stored is always the server's (./save.ts).
+ *
+ * A registration leaves the card with exactly the photo it sends: a file
+ * replaces any photo, and no file leaves none (business-registration, "The
+ * registration has no "Dejar mi ficha sin foto", and a resubmission keeps
+ * only the photo it sends (v2)"). For a new card both mean the same.
  */
 export function validateRegistration(
   form: FormData,
@@ -448,7 +526,7 @@ export function validateRegistration(
   noticeVersion: string = NOTICE_VERSION,
 ): RegistrationValidation {
   const errors: RegistrationErrors = {};
-  const fields = readBusinessFields(form, catalogue, errors);
+  const fields = readBusinessFields(form, catalogue, errors, { registering: true });
   if (formText(form, REGISTRATION_FIELDS.noticeVersion).trim() !== noticeVersion) {
     errors.consent = "notice-changed";
   } else if (!isChecked(form, REGISTRATION_FIELDS.consent)) {

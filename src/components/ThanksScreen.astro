@@ -1,0 +1,42 @@
+---
+// The body of the three thank-you pages of the site: the registration's, the
+// edit's and the report's (docs/specs/business-registration.md, "The
+// registration's thank-you page shows the steps that follow (v2)" and "The
+// edit page shows the card's photo, and its form keeps the registration's
+// fields in four blocks (v2)"; docs/specs/public-directory.md, "The report
+// page shows its reasons as option cards, and its counter is an enhancement
+// (v2)"). In this order: a yellow circle with a check mark, decorative; the
+// `h1`; its text; what the page puts in the slot (the registration's steps);
+// and one secondary button. It carries nothing of what was sent. No client
+// JavaScript.
+import Button from "./ui/Button.astro";
+import Icon from "./ui/Icon.astro";
+
+interface Props {
+  heading: string;
+  text: string;
+  /** The secondary button's text and where it leads. */
+  back: { label: string; href: string };
+}
+
+const { heading, text, back } = Astro.props;
+---
+
+<section class="flex flex-1 flex-col items-center justify-center gap-6 py-8 text-center sm:py-12">
+  <span
+    class="flex size-22 items-center justify-center rounded-full bg-yellow text-ink"
+    aria-hidden="true"
+  >
+    <Icon name="done" size="xl" />
+  </span>
+  <div class="flex max-w-xl flex-col gap-3">
+    <h1 class="font-display text-screen font-extrabold tracking-tight text-balance text-ink">
+      {heading}
+    </h1>
+    <p class="text-large text-ink-muted">{text}</p>
+  </div>
+  <slot />
+  <Button href={back.href} variant="secondary">
+    {back.label}
+  </Button>
+</section>

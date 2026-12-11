@@ -13,40 +13,61 @@
 // the same submission, without JavaScript: the server only compares it with
 // the version in force, and always stores its own. The checkbox is never
 // checked when the form is rendered, also when it comes back with an error.
+//
+// The redesign heads it "Qué pasa con tus datos" (business-registration,
+// "The registration is one form in five numbered blocks, beside how it works
+// (v2)"). Its summary of the notice in four bullets is not adopted: the
+// simplified notice is part of the versioned notice, so its text, its version
+// line, its link and its checkbox keep their exact wording.
 import { PRIVACY_NOTICE_PATH } from "../core/legal/document.ts";
 import { CONSENT_CHECKBOX, simplifiedNotice } from "../core/legal/privacy-notice.ts";
 import { NOTICE_VERSION } from "../core/legal/version.ts";
 import { REGISTRATION_FIELDS } from "../core/registration/submission.ts";
+import FieldError from "./FieldError.astro";
 
 interface Props {
   /** The name of the municipality of the form's locality. */
   municipality: string;
   /** The id of the checkbox. */
   checkboxId: string;
-  /** Whether the checkbox takes the focus: it has the first error. */
-  autofocus: boolean;
+  /** Whether the checkbox takes the focus; under an error summary it never does. */
+  autofocus?: boolean;
   /** Whether the checkbox has an error, shown under the block. */
   invalid: boolean;
   /** The id of that error. */
   errorId: string;
+  /** The error, shown under the checkbox. */
+  error?: string | null | undefined;
 }
 
-const { municipality, checkboxId, autofocus, invalid, errorId } = Astro.props;
+const { municipality, checkboxId, autofocus, invalid, errorId, error } = Astro.props;
 ---
 
-<div class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-  <p class="text-sm text-ink-muted">{simplifiedNotice(municipality)}</p>
+<section
+  aria-labelledby={`${checkboxId}-heading`}
+  class="flex flex-col gap-3 rounded-block border border-line bg-surface p-4 sm:p-6"
+>
+  <h2 id={`${checkboxId}-heading`} class="font-display text-subsection font-bold text-ink">
+    Qué pasa con tus datos
+  </h2>
+  <p class="text-help leading-normal text-ink">{simplifiedNotice(municipality)}</p>
   <a
     href={PRIVACY_NOTICE_PATH}
-    class="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-action-strong underline underline-offset-4"
+    class="inline-flex min-h-11 w-fit items-center text-help font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
   >
     Lee el aviso de privacidad completo
   </a>
-  <p class="text-sm font-semibold text-ink">
+  <p class="text-help font-semibold text-ink">
     {`Estás aceptando la versión ${NOTICE_VERSION} del aviso de privacidad.`}
   </p>
   <input type="hidden" name={REGISTRATION_FIELDS.noticeVersion} value={NOTICE_VERSION} />
-  <label for={checkboxId} class="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-ink">
+  <label
+    for={checkboxId}
+    class:list={[
+      "flex min-h-11 cursor-pointer items-start gap-3 rounded-control bg-white px-4 py-3.5 text-body text-ink",
+      invalid ? "border-2 border-error" : "border-[1.5px] border-control",
+    ]}
+  >
     <input
       type="checkbox"
       id={checkboxId}
@@ -55,8 +76,9 @@ const { municipality, checkboxId, autofocus, invalid, errorId } = Astro.props;
       autofocus={autofocus}
       aria-invalid={invalid ? "true" : undefined}
       aria-describedby={invalid ? errorId : undefined}
-      class="mt-0.5 h-5 w-5 shrink-0"
+      class="m-0 mt-0.5 size-5.5 shrink-0 accent-brand"
     />
     <span>{CONSENT_CHECKBOX}</span>
   </label>
-</div>
+  <FieldError id={errorId} message={error} announced={false} />
+</section>

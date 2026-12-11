@@ -4,7 +4,9 @@
 // - `error`: something went wrong. With `errors` it is the summary of a form
 //   sent with errors: `role="alert"`, a list of links to each field by its id,
 //   and `tabindex="-1"` with `autofocus`, so the page opens with the focus on
-//   it with no JavaScript (and a script may focus it too).
+//   it with no JavaScript (and a script may focus it too). With `focus`, an
+//   error of no field (a refused or failed submission) takes the focus the
+//   same way.
 // - `warning`: a precaution before acting.
 // - `success`: done; `role="status"`.
 // - `draft`: a text that is still a draft.
@@ -30,6 +32,8 @@ interface Props {
   errors?: readonly FieldError[] | undefined;
   /** The id of the summary, for a script or a link to it. */
   id?: string | undefined;
+  /** Takes the focus as the summary does, for an error of no field. */
+  focus?: boolean | undefined;
   class?: string | undefined;
 }
 
@@ -44,8 +48,9 @@ const LOOKS: Record<Variant, { classes: string; icon: IconName; iconClass: strin
   },
 };
 
-const { variant, title, text, errors, id, class: extra } = Astro.props;
+const { variant, title, text, errors, id, focus = false, class: extra } = Astro.props;
 const summary = errors !== undefined && errors.length > 0;
+const focused = summary || focus;
 const look = LOOKS[variant];
 const role =
   summary || variant === "error" ? "alert" : variant === "success" ? "status" : undefined;
@@ -54,8 +59,8 @@ const role =
 <div
   id={id ?? (summary ? "error-summary" : undefined)}
   role={role}
-  tabindex={summary ? "-1" : undefined}
-  autofocus={summary}
+  tabindex={focused ? "-1" : undefined}
+  autofocus={focused}
   class:list={[
     "flex gap-3 rounded-control border-[1.5px] px-5 py-4.5 text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand",
     look.classes,

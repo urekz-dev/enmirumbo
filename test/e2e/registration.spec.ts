@@ -56,8 +56,8 @@ const FORM = `${HOME}/registro`;
 const THANKS = `${FORM}/gracias`;
 const PHONES = "7719994";
 
-const THANK_YOU =
-  "¡Gracias! Tu negocio está en revisión. Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.";
+/** The h1 of the thank-you page; its text follows it (test/astro/registration.test.ts). */
+const THANK_YOU = "¡Gracias! Tu negocio está en revisión";
 const DUPLICATE =
   "Este número ya tiene una ficha registrada. Si es tu negocio, no hace falta registrarlo otra vez: te vamos a pasar por WhatsApp el enlace para editarlo.";
 
@@ -116,7 +116,6 @@ interface Fields {
 
 const LABELS = {
   name: "¿Cómo se llama tu negocio?",
-  category: "¿A qué se dedica?",
   whatsapp: "Tu WhatsApp (10 dígitos)",
   postalCode: "Código postal",
   zone: "¿En qué colonia estás?",
@@ -133,6 +132,33 @@ const LABELS = {
 
 const field = (page: Page, key: keyof typeof LABELS) =>
   page.getByLabel(LABELS[key], { exact: true });
+
+/** The radio of a category, by its name. */
+const category = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+
+/** Chooses a category as a person does: tapping its option card, whose radio is hidden. */
+const chooseCategory = (page: Page, name: string) =>
+  page.locator("label", { has: category(page, name) }).click();
+
+/**
+ * The summary an answer with errors opens with (base-layout, "A form shows
+ * each error with a border, an icon and text, and its answer with errors
+ * opens with a summary that takes the focus (v2)"): it has the focus.
+ */
+async function summaryOf(page: Page): Promise<string> {
+  const summary = page.locator("#error-summary");
+  await expect(summary).toBeFocused();
+  return (await summary.locator("p").first().innerText()).trim();
+}
+
+/** The error of the category, under its options, which name it. */
+async function categoryError(page: Page): Promise<string> {
+  await expect(category(page, "Talleres")).toHaveAttribute(
+    "aria-describedby",
+    "registration-category-error",
+  );
+  return (await page.locator("#registration-category-error").innerText()).trim();
+}
 
 /**
  * Fills the form of the page as a person would: the postal code before the
@@ -156,9 +182,7 @@ async function fill(page: Page, fields: Fields): Promise<void> {
     const value = fields[key];
     if (value !== undefined) await field(page, key).fill(value);
   }
-  if (fields.category !== undefined) {
-    await field(page, "category").selectOption({ label: fields.category });
-  }
+  if (fields.category !== undefined) await chooseCategory(page, fields.category);
   if (fields.homeDelivery !== undefined)
     await field(page, "homeDelivery").setChecked(fields.homeDelivery);
   if (fields.consent !== undefined) await field(page, "consent").setChecked(fields.consent);
@@ -244,14 +268,17 @@ test.describe("Registering without JavaScript while Turnstile's switch is off, f
     expect(empty.status()).toBe(400);
     expect(empty.headers()["cache-control"]).toBe("no-store");
     expect(empty.headers()["set-cookie"]).toBeUndefined();
+    expect(await summaryOf(page)).toBe("Revisa 6 datos para registrar tu negocio");
     expect(await errorOf(page, "name")).toBe("Escribe el nombre de tu negocio");
-    expect(await errorOf(page, "category")).toBe("Elige una categoría");
+    expect(await categoryError(page)).toBe("Elige una categoría");
     expect(await errorOf(page, "whatsapp")).toBe(
       "Revisa tu número de WhatsApp: deben ser 10 dígitos",
     );
     expect(await errorOf(page, "postalCode")).toBe("Escribe tu código postal");
     expect(await errorOf(page, "zone")).toBe("Elige tu colonia");
     expect(await errorOf(page, "consent")).toBe("Marca la casilla para poder registrar tu negocio");
+    // The summary's first link leads to the first field.
+    await page.locator("#error-summary").getByRole("link").first().click();
     await expect(field(page, "name")).toBeFocused();
 
     // Some fields wrong: their errors, and everything that was written stays.
@@ -279,9 +306,9 @@ test.describe("Registering without JavaScript while Turnstile's switch is off, f
     expect(await errorOf(page, "facebookUrl")).toBe(
       "El link de Facebook debe empezar con http:// o https://",
     );
-    await expect(field(page, "whatsapp")).toBeFocused();
+    expect(await summaryOf(page)).toBe("Revisa 3 datos para registrar tu negocio");
     await expect(field(page, "name")).toHaveValue("Taller Mecánico Güicho de Mentiras");
-    await expect(field(page, "category")).toHaveValue("talleres");
+    await expect(category(page, "Talleres")).toBeChecked();
     await expect(field(page, "postalCode")).toHaveValue("43815");
     await expect(field(page, "zone")).toHaveValue("haciendas-de-tizayuca");
     await expect(field(page, "whatYouOffer")).toHaveValue("afinación y frenos");
@@ -461,7 +488,7 @@ test.describe("Registering without JavaScript while Turnstile's switch is off, f
         .getByRole("main")
         .getByRole("link")
         .evaluateAll((all) => all.map((link) => link.getAttribute("href")));
-      expect(links, number).toEqual(["/aviso-de-privacidad"]);
+      expect(links, number).toEqual(["#registration-whatsapp", "/aviso-de-privacidad"]);
     }
   });
 
@@ -735,20 +762,18 @@ test.describe("Registering with JavaScript", () => {
     const offer = field(page, "whatYouOffer");
 
     await expect(offer).toHaveAttribute("placeholder", "ej. palabras clave de lo que ofreces");
-    await field(page, "category").selectOption({ label: "Servicios del hogar" });
+    await chooseCategory(page, "Servicios del hogar");
     await expect(offer).toHaveAttribute(
       "placeholder",
       "ej. plomería, destape de drenajes, bombas de agua",
     );
     await offer.fill("destape de drenajes");
-    await field(page, "category").selectOption({ label: "Clubes y escuelas deportivas" });
+    await chooseCategory(page, "Clubes y escuelas deportivas");
     await expect(offer).toHaveAttribute(
       "placeholder",
       "ej. futbol infantil 6-12 años, entrenamientos martes y jueves",
     );
     await expect(offer).toHaveValue("destape de drenajes");
-    await field(page, "category").selectOption({ label: "Elige una categoría" });
-    await expect(offer).toHaveAttribute("placeholder", "ej. palabras clave de lo que ofreces");
   });
 
   // Scenario: submitting state
@@ -804,7 +829,7 @@ test.describe("Registering with JavaScript", () => {
     // The field for a zone that does not appear waits hidden until it is asked for.
     for (const control of await main
       .locator(
-        "input:not([type=hidden]):not([type=checkbox]):not([tabindex='-1']), select, textarea, button, form a",
+        "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([tabindex='-1']), select, textarea, button, form a",
       )
       .filter({ visible: true })
       .all()) {
@@ -814,7 +839,10 @@ test.describe("Registering with JavaScript", () => {
         await control.evaluate((el) => el.outerHTML.slice(0, 80)),
       ).toBeGreaterThanOrEqual(44);
     }
-    for (const label of await main.locator("label:has(input[type=checkbox])").all()) {
+    // A checkbox's or a category's target is its whole label.
+    for (const label of await main
+      .locator("label:has(input[type=checkbox]), label:has(input[type=radio])")
+      .all()) {
       expect((await label.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
@@ -834,7 +862,11 @@ test.describe("Registering with JavaScript", () => {
 });
 
 test.describe("Turnstile is checked on the server, fails closed and has a switch in the database (v2)", () => {
-  const FAILED = "No pudimos comprobar que eres una persona. Vuelve a intentarlo.";
+  // business-registration, "A submission Turnstile refused keeps what was
+  // written, under a notice that takes the focus (v2)".
+  const REFUSED = "No pudimos comprobar que eres una persona";
+  const REFUSED_TEXT =
+    "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» y, si sigue fallando, recarga la página.";
 
   test.describe("with the widget solved when the test says so", () => {
     test.use({ turnstileSolve: "manual" });
@@ -897,7 +929,9 @@ test.describe("Turnstile is checked on the server, fails closed and has a switch
     const refused = await send(page);
     expect(refused.status()).toBe(403);
     expect(refused.headers()["cache-control"]).toBe("no-store");
-    await expect(page.getByRole("alert").first()).toHaveText(new RegExp(FAILED));
+    const notice = page.getByRole("alert").filter({ hasText: REFUSED_TEXT });
+    await expect(notice).toHaveText(`${REFUSED}${REFUSED_TEXT}`);
+    await expect(notice).toBeFocused();
     await expect(field(page, "name")).toHaveValue("Taller Sin Token de Mentiras");
     expect(await businessesOf("7719994051")).toEqual([]);
 
@@ -918,7 +952,9 @@ test.describe("Turnstile is checked on the server, fails closed and has a switch
       else form[TURNSTILE_RESPONSE_FIELD] = token;
       const response = await post(request, form);
       expect(response.status(), String(token)).toBe(403);
-      expect(await response.text(), String(token)).toContain(FAILED);
+      const html = await response.text();
+      expect(html, String(token)).toContain(REFUSED);
+      expect(html, String(token)).toContain(REFUSED_TEXT);
     }
     expect(await businessesOf("7719994052")).toEqual([]);
   });

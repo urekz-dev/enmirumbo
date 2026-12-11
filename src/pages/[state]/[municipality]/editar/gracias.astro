@@ -7,12 +7,21 @@
 // has no form, no query and no token, so its address is no key to anything.
 //
 // It says the same whatever happened to the submission (saved, or a bot
-// caught by the trap): the spec's literal, and "Volver al inicio" to the
-// home of the locality. It reads nothing and its title is static. It lives
+// caught by the trap): the circle of the registration's thank-you page, the
+// spec's literal split between its `h1` and the text below it, and "Volver al
+// inicio" to the home of the locality (business-registration, "The edit page
+// shows the card's photo, and its form keeps the registration's fields in
+// four blocks (v2)"). The redesign's "Ver mi ficha" is not adopted: this page
+// carries no token and reads nothing, so it does not know the card. It reads nothing and its title is static. It lives
 // under the edit mode, so it is `noindex, nofollow`, `no-store`, with the
 // referrer policy `strict-origin`, and never measured (src/lib/edit-mode.ts).
 // No client JavaScript.
-import { EDIT_THANK_YOU_MESSAGE, EDIT_THANKS_TITLE } from "../../../../core/edit/submission.ts";
+import ThanksScreen from "../../../../components/ThanksScreen.astro";
+import {
+  EDIT_THANK_YOU_HEADING,
+  EDIT_THANK_YOU_TEXT,
+  EDIT_THANKS_TITLE,
+} from "../../../../core/edit/submission.ts";
 import { localityPath } from "../../../../core/locality/paths.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import { requireLocality } from "../../../../lib/locality.ts";
@@ -21,13 +30,9 @@ const locality = requireLocality(Astro.locals);
 ---
 
 <BaseLayout title={EDIT_THANKS_TITLE}>
-  <section class="flex flex-1 flex-col items-center justify-center gap-6 py-12 text-center">
-    <h1 class="max-w-md text-2xl font-bold tracking-tight sm:text-3xl">{EDIT_THANK_YOU_MESSAGE}</h1>
-    <a
-      href={localityPath(locality)}
-      class="inline-flex min-h-11 items-center justify-center px-4 text-base font-semibold text-action-strong underline underline-offset-4"
-    >
-      Volver al inicio
-    </a>
-  </section>
+  <ThanksScreen
+    heading={EDIT_THANK_YOU_HEADING}
+    text={EDIT_THANK_YOU_TEXT}
+    back={{ label: "Volver al inicio", href: localityPath(locality) }}
+  />
 </BaseLayout>
