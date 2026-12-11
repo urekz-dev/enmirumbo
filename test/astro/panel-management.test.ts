@@ -198,7 +198,7 @@ describe("The users and roles screens (EMR-72)", () => {
     expect(html).toContain('value="businesses.review" checked');
     expect(html).toContain("Guardar rol");
     expect(html).toContain("Nombre del rol");
-    expect(html).toMatch(/Descripción\s*<span[^>]*>\(opcional\)<\/span>/);
+    expect(html).toMatch(/Descripción\s*<span[^>]*>\s*\(opcional\)<\/span>/);
     expect(html).toContain("Este rol ya está asignado.");
     expect(html).toContain('id="permissions-error"');
     expect(html).not.toContain("Ya asignado, un rol no puede cambiar de alcance.");
