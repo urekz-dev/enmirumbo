@@ -303,7 +303,7 @@ test("every page uses the self-hosted text font and requests nothing outside the
   for (const path of pages) {
     await page.goto(path);
     const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-    expect.soft(font, path).toMatch(/^Inter, system-ui,/);
+    expect.soft(font, path).toMatch(/^Inter, "Inter Fallback", system-ui,/);
   }
   expect(outside).toEqual([]);
 });

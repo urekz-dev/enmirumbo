@@ -76,7 +76,7 @@ test("the pages load whole under the policy, without a single violation", async 
     // The stylesheet applied: the body takes the text font of the tokens.
     expect
       .soft(await page.evaluate(() => getComputedStyle(document.body).fontFamily), path)
-      .toMatch(/^Inter, system-ui,/);
+      .toMatch(/^Inter, "Inter Fallback", system-ui,/);
   }
   expect(violations).toEqual([]);
 });
