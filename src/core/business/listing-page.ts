@@ -23,13 +23,13 @@
 //   any filter or page; any other page names itself, with its page number
 //   after the first.
 // - Where "Ver más" leads, and that a page past the last is no page.
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { PageEntry } from "../catalogue/pages.ts";
 import { localitySegment, localityZone, localityZoneNames } from "../catalogue/pages.ts";
 import { tradePhrase } from "../catalogue/trade-phrases.ts";
 import { withZoneName, type ZoneNames } from "../catalogue/zone-names.ts";
 import type { Db } from "../db/client.ts";
-import { categories } from "../db/schema/index.ts";
+import { categories, trades } from "../db/schema/index.ts";
 import { localityPath } from "../locality/paths.ts";
 import type { ServedLocality } from "../locality/served.ts";
 import { DELIVERY_ON, DELIVERY_PARAM } from "../search/path.ts";
@@ -232,8 +232,9 @@ async function tradeCategory(
 ): Promise<{ name: string; slug: string } | null> {
   const [category] = await db
     .select({ name: categories.name, slug: categories.slug })
-    .from(categories)
-    .where(eq(categories.id, sql`(select category_id from trades where id = ${tradeId})`));
+    .from(trades)
+    .innerJoin(categories, eq(categories.id, trades.categoryId))
+    .where(eq(trades.id, tradeId));
   return category ?? null;
 }
 

@@ -2124,7 +2124,7 @@ The card MUST show, in this order:
 
 From 900px wide, the card has two columns: the content, and the contact block in a column of 320px beside it. Below 900px they stack in the order above. Below 900px the card MUST also show a bar fixed to the bottom of the screen: "Escribir por WhatsApp" and, when the call button exists, a round button whose accessible name is "Llamar al fijo". The page keeps room at its end so the bar never covers content.
 
-The bar's buttons are links of the server's HTML, positioned with CSS, with the same events as the contact block's: `whatsapp-card`, and `call` on a wrapper of the `tel:` link. "Escribir por WhatsApp" stays the most prominent control of the card.
+The bar's buttons are links of the server's HTML, positioned with CSS, with the same event as the contact block's: "Escribir por WhatsApp" declares `whatsapp-card`, and the call button carries no event ("Only the WhatsApp buttons of the card and the listing card are measured (v2)"). "Escribir por WhatsApp" stays the most prominent control of the card.
 
 #### Scenario: a card without a photo
 
