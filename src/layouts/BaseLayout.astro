@@ -39,7 +39,9 @@
 // The panel's pages get the panel's header (the logo with its "PANEL" tag);
 // a page that shows the panel's sections passes its
 // src/components/admin/PanelNavigation.astro in the `panel-navigation` slot,
-// which the header carries.
+// which the header carries. The panel has no footer (redesign, decision of
+// the product owner, 2026-12-10), and its screens take the content width,
+// since its lists are tables and its detail two columns.
 //
 // Measurement: a page may tag its view with one of ANALYTICS_TAGS
 // (`analyticsTag`), which the Umami script carries as `data-tag`; with the
@@ -155,9 +157,16 @@ const deploy = readDeployInfo(env);
     <SiteHeader locality={locality} panel={admin}>
       <slot name="panel-navigation" />
     </SiteHeader>
-    <main class="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-8 sm:px-6">
+    <main
+      class:list={[
+        "mx-auto flex w-full flex-1 flex-col px-4 py-8 sm:px-6",
+        admin ? "max-w-content" : "max-w-3xl",
+      ]}
+    >
       <slot />
     </main>
-    <SiteFooter locality={locality} deploy={deploy} showLegalLinks={showLegalLinksProp} />
+    {!admin && (
+      <SiteFooter locality={locality} deploy={deploy} showLegalLinks={showLegalLinksProp} />
+    )}
   </body>
 </html>

@@ -82,8 +82,9 @@ const forms = (html: string) => html.match(/<form\b[\s\S]*?<\/form>/g) ?? [];
 
 /** Every element a person taps measures at least 44px, and nothing blocks the collapse at 390px. */
 function expectPhoneReady(html: string): void {
-  for (const a of anchors(html)) expect(a.tag, a.text).toMatch(/\bmin-h-11\b/);
-  for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button).toMatch(/\bmin-h-11\b/);
+  for (const a of anchors(html)) expect(a.tag, a.text).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
+  for (const button of html.match(/<button\b[^>]*>/g) ?? [])
+    expect(button).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
   expect(classesOf(html).flatMap(collapseProblems)).toEqual([]);
 }
 
@@ -95,7 +96,9 @@ const REGISTRATION: Registration = {
   localityName: "Tizayuca",
   timeZone: ZONE,
   name: "Reportada de Mentiras",
+  categoryId: 1,
   categoryName: "Servicios del hogar",
+  categorySlug: "servicios-del-hogar",
   whatsapp: "7719990101",
   zoneSlug: "huicalco",
   zoneName: "Huicalco",

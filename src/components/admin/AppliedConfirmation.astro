@@ -24,7 +24,7 @@ interface Props {
 const { name, whatsapp, cardUrl, queueHref } = Astro.props;
 ---
 
-<DecisionScreen heading={EDIT_APPLIED} queueHref={queueHref}>
+<DecisionScreen heading={EDIT_APPLIED} queueHref={queueHref} mark="done">
   <p class="text-ink-muted">{PUBLIC_DELAY}</p>
   {cardUrl !== null ? (
     <NoticeButton whatsapp={whatsapp} message={updatedMessage(name, cardUrl)} />

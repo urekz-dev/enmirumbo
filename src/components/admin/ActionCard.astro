@@ -1,0 +1,54 @@
+---
+// One action of a card's detail, as a card with its heading
+// (docs/specs/admin-review.md, "The detail separates what the public sees
+// from what only the panel sees, and groups its actions by the card's status
+// (v2)"). `primary` draws the card of the screen's main action with a wine
+// border; `irreversible` sets the permanent deletion apart with a stronger
+// dashed border in the error colour and an icon before its heading, which
+// says it in words too. `as="form"` makes the card the form itself, with the
+// attributes the caller passes.
+import type { HTMLAttributes } from "astro/types";
+import Icon from "../ui/Icon.astro";
+
+type Props = {
+  heading: string;
+  /** The id of the heading, which names the card. */
+  headingId: string;
+  tone?: "default" | "primary" | "irreversible";
+  as?: "section" | "form";
+  class?: string | undefined;
+} & Omit<HTMLAttributes<"form">, "class">;
+
+const {
+  heading,
+  headingId,
+  tone = "default",
+  as: Tag = "section",
+  class: extra,
+  ...rest
+} = Astro.props;
+---
+
+<Tag
+  {...rest}
+  aria-labelledby={headingId}
+  class:list={[
+    "flex min-w-0 flex-col gap-4 rounded-block bg-white p-5 sm:p-6",
+    tone === "primary" && "border-2 border-brand",
+    tone === "irreversible" && "border-2 border-dashed border-error",
+    tone === "default" && "border border-line",
+    extra,
+  ]}
+>
+  {tone === "irreversible" ? (
+    <h2 id={headingId} class="flex items-center gap-2 text-label font-bold text-error-ink">
+      <Icon name="alert" size="sm" />
+      {heading}
+    </h2>
+  ) : (
+    <h2 id={headingId} class="font-display text-subsection font-bold text-ink">
+      {heading}
+    </h2>
+  )}
+  <slot />
+</Tag>

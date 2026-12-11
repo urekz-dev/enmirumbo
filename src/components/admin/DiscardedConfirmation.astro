@@ -22,6 +22,6 @@ interface Props {
 const { name, whatsapp, reason, queueHref } = Astro.props;
 ---
 
-<DecisionScreen heading={EDIT_DISCARDED} queueHref={queueHref}>
+<DecisionScreen heading={EDIT_DISCARDED} queueHref={queueHref} mark="done">
   <NoticeButton whatsapp={whatsapp} message={discardedMessage(name, reason)} />
 </DecisionScreen>

@@ -1,12 +1,14 @@
 ---
 // The unpublishing form of a published card (docs/specs/admin-review.md,
 // "Unpublish a published card, with a mandatory reason and conditioned on the
-// status"): the reason, required, under "¿Por qué la despublicas?", with
-// "Este motivo se le enviará al negocio por WhatsApp." next to the label, so
-// an internal note does not reach a third party by accident, and
-// "Despublicar". It posts to the detail's own address with the action
-// `admin.unpublish`. After an error the reason comes back exactly as it was
-// typed, next to its error. Like the rejection's, the field has no
+// status" and "The detail separates what the public sees from what only the
+// panel sees, and groups its actions by the card's status (v2)"): the card
+// "Despublicar", with the reason, required, under "¿Por qué la despublicas?",
+// with "Este motivo se le enviará al negocio por WhatsApp." as its help, so an
+// internal note does not reach a third party by accident, and the danger
+// button "Despublicar ficha". It posts to the detail's own address with the
+// action `admin.unpublish`. After an error the reason comes back exactly as
+// it was typed, next to its error. Like the rejection's, the field has no
 // `maxlength`, which would cut a pasted text without a word: the server
 // refuses one over 500 characters instead. Every check is the server's, so
 // the form is `novalidate`. No client JavaScript.
@@ -20,8 +22,9 @@ import {
   UNPUBLISH_REASON_REQUIRED,
 } from "../../core/review/texts.ts";
 import { UNPUBLISH_FIELD } from "../../core/review/unpublish.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
-import FieldError from "../FieldError.astro";
+import Button from "../ui/Button.astro";
+import TextField from "../ui/TextField.astro";
+import ActionCard from "./ActionCard.astro";
 
 interface Props {
   /** The address the form posts to: the detail with the action `admin.unpublish`. */
@@ -38,39 +41,27 @@ const message =
     : error === "too-long"
       ? reasonTooLongText(REASON_MAX_LENGTH)
       : null;
-const described = error ? "unpublish-reason-hint unpublish-reason-error" : "unpublish-reason-hint";
-const control =
-  "w-full rounded-lg bg-background px-4 py-3 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none";
 ---
 
-<form
+<ActionCard
+  as="form"
+  heading={UNPUBLISH_HEADING}
+  headingId="unpublish-heading"
   method="post"
   action={action}
   novalidate
-  class="flex flex-col gap-3 rounded-xl border border-line p-4"
   data-testid="unpublish-form"
 >
-  <h2 class="font-semibold text-ink">{UNPUBLISH_HEADING}</h2>
-
-  <div class="flex flex-col gap-1.5">
-    <label for="unpublish-reason" class="text-sm font-semibold text-ink">
-      {UNPUBLISH_QUESTION}
-    </label>
-    <p id="unpublish-reason-hint" class="text-sm text-ink-muted">
-      {UNPUBLISH_REASON_HINT}
-    </p>
-    <textarea
-      id="unpublish-reason"
-      name={UNPUBLISH_FIELD}
-      rows="3"
-      aria-invalid={error ? "true" : undefined}
-      aria-describedby={described}
-      class={error ? `${control} border-2 border-ink` : `${control} border border-control`}
-    >{reason}</textarea>
-    <FieldError id="unpublish-reason-error" message={message} />
-  </div>
-
-  <button type="submit" class={`${SECONDARY_BUTTON} w-full px-4 text-base`}>
+  <TextField
+    id="unpublish-reason"
+    name={UNPUBLISH_FIELD}
+    label={UNPUBLISH_QUESTION}
+    kind="textarea"
+    value={reason}
+    help={UNPUBLISH_REASON_HINT}
+    error={message}
+  />
+  <Button variant="danger" fullWidth>
     {UNPUBLISH_BUTTON}
-  </button>
-</form>
+  </Button>
+</ActionCard>

@@ -22,7 +22,7 @@ interface Props {
 const { name, whatsapp, reason, queueHref } = Astro.props;
 ---
 
-<DecisionScreen heading={UNPUBLISHED} queueHref={queueHref}>
+<DecisionScreen heading={UNPUBLISHED} queueHref={queueHref} mark="done">
   <p class="text-ink-muted">{PUBLIC_DELAY}</p>
   <NoticeButton whatsapp={whatsapp} message={unpublishedMessage(name, reason)} />
 </DecisionScreen>

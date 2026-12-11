@@ -122,6 +122,7 @@ export async function createFixture(stateCode: string): Promise<Fixture> {
         ["uno", "dos", "tres"].map((n) => ({
           name: `Giro de prueba ${stateCode} ${n}`,
           slug: `giro-prueba-${stateCode}-${n}`,
+          categoryId: category?.id,
         })),
       )
       .returning({ id: trades.id });
@@ -200,8 +201,9 @@ export async function cleanup(stateCode: string): Promise<void> {
     await tx.delete(localities).where(inArray(localities.code, codes));
     await tx.delete(municipalities).where(eq(municipalities.stateCode, stateCode));
     await tx.delete(states).where(eq(states.code, stateCode));
-    await tx.delete(categories).where(like(categories.slug, `categoria-prueba-${stateCode}%`));
+    // A trade references its category: the trades go first.
     await tx.delete(trades).where(like(trades.slug, `giro-prueba-${stateCode}-%`));
+    await tx.delete(categories).where(like(categories.slug, `categoria-prueba-${stateCode}%`));
   });
 }
 

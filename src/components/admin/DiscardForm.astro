@@ -19,8 +19,9 @@ import {
   DISCARD_REASON_REQUIRED,
   reasonTooLongText,
 } from "../../core/review/texts.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
-import FieldError from "../FieldError.astro";
+import Button from "../ui/Button.astro";
+import TextField from "../ui/TextField.astro";
+import ActionCard from "./ActionCard.astro";
 
 interface Props {
   /** The address the form posts to: the detail with the action `admin.discardEdit`. */
@@ -37,35 +38,26 @@ const message =
     : error === "too-long"
       ? reasonTooLongText(REASON_MAX_LENGTH)
       : null;
-const control =
-  "w-full rounded-lg bg-background px-4 py-3 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none";
 ---
 
-<form
+<ActionCard
+  as="form"
+  heading={DISCARD_HEADING}
+  headingId="discard-heading"
   method="post"
   action={action}
   novalidate
-  class="flex flex-col gap-3 rounded-xl border border-line p-4"
   data-testid="discard-form"
 >
-  <h2 class="font-semibold text-ink">{DISCARD_HEADING}</h2>
-
-  <div class="flex flex-col gap-1.5">
-    <label for="discard-reason" class="text-sm font-semibold text-ink">
-      {DISCARD_REASON_LABEL}
-    </label>
-    <textarea
-      id="discard-reason"
-      name={DISCARD_FIELD}
-      rows="3"
-      aria-invalid={error ? "true" : undefined}
-      aria-describedby={error ? "discard-reason-error" : undefined}
-      class={error ? `${control} border-2 border-ink` : `${control} border border-control`}
-    >{reason}</textarea>
-    <FieldError id="discard-reason-error" message={message} />
-  </div>
-
-  <button type="submit" class={`${SECONDARY_BUTTON} w-full px-4 text-base`}>
+  <TextField
+    id="discard-reason"
+    name={DISCARD_FIELD}
+    label={DISCARD_REASON_LABEL}
+    kind="textarea"
+    value={reason}
+    error={message}
+  />
+  <Button variant="danger" fullWidth>
     {DISCARD_BUTTON}
-  </button>
-</form>
+  </Button>
+</ActionCard>

@@ -109,9 +109,12 @@ test("every page is an es-MX document inside the layout, with its base metadata"
       .soft(page.locator('meta[name="format-detection"]'), path)
       .toHaveAttribute("content", "telephone=no");
     expect.soft(await page.title(), path).toMatch(/enmirumbo/);
-    // Scenario: semantic structure
+    // Scenario: semantic structure. The panel's pages have no public footer.
+    const panel = /^\/admin(?:\/|$)/.test(new URL(page.url()).pathname);
     for (const landmark of ["banner", "main", "contentinfo"] as const) {
-      await expect.soft(page.getByRole(landmark), `${path} ${landmark}`).toHaveCount(1);
+      await expect
+        .soft(page.getByRole(landmark), `${path} ${landmark}`)
+        .toHaveCount(panel && landmark === "contentinfo" ? 0 : 1);
     }
     await expect.soft(page.locator("h1"), path).toHaveCount(1);
     // Scenario: header with the wordmark
@@ -121,12 +124,14 @@ test("every page is an es-MX document inside the layout, with its base metadata"
     // Scenario: footer with the legal links and no dead links (the crawl
     // follows them, so each one answers)
     const footer = page.getByRole("contentinfo");
-    await expect
-      .soft(footer.getByRole("link", { name: "Aviso de privacidad", exact: true }), path)
-      .toHaveAttribute("href", "/aviso-de-privacidad");
-    await expect
-      .soft(footer.getByRole("link", { name: "Términos y condiciones", exact: true }), path)
-      .toHaveAttribute("href", "/terminos");
+    if (!panel) {
+      await expect
+        .soft(footer.getByRole("link", { name: "Aviso de privacidad", exact: true }), path)
+        .toHaveAttribute("href", "/aviso-de-privacidad");
+      await expect
+        .soft(footer.getByRole("link", { name: "Términos y condiciones", exact: true }), path)
+        .toHaveAttribute("href", "/terminos");
+    }
     // Scenario: no client JS in the layout. Third-party scripts are not the
     // layout's (the analytics, docs/specs/base-layout.md), and a card's
     // Schema.org block is data, which no browser runs (public-directory,
@@ -156,6 +161,15 @@ test("every page is an es-MX document inside the layout, with its base metadata"
       await expect
         .soft(own, path)
         .toHaveAttribute("src", /^\/_astro\/RegistrationForm\.[^/]*\.js$/);
+    } else if (/^\/admin\/registros\/[^/]+\/borrar$/.test(new URL(page.url()).pathname)) {
+      // The deletion's confirmation script alone (base-layout, "Each page
+      // carries only the scripts it names, and each script only adds to what
+      // works without it (v2)").
+      await expect.soft(own, path).toHaveCount(1);
+      await expect.soft(own, path).toHaveAttribute("type", "module");
+      await expect
+        .soft(own, path)
+        .toHaveAttribute("src", /^\/_astro\/DeleteConfirmation\.[^/]*\.js$/);
     } else {
       await expect.soft(own, path).toHaveCount(0);
     }

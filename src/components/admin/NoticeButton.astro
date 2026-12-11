@@ -9,7 +9,7 @@
 // the panel's referrer policy sends WhatsApp no path. No client JavaScript.
 import { panelWhatsappLink } from "../../core/review/notices.ts";
 import { NOTIFY_BUTTON, unlinkedWhatsappText } from "../../core/review/texts.ts";
-import { PRIMARY_BUTTON } from "../../lib/buttons.ts";
+import Button from "../ui/Button.astro";
 
 interface Props {
   whatsapp: string;
@@ -23,14 +23,16 @@ const href = panelWhatsappLink(whatsapp, message);
 ---
 
 {href ? (
-  <a
+  <Button
     href={href}
     target="_blank"
     rel="noopener noreferrer"
-    class={`${PRIMARY_BUTTON} w-full px-4 text-base sm:w-auto`}
+    variant="whatsapp"
+    icon="whatsapp"
+    class="w-full sm:w-auto"
   >
     {label}
-  </a>
+  </Button>
 ) : (
   <p class="break-words text-ink-muted">{unlinkedWhatsappText(whatsapp)}</p>
 )}

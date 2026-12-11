@@ -1,6 +1,16 @@
 ---
-// The panel reuses the registration form without its public anti-bot fields.
+// The page of the panel's rectification, around the registration's form
+// (docs/specs/admin-review.md, "The admin can edit any card to serve the
+// rectification right (v2)" and "The rectification form keeps the edit
+// form's blocks and says what is logged (v2)"): "Volver al detalle", the
+// `h1` "Editar ficha", the note on what the save does and what the audit
+// log keeps, the warning of a waiting owner edit when there is one, the
+// card's current photo through `panelPhoto` (src/components/admin/
+// PanelPhoto.astro), and the registration's form in panel mode, without its
+// public anti-bot fields or consent.
 import RegistrationForm from "../RegistrationForm.astro";
+import Icon from "../ui/Icon.astro";
+import Notice from "../ui/Notice.astro";
 import PanelPhoto from "./PanelPhoto.astro";
 import type { RegistrationCatalogue } from "../../core/registration/catalogue.ts";
 import type {
@@ -8,7 +18,12 @@ import type {
   RegistrationErrors,
   GeneralError,
 } from "../../core/registration/submission.ts";
-import { RECTIFICATION_HEADING, RECTIFICATION_WARNING } from "../../core/review/texts.ts";
+import {
+  BACK_TO_DETAIL,
+  RECTIFICATION_HEADING,
+  RECTIFICATION_NOTE,
+  RECTIFICATION_WARNING,
+} from "../../core/review/texts.ts";
 interface Props {
   action: string;
   catalogue: RegistrationCatalogue;
@@ -24,21 +39,25 @@ interface Props {
 const { waiting, photoKey, detailHref, ...form } = Astro.props;
 ---
 
-<section class="flex flex-col gap-6 py-4">
+<section class="mx-auto flex w-full max-w-3xl flex-col gap-6 py-4">
   <a
     href={detailHref}
-    class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
+    class="inline-flex min-h-11 w-fit items-center gap-1 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
   >
-    Volver al detalle
+    <Icon name="previous" size="sm" />
+    {BACK_TO_DETAIL}
   </a>
-  <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{RECTIFICATION_HEADING}</h1>
+  <div class="flex flex-col gap-2">
+    <h1 class="font-display text-screen font-extrabold text-ink">{RECTIFICATION_HEADING}</h1>
+    <p class="text-large text-ink-muted">{RECTIFICATION_NOTE}</p>
+  </div>
   {waiting && (
-    <p role="status" class="rounded-lg border border-ink p-4 text-sm font-semibold text-ink">
-      {RECTIFICATION_WARNING}
-    </p>
+    <div role="status">
+      <Notice variant="warning" title={RECTIFICATION_WARNING} />
+    </div>
   )}
-  <div class="flex flex-col gap-1.5">
-    <p class="text-sm font-semibold">Foto actual</p>
+  <div class="flex flex-col gap-2">
+    <p class="text-label font-semibold text-ink">Foto actual</p>
     <PanelPhoto photoKey={photoKey} alt="Foto actual del negocio" />
   </div>
   <RegistrationForm {...form} mode="panel" turnstile={null} />

@@ -82,7 +82,7 @@ test("creates and edits a role, adds a user, assigns it in one municipality and 
     );
   });
   expect((await page.goto("/admin"))?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Registros por revisar");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Por revisar");
   await expect(page.getByRole("link", { name: "Usuarios", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Roles", exact: true })).toHaveCount(0);
   expect((await page.goto("/admin/usuarios"))?.status()).toBe(403);

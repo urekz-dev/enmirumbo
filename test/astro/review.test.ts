@@ -82,10 +82,10 @@ function visibleText(html: string): string {
       .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "")
       .replace(/<(\w+)\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, "")
       .replace(
-        /<\/?(?:p|div|h[1-6]|li|ul|a|span|article|nav|label|section|dl|dt|dd|button|form)\b[^>]*>/gi,
+        /<\/?(?:p|div|h[1-6]|li|ul|a|span|article|nav|label|section|dl|dt|dd|button|form|th|td|tr)\b(?:[^>"]|"[^"]*")*>/gi,
         "\n",
       )
-      .replace(/<[^>]+>/g, ""),
+      .replace(/<(?:[^>"]|"[^"]*")+>/g, ""),
   )
     .split("\n")
     .map((line) => line.trim())
@@ -116,8 +116,9 @@ const images = (html: string) => html.match(/<img\b[^>]*>/g) ?? [];
 
 /** Every element a person taps measures at least 44px, and nothing blocks the collapse at 390px. */
 function expectPhoneReady(html: string): void {
-  for (const a of anchors(html)) expect(a.tag, a.text).toMatch(/\bmin-h-11\b/);
-  for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button).toMatch(/\bmin-h-11\b/);
+  for (const a of anchors(html)) expect(a.tag, a.text).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
+  for (const button of html.match(/<button\b[^>]*>/g) ?? [])
+    expect(button).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
   expect(classesOf(html).flatMap(collapseProblems)).toEqual([]);
 }
 
@@ -130,6 +131,8 @@ const row = (overrides: Partial<QueueRow>): QueueRow => ({
   localityCode: "13069",
   timeZone: ZONE,
   name: "Plomería de Mentiras",
+  categoryName: "Servicios del hogar",
+  categorySlug: "servicios-del-hogar",
   zoneSlug: "huicalco",
   zoneName: "Huicalco",
   since: hoursAgo(3),
@@ -139,13 +142,24 @@ const row = (overrides: Partial<QueueRow>): QueueRow => ({
   ...overrides,
 });
 
+const reportedRow = (overrides: Partial<ReportedBusiness>): ReportedBusiness => ({
+  businessId: "dddddddddd",
+  localityCode: "13069",
+  name: "Reportado",
+  pending: 1,
+  oldest: hoursAgo(5),
+  ...overrides,
+});
+
+const ALL_SECTIONS = { registrations: true, edits: true, reports: true };
+
 interface QueueProps {
   rows?: QueueRow[];
   reported?: ReportedBusiness[];
+  sections?: { registrations: boolean; edits: boolean; reports: boolean };
   localityFilter?: { text: string; href: string; current: boolean }[];
   localityNames?: Map<string, string> | null;
   listHref?: string | null;
-  auditLogHref?: string | null;
 }
 
 function renderQueue(props: QueueProps = {}) {
@@ -154,6 +168,7 @@ function renderQueue(props: QueueProps = {}) {
       rows: [],
       reported: [],
       now: NOW,
+      sections: ALL_SECTIONS,
       localityFilter: [],
       localityFilterLabel: "Filtrar por municipio",
       localityNames: null,
@@ -163,8 +178,17 @@ function renderQueue(props: QueueProps = {}) {
   });
 }
 
+/** The summary's card of `key`, as its text, or null when it is not shown. */
+function summaryCard(html: string, key: string): { text: string; late: boolean } | null {
+  const match = new RegExp(`<li\\b[^>]*data-testid="summary-${key}"[^>]*>([\\s\\S]*?)</li>`).exec(
+    html,
+  );
+  if (match === null) return null;
+  return { text: visibleText(match[1] ?? ""), late: /data-late="true"/.test(match[0]) };
+}
+
 describe("Review queue with the pending registrations, oldest first", () => {
-  it("rows in the order given, each labelled in words, with its name, zone, wait and Revisar to its detail", async () => {
+  it("rows in the order given, each labelled in words, with its name, category, zone, wait and Revisar to its detail", async () => {
     const html = await renderQueue({
       rows: [
         row({ businessId: "aaaaaaaaaa", name: "Alta Vieja", since: hoursAgo(72), overdue: true }),
@@ -173,6 +197,7 @@ describe("Review queue with the pending registrations, oldest first", () => {
           businessId: "bbbbbbbbbb",
           editId: 42,
           name: "Cambios de Tacos",
+          categoryName: "Restaurantes y fondas",
           zoneSlug: null,
           zoneName: "Rinconada del Venado",
           since: hoursAgo(26),
@@ -182,15 +207,24 @@ describe("Review queue with the pending registrations, oldest first", () => {
     });
     const text = visibleText(html);
 
-    expect(text).toContain("Registros por revisar");
-    expect(html).toMatch(/<h1\b[^>]*>Registros por revisar<\/h1>/);
+    expect(html).toMatch(/<h1\b[^>]*>Por revisar<\/h1>/);
+    expect(text).toContain(
+      "Por revisar\nLo más antiguo va primero. La meta es no pasar de 48 horas.",
+    );
+    expect(html).toMatch(/<h2\b[^>]*>Pendientes<\/h2>/);
     const order = ["Alta Vieja", "Cambios de Tacos", "Alta Nueva"].map((name) =>
       text.indexOf(name),
     );
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(text).toContain("Alta Vieja\nHuicalco\nHace 3 días\nAlta nueva\nLleva más de 48 horas");
-    expect(text).toContain("Cambios de Tacos\nRinconada del Venado\nHace 26 horas\nEdición");
-    expect(text).toContain("Alta Nueva\nHuicalco\nHace menos de una hora\nAlta nueva");
+    expect(text).toContain(
+      "Alta Vieja\nServicios del hogar · Huicalco · Hace 3 días\nAlta nueva\nLleva más de 48 horas\nRevisar",
+    );
+    expect(text).toContain(
+      "Cambios de Tacos\nRestaurantes y fondas · Rinconada del Venado · Hace 26 horas\nEdición\nRevisar",
+    );
+    expect(text).toContain(
+      "Alta Nueva\nServicios del hogar · Huicalco · Hace menos de una hora\nAlta nueva\nRevisar",
+    );
     expect(
       linksNamed(html, "Revisar").map((a) => [a.href, attribute(a.tag, "aria-label")]),
     ).toEqual([
@@ -198,14 +232,21 @@ describe("Review queue with the pending registrations, oldest first", () => {
       ["/admin/ediciones/42", "Revisar: Cambios de Tacos"],
       ["/admin/registros/cccccccccc", "Revisar: Alta Nueva"],
     ]);
+    // "Revisar" is the primary button, and the initials are decorative.
+    for (const link of linksNamed(html, "Revisar")) expect(link.tag).toMatch(/\bbg-brand\b/);
+    expect(html).toMatch(/<span\b[^>]*aria-hidden="true"[^>]*>AV<\/span>/);
   });
 
-  it("an empty queue says so instead of an empty list", async () => {
-    const text = visibleText(await renderQueue());
+  it("an empty queue says Todo al día instead of a summary and an empty list", async () => {
+    const html = await renderQueue();
+    const text = visibleText(html);
 
-    expect(text).toContain("No hay registros esperando. Todo al día.");
+    expect(text).toContain("Todo al día\nNo hay registros esperando.");
+    expect(html).toMatch(/<h2\b[^>]*>Todo al día<\/h2>/);
+    expect(text).not.toContain("Pendientes");
+    expect(text).not.toContain("Registros nuevos");
     expect(text).not.toContain("Negocios reportados");
-    expect(text).not.toMatch(/reporte|48 horas/);
+    expect(text).not.toMatch(/reporte|más de 48 horas/);
   });
 
   it("a card back from an unpublishing carries its label", async () => {
@@ -222,18 +263,16 @@ describe("Review queue with the pending registrations, oldest first", () => {
     expect(linksNamed(await renderQueue({ listHref: null }), "Ver todos los negocios")).toEqual([]);
   });
 
-  it("the queue has its entry to the bitácora, and none without the permission", async () => {
-    const html = await renderQueue({ auditLogHref: "/admin/bitacora" });
-    expect(linksNamed(html, "Ver la bitácora").map((a) => a.href)).toEqual(["/admin/bitacora"]);
-    expect(linksNamed(await renderQueue({ auditLogHref: null }), "Ver la bitácora")).toEqual([]);
+  it("the zones and the audit log are reached from the navigation, not from the queue", async () => {
+    const text = visibleText(await renderQueue({ rows: [row({})] }));
+    expect(text).not.toContain("Ver la bitácora");
+    expect(text).not.toContain("Administrar colonias");
   });
 
   it("offers nothing but links: no form or button, and every link measures 44px", async () => {
     const html = await renderQueue({
       rows: [row({}), row({ kind: "edit", editId: 7, overdue: true })],
-      reported: [
-        { businessId: "dddddddddd", localityCode: "13069", name: "Reportado", pending: 2 },
-      ],
+      reported: [reportedRow({ pending: 2 })],
     });
 
     expect(html).not.toMatch(/<form\b|<button\b|<script\b/);
@@ -242,27 +281,71 @@ describe("Review queue with the pending registrations, oldest first", () => {
 });
 
 describe("Visible indicator for registrations waiting more than 48 hours", () => {
-  it("each overdue row says it in words, and the queue counts them", async () => {
+  it("each overdue row says it in words, with its clock decorative, and none without overdue rows", async () => {
+    const html = await renderQueue({ rows: [row({ overdue: true, since: hoursAgo(50) })] });
+    expect(visibleText(html)).toContain("Alta nueva\nLleva más de 48 horas");
+    expect(visibleText(await renderQueue({ rows: [row({})] }))).not.toContain("más de 48 horas");
+  });
+});
+
+describe("The queue opens with a summary of what waits and how much is late (v2)", () => {
+  it("a late registration: its card says 1 and that 1 is late, with a wine border; the others are on time", async () => {
+    const html = await renderQueue({
+      rows: [row({ name: "Barbería Vieja", since: hoursAgo(50), overdue: true })],
+    });
+
+    expect(summaryCard(html, "registrations")).toEqual({
+      text: "Registros nuevos\n1\n1 lleva más de 48 horas",
+      late: true,
+    });
+    expect(summaryCard(html, "edits")).toEqual({
+      text: "Cambios de dueños\n0\nAl día",
+      late: false,
+    });
+    expect(summaryCard(html, "reports")).toEqual({
+      text: "Reportes de vecinos\n0\nAl día",
+      late: false,
+    });
+    expect(html).toMatch(/data-testid="summary-registrations"[^>]*data-late="true"/);
+    expect(
+      /<li\b[^>]*class="([^"]*)"[^>]*data-testid="summary-registrations"/.exec(html)?.[1],
+    ).toMatch(/\bborder-brand\b/);
+    expect(visibleText(html)).toContain("Alta nueva\nLleva más de 48 horas\nRevisar");
+  });
+
+  it("each card counts its section, a reported business by its oldest report, and says how many are late, in the plural", async () => {
     const html = await renderQueue({
       rows: [
         row({ overdue: true, since: hoursAgo(50) }),
+        row({ businessId: "aaaaaaaaaa", overdue: true, since: hoursAgo(60) }),
         row({ kind: "edit", editId: 3, overdue: true, since: hoursAgo(49) }),
-        row({ since: hoursAgo(3) }),
+        row({ kind: "edit", editId: 4, since: hoursAgo(3) }),
+      ],
+      reported: [
+        reportedRow({ oldest: hoursAgo(49) }),
+        reportedRow({ businessId: "eeeeeeeeee", oldest: hoursAgo(2) }),
       ],
     });
-    const text = visibleText(html);
 
-    expect(text).toContain("2 registros llevan más de 48 horas esperando.");
-    expect(text.match(/Lleva más de 48 horas/g)).toHaveLength(2);
-    // The clock is decorative; the text says it.
-    expect(html).toMatch(/<span aria-hidden="true">⏰<\/span>/);
+    expect(summaryCard(html, "registrations")?.text).toBe(
+      "Registros nuevos\n2\n2 llevan más de 48 horas",
+    );
+    expect(summaryCard(html, "edits")?.text).toBe("Cambios de dueños\n2\n1 lleva más de 48 horas");
+    expect(summaryCard(html, "reports")?.text).toBe(
+      "Reportes de vecinos\n2\n1 lleva más de 48 horas",
+    );
+    expect(visibleText(html).match(/Lleva más de 48 horas/g)).toHaveLength(4);
   });
 
-  it("one overdue row, in the singular, and none without overdue rows", async () => {
-    expect(visibleText(await renderQueue({ rows: [row({ overdue: true })] }))).toContain(
-      "1 registro lleva más de 48 horas esperando.",
-    );
-    expect(visibleText(await renderQueue({ rows: [row({})] }))).not.toContain("48 horas");
+  it("a user who only attends reports sees only its card", async () => {
+    const html = await renderQueue({
+      reported: [reportedRow({})],
+      sections: { registrations: false, edits: false, reports: true },
+    });
+
+    expect(summaryCard(html, "registrations")).toBeNull();
+    expect(summaryCard(html, "edits")).toBeNull();
+    expect(summaryCard(html, "reports")?.text).toBe("Reportes de vecinos\n1\nAl día");
   });
 });
 
@@ -271,15 +354,15 @@ describe("The queue tells which businesses have unattended reports", () => {
     const html = await renderQueue({
       rows: [row({ name: "En Revisión" })],
       reported: [
-        { businessId: "eeeeeeeeee", localityCode: "13069", name: "Tres Reportes", pending: 3 },
-        { businessId: "ffffffffff", localityCode: "13069", name: "Un Reporte", pending: 1 },
+        reportedRow({ businessId: "eeeeeeeeee", name: "Tres Reportes", pending: 3 }),
+        reportedRow({ businessId: "ffffffffff", name: "Un Reporte", pending: 1 }),
       ],
     });
     const text = visibleText(html);
 
     expect(text.indexOf("Negocios reportados")).toBeGreaterThan(text.indexOf("En Revisión"));
     expect(text).toContain(
-      "Negocios reportados\n2 negocios tienen reportes sin atender.\nTres Reportes\n3 reportes sin atender\nVer reportes\nUn Reporte\n1 reporte sin atender\nVer reportes",
+      "Negocios reportados\n2 negocios tienen reportes sin atender.\nTres Reportes\n3 reportes sin atender · Hace 5 horas\nVer reportes\nUn Reporte\n1 reporte sin atender · Hace 5 horas\nVer reportes",
     );
     expect(linksNamed(html, "Ver reportes").map((a) => a.href)).toEqual([
       "/admin/registros/eeeeeeeeee",
@@ -287,14 +370,12 @@ describe("The queue tells which businesses have unattended reports", () => {
     ]);
   });
 
-  it("one reported card, in the singular; with none the empty queue keeps its text alone", async () => {
+  it("one reported card, in the singular, without the empty state", async () => {
     const text = visibleText(
-      await renderQueue({
-        reported: [{ businessId: "eeeeeeeeee", localityCode: "13069", name: "Solo", pending: 1 }],
-      }),
+      await renderQueue({ reported: [reportedRow({ businessId: "eeeeeeeeee", name: "Solo" })] }),
     );
 
-    expect(text).toContain("No hay registros esperando. Todo al día.");
+    expect(text).not.toContain("Todo al día");
     expect(text).toContain("1 negocio tiene reportes sin atender.");
   });
 });
@@ -325,7 +406,9 @@ describe("The panel filters by locality, and the filter is hidden while there is
       ["Pueblo Uno, Estado de prueba 92", "/admin?localidad=92001", ""],
       ["Tizayuca, Hidalgo", "/admin?localidad=13069", ""],
     ]);
-    expect(visibleText(html)).toContain("Huicalco\nTizayuca, Hidalgo\nHace 3 horas");
+    expect(visibleText(html)).toContain(
+      "Servicios del hogar · Huicalco · Tizayuca, Hidalgo · Hace 3 horas",
+    );
     expectPhoneReady(html);
   });
 });
@@ -355,7 +438,14 @@ function renderList(
 ) {
   return container.renderToString(BusinessesList, {
     props: {
-      list: { rows: [], total: 0, pages: 1, beyond: false, ...list },
+      list: {
+        rows: [],
+        total: 0,
+        pages: 1,
+        beyond: false,
+        counts: { all: list.total ?? 0, in_review: 0, published: 0, rejected: 0 },
+        ...list,
+      },
       view: { ...VIEW, ...view },
       localityFilter: [],
       localityFilterLabel: "Filtrar por municipio",
@@ -366,7 +456,7 @@ function renderList(
 }
 
 describe("'Todos los negocios' view with the status in sight and an entry to the detail", () => {
-  it("each row: name, zone, its registration date in its locality, its status in words and Ver detalle", async () => {
+  it("each row of the table: name, zone, its registration date in its locality, its status in words and Ver", async () => {
     const html = await renderList({
       rows: [
         listRow({ id: "aaaaaaaaaa", name: "Recién Llegada", status: "in_review" }),
@@ -380,24 +470,22 @@ describe("'Todos los negocios' view with the status in sight and an entry to the
 
     expect(html).toMatch(/<h1\b[^>]*>Todos los negocios<\/h1>/);
     expect(text).toContain("4 negocios en esta lista");
+    expect(text).toContain("Negocio\nSe registró\nEstado\nAcción");
+    expect(text).toContain("Recién Llegada\nHuicalco\n3 de septiembre de 2026\nEn revisión\nVer");
+    expect(text).toContain("Publicada\nHuicalco\n3 de septiembre de 2026\nPublicado\nVer");
+    expect(text).toContain("Rechazada\nHuicalco\n3 de septiembre de 2026\nRechazado\nVer");
     expect(text).toContain(
-      "Recién Llegada\nHuicalco\nSe registró el 3 de septiembre de 2026\nEn revisión",
+      "Despublicada\nHuicalco\n3 de septiembre de 2026\nEn revisión\nYa estaba publicada, la despublicaste\nVer",
     );
-    expect(text).toContain(
-      "Publicada\nHuicalco\nSe registró el 3 de septiembre de 2026\nPublicado",
-    );
-    expect(text).toContain(
-      "Rechazada\nHuicalco\nSe registró el 3 de septiembre de 2026\nRechazado",
-    );
-    expect(text).toContain(
-      "Despublicada\nHuicalco\nSe registró el 3 de septiembre de 2026\nEn revisión\nYa estaba publicada, la despublicaste",
-    );
-    expect(linksNamed(html, "Ver detalle").map((a) => a.href)).toEqual([
-      "/admin/registros/aaaaaaaaaa",
-      "/admin/registros/bbbbbbbbbb",
-      "/admin/registros/cccccccccc",
-      "/admin/registros/dddddddddd",
+    expect(linksNamed(html, "Ver").map((a) => [a.href, attribute(a.tag, "aria-label")])).toEqual([
+      ["/admin/registros/aaaaaaaaaa", "Ver detalle de Recién Llegada"],
+      ["/admin/registros/bbbbbbbbbb", "Ver detalle de Publicada"],
+      ["/admin/registros/cccccccccc", "Ver detalle de Rechazada"],
+      ["/admin/registros/dddddddddd", "Ver detalle de Despublicada"],
     ]);
+    // A table with a header per column and per row, in a box that scrolls on a phone.
+    expect(html).toMatch(/<th\b[^>]*scope="row"/);
+    expect(html).toMatch(/role="region"[^>]*tabindex="0"|tabindex="0"[^>]*role="region"/);
   });
 
   it("an empty database says so, with no rows", async () => {
@@ -437,25 +525,31 @@ describe("'Todos los negocios' view with the status in sight and an entry to the
 });
 
 describe("The listing is filtered by status without leaving the view", () => {
-  it("the four options are links of the query, the chosen one marked, each back to the first page", async () => {
+  it("the four options are links of the query with their counts, the chosen one marked, each back to the first page", async () => {
     const html = await renderList(
-      { rows: [listRow({})], total: 60, pages: 3 },
+      {
+        rows: [listRow({})],
+        total: 60,
+        pages: 3,
+        counts: { all: 75, in_review: 10, published: 60, rejected: 5 },
+      },
       { status: "published", page: 2 },
     );
-    const options = ["Todos", "En revisión", "Publicados", "Rechazados"].map(
+    const options = ["Todos\n75", "En revisión\n10", "Publicados\n60", "Rechazados\n5"].map(
       (text) => linksNamed(html, text)[0]!,
     );
 
     expect(visibleText(html)).toContain("Filtrar por estado");
     expect(options.map((a) => [a.text, a.href, attribute(a.tag, "aria-current")])).toEqual([
-      ["Todos", "/admin/negocios", ""],
-      ["En revisión", "/admin/negocios?estado=en-revision", ""],
-      ["Publicados", "/admin/negocios?estado=publicados", "true"],
-      ["Rechazados", "/admin/negocios?estado=rechazados", ""],
+      ["Todos\n75", "/admin/negocios", ""],
+      ["En revisión\n10", "/admin/negocios?estado=en-revision", ""],
+      ["Publicados\n60", "/admin/negocios?estado=publicados", "true"],
+      ["Rechazados\n5", "/admin/negocios?estado=rechazados", ""],
     ]);
-    // Marked in words for screen readers and drawn thicker and in bold, not only coloured.
-    expect(options[2]!.tag).toMatch(/\bborder-2\b/);
+    // Marked in words for screen readers, with a check and in bold, not only coloured.
     expect(options[2]!.tag).toMatch(/\bfont-bold\b/);
+    expect(options[1]!.tag).not.toMatch(/\bfont-bold\b/);
+    expect(html.match(/<a\b[^>]*aria-current="true"[^>]*>\s*<svg\b/g)).toHaveLength(1);
   });
 
   it("a filter without results says so and keeps the other filters in sight", async () => {
@@ -463,8 +557,8 @@ describe("The listing is filtered by status without leaving the view", () => {
 
     expect(visibleText(html)).toContain("No hay negocios con ese estado.");
     expect(visibleText(html)).not.toContain("Todavía no hay negocios registrados.");
-    expect(linksNamed(html, "Todos")).toHaveLength(1);
-    expect(linksNamed(html, "Publicados")).toHaveLength(1);
+    expect(anchors(html).filter((a) => a.text.startsWith("Todos"))).toHaveLength(1);
+    expect(anchors(html).filter((a) => a.text.startsWith("Publicados"))).toHaveLength(1);
   });
 
   it("the addresses of the screen carry only the filters, the search and the page, never a card's data", async () => {
@@ -538,7 +632,7 @@ describe("The listing is cut into pages and does not degrade when there are many
     const many = await renderList({ rows, total: 500, pages: 20 });
 
     expect(Math.abs(few.length - many.length)).toBeLessThan(20);
-    expect(linksNamed(many, "Ver detalle")).toHaveLength(25);
+    expect(linksNamed(many, "Ver")).toHaveLength(25);
   });
 });
 
@@ -563,7 +657,7 @@ describe("The listing searches by name or WhatsApp (v2)", () => {
       "/admin/negocios?localidad=13069&estado=publicados",
     ]);
     // The filters keep the search.
-    expect(linksNamed(html, "Rechazados")[0]?.href).toBe(
+    expect(anchors(html).find((a) => a.text.startsWith("Rechazados"))?.href).toBe(
       "/admin/negocios?localidad=13069&estado=rechazados&q=tacos",
     );
   });
@@ -593,7 +687,9 @@ const REGISTRATION: Registration = {
   localityName: "Tizayuca",
   timeZone: ZONE,
   name: "Plomería Completa de Mentiras",
+  categoryId: 1,
   categoryName: "Servicios del hogar",
+  categorySlug: "servicios-del-hogar",
   whatsapp: "7719990101",
   zoneSlug: "huicalco",
   zoneName: "Huicalco",
@@ -637,6 +733,7 @@ function renderRegistration(
       auditEntries,
       now: NOW,
       queueHref: "/admin",
+      listHref: "/admin/negocios",
     },
   });
 }
@@ -647,8 +744,14 @@ describe("Registration detail with all the captured data, only inside the panel"
     const text = visibleText(html);
 
     expect(html).toMatch(/<h1\b[^>]*>Plomería Completa de Mentiras<\/h1>/);
+    // The header: the name, its status in words, and "<categoría> · <origen>".
+    expect(text).toContain(
+      "Volver a todos los negocios\nPlomería Completa de Mentiras\nPublicado\nServicios del hogar · Lo sembramos nosotros\nLo que verá el público",
+    );
+    expect(linksNamed(html, "Volver a todos los negocios").map((a) => a.href)).toEqual([
+      "/admin/negocios",
+    ]);
     for (const line of [
-      "Servicios del hogar",
       "Foto del negocio",
       "WhatsApp\n7719990101",
       "Código postal\n43808",
@@ -659,9 +762,7 @@ describe("Registration detail with all the captured data, only inside the panel"
       "Dirección o referencias\nJunto a la primaria",
       "Horario\nLunes a sábado de 9 a 6",
       "Página que registró\nhttps://facebook.com/plomeria-de-mentiras",
-      "Datos internos del panel",
-      "Estado\nPublicado",
-      "Origen\nLo sembramos nosotros",
+      "Solo para el panel",
       "Fecha de registro\n3 de septiembre de 2026, 23:30",
       "Consentimiento del aviso de privacidad\n3 de septiembre de 2026 (versión 1)",
       "Fecha de publicación\n5 de septiembre de 2026, 10:00",
@@ -703,8 +804,13 @@ describe("Registration detail with all the captured data, only inside the panel"
       "Código postal\nNo capturado",
     );
     expect(text).toContain("¿Hace entregas o va a domicilio?\nNo");
-    expect(text).toContain("Estado\nEn revisión");
-    expect(text).toContain("Origen\nSe registró solo");
+    expect(text).toContain(
+      "Volver a la cola\nPlomería Completa de Mentiras\nEn revisión\nServicios del hogar · Se registró solo",
+    );
+    // The wait of more than 48 hours is said in words, in the error colour.
+    expect(text).toContain(
+      "Fecha de registro\n3 de septiembre de 2026, 23:30 · hace 6 días · lleva más de 48 horas",
+    );
     expect(text).not.toMatch(/Fecha de publicación|enlace de gestión/);
   });
 
@@ -748,7 +854,7 @@ describe("Registration detail with all the captured data, only inside the panel"
         rejectionReason: "No pudimos confirmar el número",
       }),
     );
-    expect(rejected).toContain("Estado\nRechazado");
+    expect(rejected).toContain("Plomería Completa de Mentiras\nRechazado");
     expect(rejected).toContain("Fecha de rechazo\n6 de septiembre de 2026, 09:00");
     expect(rejected).toContain("Motivo del rechazo\nNo pudimos confirmar el número");
   });
@@ -1099,9 +1205,11 @@ const CATALOGUE: ApprovalCatalogue = {
     },
     { id: 12, slug: "nacozari", displayName: "Nacozari", hidden: true },
   ],
+  known: new Set(["plomeria", "electricidad", "carpinteria", "albanileria"]),
 };
 
 interface ApproveProps {
+  catalogue?: ApprovalCatalogue;
   draft?: Partial<ApprovalDraft>;
   errors?: ApprovalErrors;
   needsZone?: boolean;
@@ -1112,7 +1220,7 @@ function renderApprove(props: ApproveProps = {}) {
   return container.renderToString(ApproveForm, {
     props: {
       action: "?_action=admin.approve",
-      catalogue: CATALOGUE,
+      catalogue: props.catalogue ?? CATALOGUE,
       draft: { trades: [], zone: "", origin: "organic", ...props.draft },
       errors: props.errors ?? {},
       needsZone: props.needsZone ?? false,
@@ -1158,7 +1266,7 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
     expectPhoneReady(html);
     // Every trade and origin is tapped through its label, at least 44px tall.
     for (const label of html.match(/<label\b[^>]*>(?=\s*<input)/g) ?? []) {
-      expect(label).toMatch(/\bmin-h-11\b/);
+      expect(label).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
     }
   });
 
@@ -1203,7 +1311,29 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
     ]);
     expect(checkedValues(html, "radio")).toEqual(["seeded"]);
     expect(html).toMatch(/<option\b[^>]*value="el-carmen-fraccionamiento"[^>]*selected/);
-    expect(html.match(/role="alert"/g)).toHaveLength(2);
+    // The trades' error is announced; the zone's is named by its select.
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    const [select = ""] = html.match(/<select\b[^>]*>/) ?? [];
+    expect(attribute(select, "aria-invalid")).toBe("true");
+    expect(attribute(select, "aria-describedby")).toContain("approve-zone-error");
+    expect(html).toMatch(/id="approve-zone-error"[^>]*>[\s\S]*?Elige la colonia de este negocio/);
+  });
+
+  it("a trade of another category posted by hand comes back with its own error", async () => {
+    const text = visibleText(await renderApprove({ errors: { trades: "other-category" } }));
+    expect(text).toContain("Elige giros de la categoría de este negocio");
+  });
+
+  it("a trade of another category the card already has is offered marked", async () => {
+    const html = await renderApprove({
+      catalogue: {
+        ...CATALOGUE,
+        trades: [...CATALOGUE.trades, { id: 99, slug: "unas", name: "Uñas", otherCategory: true }],
+      },
+      draft: { trades: ["unas"] },
+    });
+    expect(visibleText(html)).toContain("Uñas (de otra categoría)");
+    expect(checkedValues(html, "checkbox")).toEqual(["unas"]);
   });
 
   it("with every trade unticked, the form comes back with none ticked", async () => {
@@ -1242,7 +1372,7 @@ describe("Rejecting requires a reason, stores it with its date and offers to not
     const [textarea = ""] = html.match(/<textarea\b[^>]*>/) ?? [];
     expect(attribute(textarea, "name")).toBe("motivo");
     expect(textarea).not.toMatch(/maxlength|required/);
-    expect(html).toMatch(/<button\b[^>]*type="submit"[^>]*>\s*Rechazar\s*<\/button>/);
+    expect(html).toMatch(/<button\b[^>]*type="submit"[^>]*>\s*Rechazar registro\s*<\/button>/);
     expectPhoneReady(html);
   });
 
@@ -1350,7 +1480,10 @@ describe("A transition is only applied to a registration that is still in review
 });
 
 describe("The detail offers the actions that correspond to the status, with the context in sight", () => {
-  it("the actions go after the data, the reports and the verification button", async () => {
+  // admin-review, "The detail of a card separates what the public will see
+  // from what only the panel sees (v2)": the data, then the actions of its
+  // status, then "Contacto y edición", then "Acción irreversible".
+  it("the actions go after the data and the reports, and contact and the irreversible action last", async () => {
     const html = await container.renderToString(RegistrationDetail, {
       props: {
         detail: { ...REGISTRATION, status: "in_review" },
@@ -1359,13 +1492,36 @@ describe("The detail offers the actions that correspond to the status, with the 
         now: NOW,
         queueHref: "/admin",
       },
-      slots: { default: '<form data-testid="approve-form"></form>' },
+      slots: {
+        default: '<form data-testid="approve-form"></form>',
+        irreversible: '<section data-testid="delete-control"></section>',
+      },
     });
     const at = (needle: string) => html.indexOf(needle);
 
-    expect(at("Reportes sin atender")).toBeGreaterThan(at("Datos internos del panel"));
-    expect(at("Escribirle por WhatsApp")).toBeGreaterThan(at("Reportes sin atender"));
-    expect(at('data-testid="approve-form"')).toBeGreaterThan(at("Escribirle por WhatsApp"));
+    expect(at("Solo para el panel")).toBeGreaterThan(at("Lo que verá el público"));
+    expect(at("Reportes sin atender")).toBeGreaterThan(at("Solo para el panel"));
+    expect(at('data-testid="approve-form"')).toBeGreaterThan(at("Reportes sin atender"));
+    expect(at("Escribirle por WhatsApp")).toBeGreaterThan(at('data-testid="approve-form"'));
+    expect(at('data-testid="delete-control"')).toBeGreaterThan(at("Escribirle por WhatsApp"));
+    // Two columns from a desktop width; stacked, in this order, on a phone.
+    expect(html).toMatch(/class="grid min-w-0 grid-cols-1 [^"]*lg:grid-cols-/);
+  });
+
+  it("a rejected card says when its data delete themselves: the local day of the rejection plus 90 days", async () => {
+    const text = visibleText(
+      await renderRegistration({
+        status: "rejected",
+        // 27 November 2026 in Tizayuca (21:00 local, already the 28th in UTC).
+        rejectedAt: new Date("2026-11-28T03:00:00Z"),
+        rejectionReason: "No pudimos confirmar el número",
+      }),
+    );
+    expect(text).toContain(
+      "Si el dueño corrige y vuelve a enviar, regresa a la cola. Si no, sus datos se borran solos el 25 de febrero de 2027.",
+    );
+    expect(text).toContain("Volver a todos los negocios");
+    expect(visibleText(await renderRegistration())).not.toContain("se borran solos");
   });
 });
 
@@ -1374,7 +1530,7 @@ describe("The queue labels the resubmission of a rejected card, and its detail s
     const text = visibleText(
       await renderQueue({ rows: [row({ name: "Corregida", resubmitted: true })] }),
     );
-    expect(text).toContain("Corregida\nHuicalco\nHace 3 horas\nReenvío");
+    expect(text).toContain("Corregida\nServicios del hogar · Huicalco · Hace 3 horas\nReenvío");
     expect(text).not.toContain("Alta nueva");
   });
 
@@ -1409,10 +1565,13 @@ it("offers rectification and the data copy only with links authorized by its pag
     },
   });
   expect(linksNamed(html, "Editar ficha")[0]?.href).toBe("/admin/registros/b5q68b2e72/editar");
-  expect(linksNamed(html, "Mandar copia de sus datos por WhatsApp")[0]?.href).toBe(copyHref);
+  expect(linksNamed(html, "Mandarle copia de sus datos por WhatsApp")[0]?.href).toBe(copyHref);
+  expect(visibleText(html)).toContain(
+    "Contacto y edición\nEscribirle por WhatsApp\nEditar ficha\nMandarle copia de sus datos por WhatsApp",
+  );
   const without = await renderRegistration();
   expect(linksNamed(without, "Editar ficha")).toEqual([]);
-  expect(linksNamed(without, "Mandar copia de sus datos por WhatsApp")).toEqual([]);
+  expect(linksNamed(without, "Mandarle copia de sus datos por WhatsApp")).toEqual([]);
 });
 
 // ---------------------------------------------------------------- the audit log
@@ -1645,7 +1804,11 @@ describe("The panel shows the audit log, read-only (v2)", () => {
     expect(text).toContain("Despublicación");
     expect(text).toContain("Publicado");
     expect(text).toContain("aaaaaaaaaa");
-    expect(linksNamed(detail, "Volver a la cola").map((a) => a.href)).toEqual(["/admin"]);
+    // Published: the way back is to the list, whatever the admin came from.
+    expect(linksNamed(detail, "Volver a todos los negocios").map((a) => a.href)).toEqual([
+      "/admin/negocios",
+    ]);
+    expect(linksNamed(detail, "Volver a la cola")).toEqual([]);
 
     expect(visibleText(await renderRegistration())).not.toContain("Bitácora de esta ficha");
     expect(visibleText(await renderRegistration({}, [], "Huicalco", []))).not.toContain(
