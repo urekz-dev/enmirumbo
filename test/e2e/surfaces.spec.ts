@@ -32,8 +32,12 @@ const START = [
   "/hidalgo/tizayuca/reportar/gracias?negocio=b5q68b2e72",
   "/hidalgo/tizayuca/registro/gracias",
 ];
-/** Includes the editor linked by every panel card, with two localities. */
-const MAX_PAGES = 200;
+/**
+ * Includes the editor linked by every panel card, with two localities, and
+ * each list's "Solo a domicilio" variant (public-directory), which roughly
+ * doubles the lists.
+ */
+const MAX_PAGES = 400;
 
 /** The paths of the sitemap. */
 async function sitemapPaths(page: Page): Promise<string[]> {

@@ -334,7 +334,8 @@ test.describe("The home of a locality lives under it and names it from the recor
     const hrefs = await main
       .getByRole("link")
       .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
-    expect(hrefs).toHaveLength(10);
+    // Three "Por ejemplo:" searches, eight categories, the sports block and the registration.
+    expect(hrefs).toHaveLength(13);
     expect(hrefs.filter((href) => !href.startsWith(`${SECOND}/`))).toEqual([]);
     expect(hrefs.slice(-2)).toEqual([
       `${SECOND}/clubes-y-escuelas-deportivas`,
