@@ -26,6 +26,12 @@ Amended on 2026-10-18 (EMR-42), by decision of the product owner:
 - The test keys count only on the local Worker, where they are emulated without network; no deployed environment accepts the dummy token, and the deploy refuses a site key that is not a real one.
 - The daily registrations threshold is a column of each locality, 20 by default. The hourly job alerts once per local day per locality, keeping the day of the last alert in the locality, and until the email to the admin arrives (EMR-55) the alert is a structured line in the Worker log.
 
+Amended on 2026-12-14 (EMR-58), by decision of the product owner:
+
+- A WAF rate-limiting rule at the edge complements the application's per-IP quotas. Managed in Cloudflare on the shared `enmirumbo.com` zone, outside this repository, its expression is `http.request.uri.path wildcard "/*/*/buscar"`. It counts per IP and data center over 10 seconds; more than 20 requests blocks that IP for 10 seconds across dev, stage and production. This uses the Free plan's one rule.
+- Cloudflare retains security events including the IP for up to 31 days. The reviewed notice discloses this separately from the application's keyed counters, which remain in memory with windows of at most an hour.
+- Bot Fight Mode stays off: its JavaScript detections cannot be disabled or skipped on Free and conflict with the content security policy and the public site working without JavaScript.
+
 ## Consequences
 
 The forms require JavaScript; the page says so when it is missing. The privacy notice references Cloudflare's Turnstile privacy addendum. The test keys allow local and CI runs without network.

@@ -121,7 +121,7 @@ async function fillRequired(page: Page, whatsapp: string, name = "Fotos de Prueb
   await byLabel(page, "¿En qué colonia estás?").selectOption({ label: "Huicalco" });
   await byLabel(
     page,
-    "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.",
+    "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.",
   ).setChecked(true);
 }
 
@@ -225,7 +225,7 @@ test.describe("Registering with a photo", () => {
     await byLabel(page, "Tu WhatsApp (10 dígitos)").fill("7719993003");
     await byLabel(
       page,
-      "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.",
+      "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.",
     ).setChecked(true);
     await photoField(page).setInputFiles({
       name: "foto.webp",

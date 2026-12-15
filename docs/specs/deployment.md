@@ -684,6 +684,17 @@ The privacy notice says the IP is turned into a code with a secret key and that 
 - **WHEN** two addresses of the same IPv6 /64 search
 - **THEN** they share one counter, while an address of another /64 has its own
 
+### Requirement: A zone rule limits search at the edge
+
+Added on 2026-12-14 (EMR-58), complementing ADR 0012. Like the `www` Redirect Rule, this WAF rate-limiting rule MUST be managed in Cloudflare on the `enmirumbo.com` zone, outside this repository. The expression MUST be `http.request.uri.path wildcard "/*/*/buscar"`, counting per IP and data center over 10 seconds (the Free plan's characteristics). More than 20 requests MUST block that IP for 10 seconds. It MUST apply to `dev`, `stage` and `prod`, which share the zone, and use the single rate-limiting rule available on Free. The application quotas remain in place. Cloudflare retains security events, with the IP, for up to 31 days; the published notice MUST disclose this.
+
+Bot Fight Mode MUST stay off: its JavaScript detections cannot be disabled or skipped on Free and conflict with both the content security policy and the public site working without JavaScript.
+
+#### Scenario: a search burst is limited before the Worker
+
+- **WHEN** an IP exceeds 20 matching requests within 10 seconds at a data center in any deployed environment
+- **THEN** Cloudflare blocks that IP for 10 seconds before requests reach the Worker
+
 ### Requirement: Three deployed environments, each with its own Worker, bindings and variables (v2)
 
 Added in v2 — source: ADR 0008, ADR 0005, ADR 0010. Amended on 2026-10-15 by EMR-36: the binding of the quota counter and its `exports` entry. Amended on 2026-10-18 by EMR-35 and the decision of the product owner of that date: the `MEDIA` binding of the public media bucket, and `MEDIA_URL`, which replaces `PHOTOS_URL` and which `dev` and `stage` share. Amended on 2026-10-18 by EMR-42: the variable `TURNSTILE_SITE_KEY` and the first Worker secret, `TURNSTILE_SECRET_KEY`. Amended on 2026-10-18 by EMR-40: the `IMAGES` binding of Cloudflare Images, which transforms the uploaded photos (`business-registration`, "Photos are uploaded through the Images binding, within a ceiling of work (v2)"). Amended on 2026-10-18 by EMR-48: the Worker secrets `MEDIA_ZONE_ID` and `MEDIA_CACHE_PURGE_TOKEN`, which purge a deleted photo from the cache of the media hostname ("A deleted photo is purged from the cache of the media hostname, and a purge that fails is retried every hour (v2)"). Amended on 2026-10-29 (EMR-63) by decision of the product owner: dev and stage use Custom Domains; EMR-61 later amended production's hostname and route as described below. Amended on 2026-10-31 (EMR-61) by decision of the product owner: all deployed environments use a Custom Domain matching `SITE_URL`, with `workers_dev: false`; production uses `https://enmirumbo.com`, and `www.enmirumbo.com` permanently redirects to it through a Cloudflare Redirect Rule outside the repository.

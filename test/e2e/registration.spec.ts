@@ -128,7 +128,7 @@ const LABELS = {
   openingHours: "Horario (opcional)",
   facebookUrl: "Link de tu Facebook (opcional)",
   consent:
-    "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.",
+    "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.",
 } as const;
 
 const field = (page: Page, key: keyof typeof LABELS) =>
@@ -461,7 +461,7 @@ test.describe("Registering without JavaScript while Turnstile's switch is off, f
         .getByRole("main")
         .getByRole("link")
         .evaluateAll((all) => all.map((link) => link.getAttribute("href")));
-      expect(links, number).toEqual(["/aviso-de-privacidad"]);
+      expect(links, number).toEqual(["/aviso-de-privacidad", "/terminos"]);
     }
   });
 

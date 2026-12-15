@@ -15,7 +15,6 @@ import {
 import {
   DIRECTORY_EMAIL,
   DIRECTORY_WHATSAPP,
-  DRAFT_MARK,
   OPERATIONAL_PENDING_ITEMS,
   PENDING_PLACEHOLDERS,
   PUBLISHED_DRAFT_MARK,
@@ -98,7 +97,7 @@ describe("The full notice carries the six minimum elements of the LFPDPPP", () =
   });
 
   // Scenario: identity and address of the responsible party
-  it("the responsible party, its address and the contact channels, as placeholders", () => {
+  it("the responsible party, its address and the contact channels, as published project contact data", () => {
     const text = section(PRIVACY_NOTICE, "Quién es responsable de tus datos");
     expect(text).toContain(RESPONSIBLE_NAME);
     expect(text).toContain(`con domicilio en ${RESPONSIBLE_ADDRESS}.`);
@@ -149,7 +148,7 @@ describe("The full notice warns that the WhatsApp and the landline become public
     expect(text).toContain("esa foto es pública");
     expect(text).toContain("la ubicación GPS");
     expect(text).toContain(
-      "Lo que nunca se publica: la fecha en que te registraste, las notas internas de la revisión y el motivo",
+      "Lo que nunca se publica: tu código postal, la fecha en que te registraste, las notas internas de la revisión y el motivo",
     );
   });
 
@@ -197,7 +196,9 @@ describe("The privacy notice states how the IP address is used (v2)", () => {
     expect(text).toContain("tu dirección IP");
     expect(text).toContain("la convierte en un código con una clave secreta");
     expect(text).toContain("vive solo en su memoria y por menos de una hora");
-    expect(text).toContain("Ni tu IP ni ese código se escriben nunca en la base de datos");
+    expect(text).toContain(
+      "Nuestro servidor nunca escribe tu IP ni ese código en la base de datos",
+    );
   });
 });
 
@@ -219,15 +220,18 @@ describe("The privacy notice lists the cookies (v2)", () => {
 
 describe("The notice states the retention periods (v2)", () => {
   // Scenario: the periods; the 90-day period is the one for rejected registrations
-  it("90 days for rejected registrations, 30 for pending edits and never-verified registrations", () => {
+  it("90 days for rejected registrations, 30 for resolved edits, and 30 more in backups", () => {
     const [periods = []] = lists(PRIVACY_NOTICE, "Cuánto tiempo guardamos tus datos");
     expect(periods).toEqual([
       "Si rechazamos tu registro, sus datos se borran a los 90 días.",
-      expect.stringMatching(/nunca llegamos a verificarlo y publicarlo.*a los 30 días/),
       expect.stringMatching(
         /cambios para tu ficha.*aplicamos o los descartamos.*más nuevos.*30 días/,
       ),
     ]);
+    const retention = section(PRIVACY_NOTICE, "Cuánto tiempo guardamos tus datos");
+    expect(retention).toContain("mientras esté publicada o en revisión");
+    expect(retention).toContain("lo conservan hasta 30 días más");
+    expect(retention).not.toContain("nunca llegamos a verificarlo");
   });
 });
 
@@ -283,89 +287,38 @@ describe("The terms publish the moderation rules of PRD §6.3", () => {
   });
 });
 
-describe("Visible placeholders and a draft mark while the responsible party's data is missing", () => {
-  // Scenario: the pending items are verifiable
-  it("five placeholders are left, without the email, each published in square brackets", () => {
-    expect(PENDING_PLACEHOLDERS).toHaveLength(5);
-    for (const placeholder of PENDING_PLACEHOLDERS) {
-      expect(placeholder).toMatch(/^\[[^\]]+\]$/);
-      expect(`${notice}\n${terms}`, placeholder).toContain(placeholder);
-    }
-    expect(PENDING_PLACEHOLDERS.join(" ")).not.toMatch(/correo|@/i);
-  });
-
-  // Scenario: the responsible party's address does not exist yet
-  it("the name, the address and the WhatsApp say they still need to be filled in", () => {
-    for (const placeholder of [RESPONSIBLE_NAME, RESPONSIBLE_ADDRESS, DIRECTORY_WHATSAPP]) {
-      expect(placeholder).toContain("— completar antes del lanzamiento]");
-    }
-  });
-
-  // Scenario: the email is no longer a placeholder
-  it("the email is written out in full in the two sections of the notice and in the terms", () => {
-    expect(DIRECTORY_EMAIL).toBe("contacto@enmirumbo.com");
-    expect(notice.split(DIRECTORY_EMAIL)).toHaveLength(3);
-    expect(terms.split(DIRECTORY_EMAIL)).toHaveLength(2);
-    expect(`${notice}\n${terms}`).not.toMatch(/\[[^\]]*CORREO[^\]]*\]/);
-  });
-
-  // Scenarios: draft mark visible; publishing the email does not remove the draft mark
-  it("the draft mark is published while a placeholder is left", () => {
-    expect(PUBLISHED_DRAFT_MARK).toBe(
-      "Ojo: este texto todavía es un borrador. Nos faltan los datos que ves entre corchetes y la revisión legal antes de que el directorio se lance.",
-    );
-    expect(PUBLISHED_DRAFT_MARK).toBe(DRAFT_MARK);
-  });
-
-  // Scenario: no legal page contains an invented contact datum or address
-  it("no legal text carries a phone number or an address that is not a placeholder", () => {
+describe("The reviewed texts publish complete project contact data", () => {
+  it("publishes shared project contact data without placeholders or a draft mark", () => {
+    expect(PENDING_PLACEHOLDERS).toEqual([]);
+    expect(PUBLISHED_DRAFT_MARK).toBeNull();
     for (const text of [notice, terms]) {
-      expect(text).not.toMatch(/\b\d{10}\b/);
-      expect(text.replace(/\[[^\]]*\]/g, "")).not.toMatch(
-        /\b(?:calle|avenida|av\.|col\.|c\.p\.)\s/i,
+      for (const datum of [RESPONSIBLE_NAME, RESPONSIBLE_ADDRESS, DIRECTORY_WHATSAPP]) {
+        expect(datum).not.toMatch(/\[|\]/);
+        expect(text).toContain(datum);
+      }
+      expect(text).not.toMatch(
+        /completar antes del lanzamiento|confirmar en la revisión legal|borrador/,
       );
     }
   });
+
+  it("the published mailbox appears in the notice and the terms", () => {
+    expect(DIRECTORY_EMAIL).toBe("contacto@enmirumbo.com");
+    expect(notice.split(DIRECTORY_EMAIL)).toHaveLength(3);
+    expect(terms.split(DIRECTORY_EMAIL)).toHaveLength(4);
+  });
 });
 
-describe("The list of operational pending items reflects v2 (v2)", () => {
-  // Scenarios: the operational pending items are also declared; the row that
-  // stays; rows that leave
-  it("declares its rows, each with what is promised, what the system does and a ticket", () => {
-    expect(OPERATIONAL_PENDING_ITEMS.length).toBeGreaterThanOrEqual(2);
-    for (const item of OPERATIONAL_PENDING_ITEMS) {
-      expect(item.commitment.trim()).not.toBe("");
-      expect(item.today.trim()).not.toBe("");
-      expect(item.tickets).toMatch(/\bEMR-\d+\b/);
-    }
-    const all = OPERATIONAL_PENDING_ITEMS.map((item) => `${item.commitment} ${item.today}`).join(
-      "\n",
-    );
-    // Access and rectification stay until the panel edits a card and sends a copy.
-    expect(all).toMatch(/editing any card and sending a copy of its data/);
-    // Cancellation and opposition are served from the panel since F3 (EMR-48).
-    expect(all).toMatch(/cancellation and opposition are served from it/);
-    expect(all).not.toMatch(/unpublishing and deleting arrive/);
-    // The IP quotas stay until the legal review approves the wording.
-    expect(all).toMatch(/IP address/);
-    expect(OPERATIONAL_PENDING_ITEMS.map(({ tickets }) => tickets).join(" ")).toContain("EMR-58");
-    // The unnamed processors and the stored panel attempts left.
-    expect(all).not.toMatch(
-      /hospedaje y base de datos|without naming|login attempt|HMAC of the IP \(never/,
-    );
-  });
-
-  // Scenario: the purge is no longer a pending item
-  it("the purge of rejected registrations is not a pending item", () => {
-    expect(OPERATIONAL_PENDING_ITEMS.map(({ commitment }) => commitment).join("\n")).not.toMatch(
-      /90 days|90 días/,
-    );
-  });
-
-  it("none of the pending items is published on the legal pages", () => {
-    for (const item of OPERATIONAL_PENDING_ITEMS) {
-      expect(notice).not.toContain(item.today);
-      expect(terms).not.toContain(item.today);
+describe("The operational pending items reflect the reviewed texts", () => {
+  it("keeps only the unimplemented five-year license expiry", () => {
+    expect(OPERATIONAL_PENDING_ITEMS).toHaveLength(1);
+    const [item] = OPERATIONAL_PENDING_ITEMS;
+    expect(item?.commitment).toContain("five years");
+    expect(item?.today).toContain("no license renewal date or five-year expiry check");
+    expect(item?.tickets).toContain("EMR-58");
+    for (const pending of OPERATIONAL_PENDING_ITEMS) {
+      expect(notice).not.toContain(pending.today);
+      expect(terms).not.toContain(pending.today);
     }
   });
 });
@@ -421,7 +374,7 @@ describe("No surface of the site names the previous brand or attaches the locali
   });
 });
 
-describe("Full text of the privacy notice (v2) and Full text of the terms and conditions (v2)", () => {
+describe("Full text of the privacy notice (v3) and Full text of the terms and conditions (reviewed)", () => {
   const spec = readFileSync(join(ROOT, "docs/specs/legal-pages.md"), "utf8");
 
   /** The verbatim block of a requirement of the spec. */
@@ -433,7 +386,7 @@ describe("Full text of the privacy notice (v2) and Full text of the terms and co
 
   /** A document written as the spec writes it: `##` for each h2, `- ` for each bullet. */
   function asSpecBlock(document: LegalDocument): string {
-    const lines = [document.title, "", PUBLISHED_DRAFT_MARK ?? "", "", lastUpdatedLine(document)];
+    const lines = [document.title, "", lastUpdatedLine(document)];
     lines.push("", document.introduction);
     for (const { heading, blocks } of document.sections) {
       lines.push("", `## ${heading}`);
@@ -450,10 +403,10 @@ describe("Full text of the privacy notice (v2) and Full text of the terms and co
   // Scenarios: the published text is the approved one (the pages publish these
   // modules exactly: test/astro/legal-pages.test.ts)
   it("the notice of src/core/legal/ is the verbatim block of the spec", () => {
-    expect(asSpecBlock(PRIVACY_NOTICE)).toBe(verbatim("Full text of the privacy notice (v2)"));
+    expect(asSpecBlock(PRIVACY_NOTICE)).toBe(verbatim("Full text of the privacy notice (v3)"));
   });
 
   it("the terms of src/core/legal/ are the verbatim block of the spec", () => {
-    expect(asSpecBlock(TERMS)).toBe(verbatim("Full text of the terms and conditions (v2)"));
+    expect(asSpecBlock(TERMS)).toBe(verbatim("Full text of the terms and conditions (reviewed)"));
   });
 });

@@ -13,7 +13,7 @@
 // the same submission, without JavaScript: the server only compares it with
 // the version in force, and always stores its own. The checkbox is never
 // checked when the form is rendered, also when it comes back with an error.
-import { PRIVACY_NOTICE_PATH } from "../core/legal/document.ts";
+import { PRIVACY_NOTICE_PATH, TERMS_PATH } from "../core/legal/document.ts";
 import { CONSENT_CHECKBOX, simplifiedNotice } from "../core/legal/privacy-notice.ts";
 import { NOTICE_VERSION } from "../core/legal/version.ts";
 import { REGISTRATION_FIELDS } from "../core/registration/submission.ts";
@@ -41,6 +41,12 @@ const { municipality, checkboxId, autofocus, invalid, errorId } = Astro.props;
     class="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-action-strong underline underline-offset-4"
   >
     Lee el aviso de privacidad completo
+  </a>
+  <a
+    href={TERMS_PATH}
+    class="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-action-strong underline underline-offset-4"
+  >
+    Lee los términos y condiciones
   </a>
   <p class="text-sm font-semibold text-ink">
     {`Estás aceptando la versión ${NOTICE_VERSION} del aviso de privacidad.`}
