@@ -315,7 +315,7 @@ describe("The operational pending items reflect the reviewed texts", () => {
     const [item] = OPERATIONAL_PENDING_ITEMS;
     expect(item?.commitment).toContain("five years");
     expect(item?.today).toContain("no license renewal date or five-year expiry check");
-    expect(item?.tickets).toContain("EMR-58");
+    expect(item?.tickets).toContain("EMR-78");
     for (const pending of OPERATIONAL_PENDING_ITEMS) {
       expect(notice).not.toContain(pending.today);
       expect(terms).not.toContain(pending.today);
