@@ -1704,6 +1704,8 @@ Approving and rejecting need `businesses.review` in the card's locality and noth
 
 The transition MUST be one conditional write that applies only while the card is still `in_review`, so that of two decisions at once exactly one applies and the other answers "Este registro ya lo habías resuelto.", with status `409`. A failed check MUST answer the detail again, status `400`, with each error next to its field and what the admin chose or wrote, read from the same submission: every trade as it was ticked, none included, the zone and the origin chosen, and the reason exactly as typed. A decision that cannot be saved answers the detail, status `500`, with the literal text "No se pudo guardar. Vuelve a intentarlo." above the forms, and nothing is decided. Any other request to the detail with a method but `GET` or `HEAD` gets a `405` with no body.
 
+An approval MUST also check in the publishing write that the card still has the category against which the form was validated. If a rectification changed that category while the card stayed in review, the action MUST answer `400` with "Cambió la categoría de este negocio. Revisa los giros y vuelve a aprobar." The form shows the current category's options and keeps the submitted choices it still offers. The card stays in review and its trades and link do not change.
+
 A rejection MUST answer with a `303` to `/admin/registros/<id>/rechazado`, with `Cache-Control: no-store`, so reloading it never rejects again. That screen reads the stored reason, never one an address carries, and exists only for a rejected card with a reason that the user may review: for any other, it MUST send the admin back to the detail, with nothing of the card in that answer. An approval answers as "The management link is shown only in the answer to the approval (v2)" says.
 
 The approval form MUST offer the trades of the card's category, in the catalogue's order, as checkboxes inside labels at least 44px tall; a category without trades ("Otro") offers none, and the form says "Esta categoría no tiene giros; se publica sin giros." It opens with the trades the card already has ticked and with its origin chosen, so publishing an unpublished card again changes neither unnoticed. A trade the card already has from another category, assigned before trades had a category or before its category changed, is listed after them, ticked and marked "(de otra categoría)", so the admin sees it and may keep it or untick it; it is the only trade of another category the form offers and the server accepts. Only when the card's zone is not a catalogue zone it MUST show the free text the business wrote, as "El negocio escribió su colonia como "Otra": <texto>", and a list of every zone of the card's locality by the names the public pages show them with ("A zone whose name repeats in its locality is shown with its settlement type (v2)" in `public-directory`), headed "Elige la colonia", in alphabetical order. The hidden zones are in that list too, each marked after its name as "<nombre> (oculta)": the registration no longer offers a hidden zone, so a business that typed its name arrived as "Otra", and the admin gives it the zone that really applies ("The admin can hide and rename the zones of a locality (v2)"). A trade that is not of the catalogue is refused like too many trades, with "Elige máximo 3 giros"; a trade of another category that the card did not already have is refused with "Elige giros de la categoría de este negocio", and nothing is published; and a zone that is not one of the locality's with "Elige la colonia de este negocio"; an origin that is not `seeded` is `organic`. The chosen zone replaces only the missing catalogue zone: the free text the business wrote is kept, as everything it captured is. Approving writes no entry of the audit log.
@@ -1754,6 +1756,8 @@ The transaction that publishes the card MUST issue its management link, after th
 The notice MUST carry the card's public address and its management link, both absolute from the environment's public origin, as the message of "Avisarle por WhatsApp", the only link of the panel that ever carries a token. Right before that button the screen MUST say, literally, "Mándale el mensaje ahora: este enlace solo se ve aquí.", so the admin does not leave without sending it; it also says "Listo. El cambio puede tardar hasta un minuto en verse en el sitio." and offers "Volver a la cola". A deployed environment without a public origin publishes the card all the same, and the screen MUST say, instead of the button and its line, "No se pudo armar el link de la ficha porque falta configurar la dirección pública del sitio. El negocio ya quedó publicado; avísale cuando esté configurada."; the admin then sends a new link once the origin is set.
 
 Approving an unpublished card publishes it again and MUST issue it a new link that replaces the one it had: the panel cannot show the earlier one, and a notice without a link would leave the owner without one. The earlier link opened nothing while the card was unpublished, and it opens nothing afterwards.
+
+If the panel header cannot load after a successful approval or link regeneration, the same response MUST still show the confirmation and its link from the action result. The header falls back to "Salir". The approval confirmation still offers "Volver a la cola".
 
 #### Scenario: the link is shown once
 
@@ -2233,7 +2237,7 @@ Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `b
 
 Beside the table on a desktop, and after it on a phone, sits the card "Agregar colonia", with its form and the help "Escríbela como la conocen los vecinos. Si alguien registró «Mi colonia no aparece», aquí la das de alta."
 
-**The search.** It MUST narrow the zones on the server to those whose name as shown contains every word typed, ignoring case, accents and punctuation. It is read from the first `q` only, cut to 80 characters, with an empty `q` as no search. With a search applied, the count is of the zones found, with "No encontramos colonias con esa búsqueda." when there are none, and "Quitar la búsqueda" returns to the full list. The screen's processed script MAY narrow the rows as the admin types, without a request. A form of a row still answers with a `303` to the screen of its locality, as before, without the search.
+**The search.** It MUST narrow the zones on the server to those whose name as shown contains every word typed, ignoring case, accents and punctuation. It is read from the first `q` only, cut to 80 characters, with an empty `q` as no search. With a search applied, the count is of the zones found, with "No encontramos colonias con esa búsqueda." when there are none, and "Quitar la búsqueda" returns to the full list. The screen's processed script MAY narrow the rows as the admin types while the page has the full list. When the server has filtered the list, the admin submits the form again to replace or clear the query. A form of a row still answers with a `303` to the screen of its locality, as before, without the search.
 
 #### Scenario: a search without JavaScript
 
@@ -2242,8 +2246,13 @@ Beside the table on a desktop, and after it on a phone, sits the card "Agregar c
 
 #### Scenario: a search with JavaScript
 
-- **WHEN** the admin types in "Buscar colonia" with JavaScript on
+- **WHEN** the admin types in "Buscar colonia" with JavaScript on and no submitted search applied
 - **THEN** the rows narrow as they type, and the count follows them
+
+#### Scenario: changing a submitted search
+
+- **WHEN** the admin replaces or clears a submitted query and taps "Buscar"
+- **THEN** the server searches the full locality list with the new query, or shows all its zones for an empty query
 
 ### Requirement: The audit log reads as a list of what happened, and still shows nothing of a card (v2)
 

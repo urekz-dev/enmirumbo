@@ -7,7 +7,7 @@ import { can } from "../access/queries.ts";
 import type { Db } from "../db/client.ts";
 import { failureKind } from "../db/failure.ts";
 import { adminAuditLog, businesses, zones } from "../db/schema/index.ts";
-import { editForm } from "../edit/card.ts";
+import { panelEditForm } from "../edit/card.ts";
 import type { EditPhotoChange } from "../edit/save.ts";
 import { isPhotoKey } from "../photos/photo.ts";
 import { deletePhoto, type PhotoServices, storePhoto } from "../photos/upload.ts";
@@ -32,7 +32,7 @@ export async function rectificationForm(
   published: boolean,
 ) {
   const choices = published ? await localityZoneChoices(db, locality.code) : [];
-  const form = await editForm(
+  const form = await panelEditForm(
     db,
     locality,
     businessId,

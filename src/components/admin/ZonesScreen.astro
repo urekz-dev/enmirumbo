@@ -19,8 +19,8 @@
 // each error next to its field and what was typed.
 //
 // The processed script at the end narrows the rows as the admin types,
-// without a request, by the server's own rule (src/core/zones/search.ts), and
-// keeps the count in step. Without JavaScript the search is the GET form.
+// without a request when the page has every row, by the server's own rule
+// (src/core/zones/search.ts). A submitted search uses the GET form again.
 import { POSTAL_CODE_LENGTH } from "../../core/catalogue/postal-code.ts";
 import { normalizeText } from "../../core/search/normalize.ts";
 import type { PanelZone } from "../../core/zones/manage.ts";
@@ -152,7 +152,7 @@ const linkButton =
   {failure?.form === "general" && <Notice variant="error" title={GENERAL_ERROR} />}
 
   <div class="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-    <section class="flex min-w-0 flex-col gap-3" data-zones>
+    <section class="flex min-w-0 flex-col gap-3" data-zones={query === "" ? "" : undefined}>
       <h2 id="zones-heading" class="sr-only">
         {LIST_HEADING}
       </h2>

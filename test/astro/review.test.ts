@@ -22,7 +22,8 @@
 // test/worker/review.test.ts; end to end, through Access, in
 // test/e2e/admin.spec.ts.
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import * as dbClient from "../../src/core/db/client.ts";
 import type { AuditPage, AuditRow } from "../../src/core/review/audit-log.ts";
 import type { ListPage, ListRow } from "../../src/core/review/businesses.ts";
 import { comparedFields, type EditDetail as EditData } from "../../src/core/review/edit.ts";
@@ -45,6 +46,7 @@ import ApproveForm from "../../src/components/admin/ApproveForm.astro";
 import BusinessesList from "../../src/components/admin/BusinessesList.astro";
 import DecisionScreen from "../../src/components/admin/DecisionScreen.astro";
 import EditDetail from "../../src/components/admin/EditDetail.astro";
+import LinkConfirmationPage from "../../src/components/admin/LinkConfirmationPage.astro";
 import RegistrationDetail from "../../src/components/admin/RegistrationDetail.astro";
 import RejectForm from "../../src/components/admin/RejectForm.astro";
 import RejectionConfirmation from "../../src/components/admin/RejectionConfirmation.astro";
@@ -1435,6 +1437,41 @@ describe("On approving, an offer is made to notify the business by WhatsApp with
     expect(visibleText(html)).not.toContain("este enlace solo se ve aquí");
   });
 });
+
+it.each([
+  { kind: "approval", heading: "Ya quedó publicado.", button: "Avisarle por WhatsApp" },
+  {
+    kind: "new-link",
+    heading: "Listo, el enlace anterior ya no sirve.",
+    button: "Mandarle el enlace por WhatsApp",
+  },
+] as const)(
+  "delivers the successful $kind action result when the header cannot load",
+  async (scenario) => {
+    const headerRead = vi
+      .spyOn(dbClient, "withDb")
+      .mockRejectedValueOnce(new Error("header unavailable"));
+    try {
+      const response = await container.renderToResponse(LinkConfirmationPage, {
+        request: new Request("https://enmirumbo.example/admin/registros/b5q68b2e72", {
+          method: "POST",
+        }),
+        props: { kind: scenario.kind, email: "reviewer@enmirumbo.test", notice: NOTICE },
+      });
+      expect(headerRead).toHaveBeenCalledOnce();
+      expect(response.status).toBe(200);
+      expect(response.headers.has("location")).toBe(false);
+      const html = await response.text();
+      expect(visibleText(html)).toContain(scenario.heading);
+      expect(linksNamed(html, "Salir").map(({ href }) => href)).toEqual(["/cdn-cgi/access/logout"]);
+      const [button] = linksNamed(html, scenario.button);
+      expect(new URL(button!.href).searchParams.get("text")).toContain(NOTICE.managementUrl);
+      expect(html.split("T".repeat(43))).toHaveLength(2);
+    } finally {
+      headerRead.mockRestore();
+    }
+  },
+);
 
 describe("Rejecting confirms with the notice, and changes nothing public", () => {
   it("Registro rechazado. and Avisarle por WhatsApp with the reason, without the minute's notice", async () => {

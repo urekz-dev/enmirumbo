@@ -428,8 +428,7 @@ describe("Required and optional form fields", () => {
     const html = await render();
 
     expect(labels(html)).toEqual(LABELS);
-    // The category's group is the server's to require: its options are option cards.
-    for (const name of ["name", "whatsapp", "postalCode", "zone", "consent"]) {
+    for (const name of ["name", "category", "whatsapp", "postalCode", "zone", "consent"]) {
       expect(has(control(html, name), "required"), name).toBe(true);
     }
     for (const name of [
@@ -599,10 +598,18 @@ describe("Form states and registration accessibility", () => {
       expect(html, name).toMatch(new RegExp(`<p id="${id}-error"`));
       expect(labelFor(html, id)).not.toBe("");
     }
-    // The category's options name the group's error.
-    expect(attribute(control(html, "category"), "aria-describedby")).toBe(
-      "registration-category-error",
+    expect(html).toMatch(/<fieldset\b[^>]*aria-invalid="true"/);
+    const categoryOptions = controls(formOf(html)).filter(
+      (tag) => attribute(tag, "name") === "category",
     );
+    expect(categoryOptions).toHaveLength(CATALOGUE.categories.length);
+    for (const tag of categoryOptions) {
+      expect(attribute(tag, "aria-invalid")).toBe("true");
+      expect(attribute(tag, "aria-describedby")).toBe("registration-category-error");
+    }
+    expect(
+      html.match(/<label\b[^>]*border-error[^>]*>\s*<input\b[^>]*name="category"/g),
+    ).toHaveLength(CATALOGUE.categories.length);
     // Scenario: the summary of a registration
     expect(focused(html)).toEqual({
       title: "Revisa 5 datos para registrar tu negocio",
@@ -853,6 +860,17 @@ describe("The photo field explains the PRD §6.1 policy and opens the phone gall
       expect(attribute(control(html, "name"), "value")).toBe("Plomería Güicho");
     },
   );
+
+  it("a body too large to read gets a focused notice and leaves the photo field valid", async () => {
+    const html = await render({ general: "body-too-large" });
+    expect(focused(html)).toEqual({
+      title: "Esa foto pesa más de 5 MB. Sube una más ligera.",
+      text: "",
+      links: [],
+    });
+    expect(fieldErrors(html)).toEqual([]);
+    expect(html).not.toContain('aria-invalid="true"');
+  });
 
   // base-layout: the server busy with photos, or unable to process one, is
   // an error of no field

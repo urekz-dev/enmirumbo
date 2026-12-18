@@ -18,8 +18,8 @@
 //   next to its field and read what was written from the same submission.
 // - A body over the limit of the actions (ACTION_BODY_LIMIT), which only a
 //   photo far over 5 MB makes, never reaches the action: Astro refuses it
-//   with 413 before reading it, and the page says the photo is too large,
-//   without the draft, since the body was never read.
+//   with 413 before reading it, and the page shows a general notice without
+//   the draft, since the body was never read.
 import { ActionError } from "astro:actions";
 import type { ServedLocality } from "../core/locality/served.ts";
 import {
@@ -88,7 +88,10 @@ export function decodeErrors(message: string): RegistrationErrors | null {
 }
 
 /** The message of the errors above the form. */
-const GENERAL: Readonly<Record<GeneralError, { code: ActionError["code"]; message: string }>> = {
+type ActionGeneralError = Exclude<GeneralError, "body-too-large">;
+const GENERAL: Readonly<
+  Record<ActionGeneralError, { code: ActionError["code"]; message: string }>
+> = {
   turnstile: { code: "FORBIDDEN", message: "turnstile" },
   quota: { code: "TOO_MANY_REQUESTS", message: "quota" },
   server: { code: "INTERNAL_SERVER_ERROR", message: "server" },
@@ -126,7 +129,7 @@ export interface RegistrationPageFailure {
 
 /**
  * How the page answers an error of the action. A body over the limit of the
- * actions, which Astro refused unread, is a photo too large, without the
+ * actions, which Astro refused unread, is a general notice without the
  * draft. Any other error the action did not throw (a body of another type)
  * comes back as the failure to save, without the draft.
  */
@@ -137,7 +140,7 @@ export function registrationPageFailure(error: ActionError): RegistrationPageFai
     }
   }
   if (error.code === "CONTENT_TOO_LARGE") {
-    return { errors: { photo: "too-large" }, general: null, keepsDraft: false };
+    return { errors: {}, general: "body-too-large", keepsDraft: false };
   }
   const errors = FIELD_ERROR_CODES.has(error.code) ? decodeErrors(error.message) : null;
   if (errors !== null && fieldErrorsCode(errors) === error.code) {

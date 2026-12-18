@@ -180,6 +180,14 @@ async function cardWithLink(overrides: Parameters<typeof insertBusiness>[1] = {}
   return { id, token };
 }
 
+function readOwnerForm(token: string) {
+  return db(async (tx) => {
+    const link = await resolveManagementLink(tx, f.localityA, token);
+    if (link === null) throw new Error("the link did not open");
+    return editForm(tx, localityA, link);
+  });
+}
+
 /** A form as a browser sends it; a list sends the field once per value. */
 function form(fields: Record<string, string | Blob | (string | Blob)[]>): FormData {
   const data = new FormData();
@@ -401,6 +409,7 @@ describe("The edit mode of a locality lives under it, and lands on its confirmat
       turnstile: "No pudimos comprobar que eres una persona",
       quota: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
       server: "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",
+      "body-too-large": "Esa foto pesa más de 5 MB. Sube una más ligera.",
     });
     expect(EDIT_NO_JAVASCRIPT_MESSAGE).toBe(
       "Para editar tu ficha, activa JavaScript en tu navegador. Lo usamos para comprobar que eres una persona.",
@@ -411,7 +420,7 @@ describe("The edit mode of a locality lives under it, and lands on its confirmat
 describe("The management link opens the card in edit mode with the same prefilled form", () => {
   // Scenario: the owner opens their link
   it("the form is prefilled with the card as it is published, and reads nothing else of it", async () => {
-    const { id } = await cardWithLink({
+    const { id, token } = await cardWithLink({
       name: "Estética Lupita",
       postalCode: "43815",
       zoneId: angeles,
@@ -422,7 +431,7 @@ describe("The management link opens the card in edit mode with the same prefille
       openingHours: "Lunes a sábado de 9 a 7",
       facebookUrl: "https://facebook.com/esteticalupita",
     });
-    const view = await db((tx) => editForm(tx, localityA, id));
+    const view = await readOwnerForm(token);
     expect(Object.keys(view?.card ?? {}).toSorted()).toEqual(
       [
         "name",
@@ -466,7 +475,7 @@ describe("The management link opens the card in edit mode with the same prefille
       zoneId: null,
       zoneOther: "Rinconada del Venado",
     });
-    const view = await db((tx) => editForm(tx, localityA, id));
+    const view = await readOwnerForm(token);
     const draft = cardDraft(view?.card as never, view?.catalogue as RegistrationCatalogue);
     expect(draft).toMatchObject({
       postalCode: "43899",
@@ -496,14 +505,14 @@ describe("The management link opens the card in edit mode with the same prefille
 
   it("a card from before the postal code is prefilled with its zone's, and one with no zone with none", async () => {
     const zoned = await cardWithLink({ zoneId: angeles });
-    const zonedView = await db((tx) => editForm(tx, localityA, zoned.id));
+    const zonedView = await readOwnerForm(zoned.token);
     expect(zonedView?.card.postalCode).toBeNull();
     expect(
       cardDraft(zonedView?.card as never, zonedView?.catalogue as RegistrationCatalogue),
     ).toMatchObject({ postalCode: ANGELES_POSTAL_CODE, zone: "angeles" });
 
     const other = await cardWithLink({ zoneId: null, zoneOther: "Rinconada" });
-    const otherView = await db((tx) => editForm(tx, localityA, other.id));
+    const otherView = await readOwnerForm(other.token);
     const draft = cardDraft(
       otherView?.card as never,
       otherView?.catalogue as RegistrationCatalogue,
@@ -522,7 +531,7 @@ describe("The management link opens the card in edit mode with the same prefille
 
   it("a zone hidden since the card took it is offered to the card, so a field left as it was keeps it", async () => {
     const { id, token } = await cardWithLink({ zoneId: hiddenZone });
-    const view = await db((tx) => editForm(tx, localityA, id));
+    const view = await readOwnerForm(token);
     expect(view?.catalogue.zones.map(({ id: zone }) => zone)).toContain(hiddenZone);
     const draft = cardDraft(view?.card as never, view?.catalogue as RegistrationCatalogue);
     expect(draft).toMatchObject({ zone: "oculta", postalCode: f.postalCodeA });
@@ -533,6 +542,26 @@ describe("The management link opens the card in edit mode with the same prefille
     // The registration still does not offer it.
     const registration = await db((tx) => registrationCatalogue(tx, localityA));
     expect(registration.zones.map(({ id: zone }) => zone)).not.toContain(hiddenZone);
+  });
+
+  it("reads no form or photo when the card is unpublished or relinked after resolution", async () => {
+    for (const change of ["unpublished", "relinked"] as const) {
+      const photoKey = generatePhotoKey();
+      const { id, token } = await cardWithLink({ photoKey });
+      const link = await db((tx) => resolveManagementLink(tx, f.localityA, token));
+      if (link === null) throw new Error("the link did not open");
+      expect(await db((tx) => editForm(tx, localityA, link))).toMatchObject({ photoKey });
+
+      if (change === "unpublished") {
+        await db((tx) =>
+          tx.update(businesses).set({ status: "in_review" }).where(eq(businesses.id, id)),
+        );
+      } else {
+        await db((tx) => issueManagementLink(tx, id));
+      }
+
+      expect(await db((tx) => editForm(tx, localityA, link)), change).toBeNull();
+    }
   });
 
   // Scenario: the edit does not ask for consent again
@@ -810,7 +839,7 @@ describe("The edit goes through the same validations as the registration and can
     const { id, token } = await cardWithLink();
     const link = await db((tx) => resolveManagementLink(tx, f.localityA, token));
     if (link === null) throw new Error("the link did not open");
-    const fields = { ...(await db((tx) => editForm(tx, localityA, id)))?.card } as never;
+    const fields = { ...(await db((tx) => editForm(tx, localityA, link)))?.card } as never;
     await db((tx) => issueManagementLink(tx, id));
     expect(
       await db((tx) => savePendingEdit(tx, f.localityA, link, fields, { kind: "keep" })),
@@ -858,7 +887,7 @@ describe("Sending changes when others are already waiting replaces the previous 
 
   // Scenario: warning when opening with pending changes
   it("the form is prefilled with the edit waiting, not with what is published", async () => {
-    const { id, token } = await cardWithLink({ name: "Tacos del Güero", openingHours: "De noche" });
+    const { token } = await cardWithLink({ name: "Tacos del Güero", openingHours: "De noche" });
     expect(
       await submit(
         form(
@@ -874,7 +903,7 @@ describe("Sending changes when others are already waiting replaces the previous 
         deps().using,
       ),
     ).toEqual({ kind: "received" });
-    const view = await db((tx) => editForm(tx, localityA, id));
+    const view = await readOwnerForm(token);
     expect(view?.waiting).toMatchObject({ name: "Tacos del Güero Grande", photoChange: "remove" });
     const draft = waitingEditDraft(
       view?.waiting as never,
@@ -1231,9 +1260,8 @@ describe("A token that is not exactly the current one opens nothing and gives no
     const calls = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
       vi.spyOn(console, level).mockImplementation(() => {}),
     );
-    const { id, token } = await cardWithLink();
-    await db((tx) => resolveManagementLink(tx, f.localityA, token));
-    await db((tx) => editForm(tx, localityA, id));
+    const { token } = await cardWithLink();
+    await readOwnerForm(token);
     await submit(form(edited()), token, deps().using);
     await submit(form(edited({ [TURNSTILE_RESPONSE_FIELD]: "forged" })), token, deps().using);
     await submit(form(edited()), `${token.slice(0, -1)}x`, deps().using);

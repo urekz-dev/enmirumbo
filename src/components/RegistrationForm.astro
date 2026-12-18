@@ -201,6 +201,7 @@ const id = (field: string) => `registration-${field}`;
 const errorId = (field: ErrorField) => `${id(field)}-error`;
 /** The id of the option card of a category. */
 const categoryId = (slug: string) => `${id(F.category)}-${slug}`;
+const categoryInvalid = errors.category !== undefined;
 
 /**
  * The photo errors that are the server's own trouble (busy with other photos,
@@ -306,7 +307,10 @@ const BLOCKS = registering
       error={message("name")}
       attributes={{ required: true, maxlength: MAX_LENGTHS.name, autocomplete: "organization" }}
     />
-    <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+    <fieldset
+      class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
+      aria-invalid={categoryInvalid ? "true" : undefined}
+    >
       <legend class="mb-2 p-0 text-label font-semibold text-ink">¿A qué se dedica?</legend>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {catalogue.categories.map(({ name, slug }) => (
@@ -317,7 +321,9 @@ const BLOCKS = registering
             category={slug}
             checked={chosen?.slug === slug}
             id={categoryId(slug)}
-            describedBy={errors.category === undefined ? undefined : errorId("category")}
+            required
+            invalid={categoryInvalid}
+            describedBy={categoryInvalid ? errorId("category") : undefined}
             class="min-w-0 px-3! [overflow-wrap:anywhere]"
           />
         ))}

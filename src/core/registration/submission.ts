@@ -213,7 +213,7 @@ export function errorMessage(field: ErrorField, code: string): string {
 }
 
 /** Why the whole form comes back, above it, rather than next to a field. */
-export type GeneralError = "turnstile" | "quota" | "server";
+export type GeneralError = "turnstile" | "quota" | "server" | "body-too-large";
 
 /**
  * The title of the notice of a submission Turnstile refused (business-
@@ -236,6 +236,7 @@ export const GENERAL_ERROR_MESSAGES: Readonly<Record<GeneralError, string>> = {
   turnstile: TURNSTILE_REFUSED_TITLE,
   quota: "Ya recibimos varios registros desde aquí. Espera un rato y vuelve a intentar.",
   server: "No pudimos guardar tu registro. Vuelve a intentarlo en un momento.",
+  "body-too-large": errorMessage("photo", "too-large"),
 };
 
 /**

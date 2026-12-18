@@ -24,7 +24,7 @@
 //    `organic`. Errors, and nothing is written; the page repaints what the
 //    admin chose.
 // 4. One transaction: the card is published only while it is still in
-//    review (a conditional update, not a check and a write, so of two
+//    review and still has the category validated above (so of two
 //    approvals at once exactly one wins and the other was already resolved),
 //    with its publication date, its origin and, for "Otra", the chosen zone;
 //    its trades become exactly the chosen ones; and it gets its management
@@ -111,9 +111,13 @@ export interface ApprovalDraft {
 
 /**
  * `too-many`: more than three, or one that is not of the catalogue;
- * `other-category`: one of another category that the card did not have.
+ * `other-category`: one of another category that the card did not have;
+ * `category-changed`: the card's category changed after validation.
  */
-export type ApprovalErrors = { trades?: "too-many" | "other-category"; zone?: "required" };
+export type ApprovalErrors = {
+  trades?: "too-many" | "other-category" | "category-changed";
+  zone?: "required";
+};
 
 /** A valid approval, in the catalogue's terms. */
 export interface Approval {
@@ -305,12 +309,12 @@ const RESOLVED: ApprovalOutcome = { kind: "resolved" };
 const NOT_FOUND: ApprovalOutcome = { kind: "not-found" };
 
 /**
- * Publishes the card `businessId` with `approval`, if it is still in review,
- * and issues its management link, in one transaction (step 4 above).
+ * Publishes the card with `approval` if its status and validated category
+ * still match, and issues its management link in the same transaction.
  */
 export function approveRegistration(
   db: Db,
-  businessId: string,
+  { id: businessId, categoryId }: Pick<ApprovalCard, "id" | "categoryId">,
   approval: Approval,
   newToken: () => string = newManagementToken,
 ): Promise<ApprovalOutcome> {
@@ -330,6 +334,7 @@ export function approveRegistration(
         and(
           eq(businesses.id, businessId),
           eq(businesses.status, "in_review"),
+          eq(businesses.categoryId, categoryId),
           // A published card always has a catalogue zone.
           approval.zoneId === null ? isNotNull(businesses.zoneId) : undefined,
         ),
@@ -342,11 +347,14 @@ export function approveRegistration(
       });
     if (published === undefined) {
       const [card] = await tx
-        .select({ status: businesses.status })
+        .select({ status: businesses.status, categoryId: businesses.categoryId })
         .from(businesses)
         .where(eq(businesses.id, businessId));
       if (card === undefined) return NOT_FOUND;
       if (card.status !== "in_review") return RESOLVED;
+      if (card.categoryId !== categoryId) {
+        return { kind: "invalid", errors: { trades: "category-changed" } };
+      }
       // Still in review but with no zone to keep: "Otra" without a choice.
       return { kind: "invalid", errors: { zone: "required" } };
     }
@@ -402,6 +410,6 @@ export function submitApproval(
     const catalogue = await approvalCatalogue(db, card);
     const validation = validateApproval(readApproval(form), catalogue, card.zoneId === null);
     if (validation.kind === "invalid") return validation;
-    return approveRegistration(db, card.id, validation.approval);
+    return approveRegistration(db, card, validation.approval);
   });
 }

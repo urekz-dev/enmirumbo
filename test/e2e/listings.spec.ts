@@ -63,6 +63,24 @@ test.describe("Category listing at a clean URL with the catalogue slug", () => {
       "Electricista Chispazo de Mentiras",
       "Plomería Los Fontaneros Ficticios",
     ]);
+    expect(page.viewportSize()?.width).toBe(390);
+    const card = page.getByRole("listitem").filter({
+      has: page.getByRole("heading", { name: "Plomería Los Fontaneros Ficticios" }),
+    });
+    for (const name of [
+      "Plomería Los Fontaneros Ficticios",
+      "Escribir por WhatsApp a Plomería Los Fontaneros Ficticios",
+      "Ver ficha de Plomería Los Fontaneros Ficticios",
+    ]) {
+      // An inline name can wrap into multiple short tap targets.
+      const sizes = await card
+        .getByRole("link", { name, exact: true })
+        .evaluate((link) =>
+          Array.from(link.getClientRects(), ({ width, height }) => Math.min(width, height)),
+        );
+      expect(sizes.length, name).toBeGreaterThan(0);
+      expect(Math.min(...sizes), name).toBeGreaterThanOrEqual(44);
+    }
   });
 
   // Scenario: category URLs are stable
@@ -369,6 +387,7 @@ test.describe("Trade pages without published businesses are neither indexed nor 
     await page.goto(`${HOME}/box-huicalco`);
 
     await expect(page.getByRole("link", { name: "Ver todas las colonias" })).toHaveCount(0);
+    await expect(page.locator(`a[href="${HOME}/box"]`)).toHaveCount(0);
     await expect(registerLink(page)).toHaveAttribute("href", `${HOME}/registro`);
   });
 

@@ -93,8 +93,8 @@ const whatsappEvent = eventAttributes(analytics, ANALYTICS_EVENTS.whatsappListin
   <div class="flex min-w-0 flex-1 flex-col gap-2.5">
     <div class="flex flex-col gap-1">
       <h2 class="font-display text-card font-bold break-words text-ink">
-        <a href={href} class="text-ink no-underline hover:text-brand">
-          {business.name}
+        <a href={href} class="flex min-h-11 items-center text-ink no-underline hover:text-brand">
+          <span class="min-w-0">{business.name}</span>
         </a>
       </h2>
       {place && (

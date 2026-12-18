@@ -260,11 +260,12 @@ async function tradePage(
   const hasCards =
     rows.businesses.length > 0 ||
     (homeDelivery && (await hasListedBusinesses(db, { ...scope, zoneId: zone?.id ?? null })));
+  const tradeHasCards =
+    hasCards || (zone !== null && (zones.length > 0 || (await hasListedBusinesses(db, scope))));
   let empty: EmptyListing | null = null;
   if (!hasCards && zone === null) empty = { kind: "trade" };
   if (!hasCards && zone !== null) {
     // "Ver todas las colonias" leads only to a trade page that lists cards.
-    const tradeHasCards = zones.length > 0 || (await hasListedBusinesses(db, scope));
     empty = { kind: "trade-zone", allZonesPath: tradeHasCards ? tradePath : null };
   }
   if (rows.businesses.length === 0 && hasCards) empty = { kind: "filters", clearPath: path };
@@ -285,7 +286,7 @@ async function tradePage(
     breadcrumb: [
       { label: "Inicio", path: localityPath(locality) },
       ...(category ? [{ label: category.name, path: localityPath(locality, category.slug) }] : []),
-      zoneLabel === null ? { label: phrase } : { label: phrase, path: tradePath },
+      zoneLabel === null || !tradeHasCards ? { label: phrase } : { label: phrase, path: tradePath },
       ...(zoneLabel === null ? [] : [{ label: zoneLabel }]),
     ],
     categorySlug: category?.slug ?? null,

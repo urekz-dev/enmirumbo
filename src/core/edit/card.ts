@@ -15,10 +15,11 @@
 //
 // Binding: HYPERDRIVE_FRESH. The edit mode is a verification flow and
 // follows writes: the owner's own last edit must be there when they come back.
-import { and, eq } from "drizzle-orm";
+import { and, eq, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { businesses, pendingEdits } from "../db/schema/index.ts";
 import type { ServedLocality } from "../locality/served.ts";
+import { openLinkCondition, type OpenLink } from "../management-link/link.ts";
 import { type RegistrationCatalogue, registrationCatalogue } from "../registration/catalogue.ts";
 import type { EditableFields, WaitingEditFields } from "./submission.ts";
 
@@ -70,22 +71,49 @@ export interface EditForm {
   catalogue: RegistrationCatalogue;
 }
 
-/**
- * The edit form of the card `businessId` of `locality`, or null when it is
- * not there any more. It is called only with a card a link just opened
- * (src/core/management-link/link.ts), or an authorized panel rectification.
- * `alsoZoneIds` lets that panel offer its additional hidden catalogue zones.
- */
+type FormLocality = Pick<ServedLocality, "code" | "name">;
+
+/** The owner's form, only while the resolved link still opens the published card. */
 export async function editForm(
   db: Db,
-  locality: Pick<ServedLocality, "code" | "name">,
+  locality: FormLocality,
+  link: OpenLink,
+): Promise<EditForm | null> {
+  return readEditForm(
+    db,
+    locality,
+    link.businessId,
+    openLinkCondition(locality.code, link.fingerprint),
+  );
+}
+
+/** The form of an authorized panel rectification, for a card in any status. */
+export async function panelEditForm(
+  db: Db,
+  locality: FormLocality,
   businessId: string,
+  alsoZoneIds: readonly number[] = [],
+): Promise<EditForm | null> {
+  return readEditForm(
+    db,
+    locality,
+    businessId,
+    eq(businesses.localityCode, locality.code),
+    alsoZoneIds,
+  );
+}
+
+async function readEditForm(
+  db: Db,
+  locality: FormLocality,
+  businessId: string,
+  condition: SQL,
   alsoZoneIds: readonly number[] = [],
 ): Promise<EditForm | null> {
   const [row] = await db
     .select({ ...formColumns(businesses), photoKey: businesses.photoKey })
     .from(businesses)
-    .where(and(eq(businesses.id, businessId), eq(businesses.localityCode, locality.code)));
+    .where(and(eq(businesses.id, businessId), condition));
   if (row === undefined) return null;
   const { photoKey, ...card } = row;
   const [waiting] = await db

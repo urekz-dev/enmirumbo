@@ -26,6 +26,7 @@ import type {
 } from "../../core/review/approval.ts";
 import { APPROVAL_FIELDS } from "../../core/review/approval.ts";
 import {
+  APPROVAL_CATEGORY_CHANGED,
   APPROVE_BUTTON,
   APPROVE_HEADING,
   hiddenZoneOption,
@@ -66,7 +67,9 @@ const tradesError =
     ? TOO_MANY_TRADES
     : errors.trades === "other-category"
       ? OTHER_CATEGORY_TRADES
-      : null;
+      : errors.trades === "category-changed"
+        ? APPROVAL_CATEGORY_CHANGED
+        : null;
 const legend = "mb-2 p-0 text-label font-semibold text-ink";
 ---
 

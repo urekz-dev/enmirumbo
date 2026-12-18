@@ -556,6 +556,7 @@ describe("The server validates every field and returns per-field errors in Spani
       turnstile: "No pudimos comprobar que eres una persona",
       quota: "Ya recibimos varios registros desde aquí. Espera un rato y vuelve a intentar.",
       server: "No pudimos guardar tu registro. Vuelve a intentarlo en un momento.",
+      "body-too-large": "Esa foto pesa más de 5 MB. Sube una más ligera.",
     });
   });
 
@@ -1504,11 +1505,14 @@ describe("The registration page of a locality lives under it, and lands on its t
     });
     expect(of({ kind: "quota" })).toEqual({ errors: {}, general: "quota", keepsDraft: true });
     expect(of({ kind: "server" })).toEqual({ errors: {}, general: "server", keepsDraft: true });
-    // A body over the limit of the actions, refused unread: the photo was
-    // too large, and there is no draft to read.
-    expect(
-      registrationPageFailure(new ActionError({ code: "CONTENT_TOO_LARGE", message: "too large" })),
-    ).toEqual({ errors: { photo: "too-large" }, general: null, keepsDraft: false });
+    // A body refused unread has no field error or draft to read.
+    const tooLarge = new ActionError({ code: "CONTENT_TOO_LARGE", message: "too large" });
+    expect(tooLarge.status).toBe(413);
+    expect(registrationPageFailure(tooLarge)).toEqual({
+      errors: {},
+      general: "body-too-large",
+      keepsDraft: false,
+    });
     for (const error of [
       new ActionError({ code: "UNSUPPORTED_MEDIA_TYPE" }),
       new ActionError({ code: "BAD_REQUEST", message: "Plomería Güicho" }),

@@ -453,13 +453,18 @@ describe("The server validates the report's reason and comment, and keeps the dr
     );
     expect(summary?.[2]).toContain('href="#report-reason-closed"');
     // The message in the group too, named by every option.
+    expect(main).toMatch(/<fieldset\b[^>]*aria-invalid="true"/);
     expect(main).toMatch(/<p id="reason-error"/);
     expect(visibleText(main)).toContain(
       "El texto o la foto no deberían estar aquí.\nDinos qué pasa con este negocio",
     );
     for (const radio of controls(main).filter((tag) => tag.includes('type="radio"'))) {
+      expect(attribute(radio, "aria-invalid")).toBe("true");
       expect((attribute(radio, "aria-describedby") ?? "").split(" ")).toContain("reason-error");
     }
+    expect(
+      main.match(/<label\b[^>]*border-error[^>]*>\s*<input\b[^>]*name="reason"/g),
+    ).toHaveLength(4);
     expect(/<textarea\b[^>]*>([\s\S]*?)<\/textarea>/.exec(main)?.[1]).toBe("Ya no abre");
   });
 

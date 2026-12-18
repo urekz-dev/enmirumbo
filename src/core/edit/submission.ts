@@ -80,6 +80,7 @@ export const EDIT_GENERAL_ERROR_MESSAGES: Readonly<Record<GeneralError, string>>
   turnstile: TURNSTILE_REFUSED_TITLE,
   quota: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
   server: "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",
+  "body-too-large": errorMessage("photo", "too-large"),
 };
 
 /**

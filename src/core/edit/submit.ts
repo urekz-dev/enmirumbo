@@ -108,7 +108,7 @@ export async function submitEdit(
       if (isHoneypotFilled(form)) return RECEIVED;
       const turnstile = await checkTurnstile(db, form, "edit", deps.verifyTurnstile);
       if (!passesTurnstile(turnstile)) return { kind: "turnstile" };
-      const edit = await editForm(db, target.locality, link.businessId);
+      const edit = await editForm(db, target.locality, link);
       if (edit === null) return NOT_FOUND;
       const validation = validateEdit(form, edit.catalogue);
       if (validation.kind === "invalid") return validation;

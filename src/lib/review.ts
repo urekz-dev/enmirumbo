@@ -125,14 +125,18 @@ export function newLinkNotice(
 
 /**
  * The errors of the approval form as the message of an ActionError: `trades
- * zone`, with `trades` written `category` for a trade of another category.
+ * zone`, with a separate code for each category error.
  */
 function encodeApprovalErrors(errors: ApprovalErrors): string {
   return [
-    errors.trades === undefined ? null : errors.trades === "too-many" ? "trades" : "category",
+    errors.trades === "too-many"
+      ? "trades"
+      : errors.trades === "other-category"
+        ? "category"
+        : errors.trades,
     errors.zone === undefined ? null : "zone",
   ]
-    .filter((field) => field !== null)
+    .filter(Boolean)
     .join(" ");
 }
 
@@ -143,6 +147,7 @@ function decodeApprovalErrors(message: string): ApprovalErrors | null {
   for (const field of fields) {
     if (field === "trades" && errors.trades === undefined) errors.trades = "too-many";
     else if (field === "category" && errors.trades === undefined) errors.trades = "other-category";
+    else if (field === "category-changed" && errors.trades === undefined) errors.trades = field;
     else if (field === "zone" && errors.zone === undefined) errors.zone = "required";
     else return null;
   }

@@ -257,6 +257,8 @@ export const ORIGIN_LABEL = "¿De dónde salió?";
 export const APPROVE_BUTTON = "Aprobar y publicar";
 export const TOO_MANY_TRADES = "Elige máximo 3 giros";
 export const OTHER_CATEGORY_TRADES = "Elige giros de la categoría de este negocio";
+export const APPROVAL_CATEGORY_CHANGED =
+  "Cambió la categoría de este negocio. Revisa los giros y vuelve a aprobar.";
 export const NO_TRADES_IN_CATEGORY = "Esta categoría no tiene giros; se publica sin giros.";
 
 /** A trade the card already has from another category, as the approval offers it. */

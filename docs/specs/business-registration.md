@@ -1508,6 +1508,8 @@ The consent block follows the blocks under the heading "Qué pasa con tus datos"
 
 A submission that Turnstile refused (`403`) MUST come back with a notice at the top that takes the focus, with "No pudimos comprobar que eres una persona" and "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» y, si sigue fallando, recarga la página.", and with everything the owner wrote. The message "No pudimos comprobar que eres una persona. Vuelve a intentarlo." stays only by the widget, for when `api.js` cannot load or there is no site key. The other errors of no field (`413`, `429`, `500`, `502`, `503`) show their existing messages in the same notice.
 
+A request body refused before it can be read (`413`) shows the focused notice without a draft or an invalid field. A photo received by the action that exceeds the photo limit still gets the error next to its field and keeps the draft.
+
 #### Scenario: the page
 
 - **WHEN** an owner opens `/hidalgo/tizayuca/registro`
@@ -1535,6 +1537,8 @@ Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It
 "¿A qué se dedica?" MUST be a group of radio buttons drawn as option cards: a `fieldset` whose `legend` is "¿A qué se dedica?", with one option per category of the catalogue, in catalogue order. Each option shows the category's icon (decorative) and its name, and its whole card is its target, at least 44px tall. Every option is in view at once: two columns on a phone, four from a desktop. A new registration has none chosen. The edit and rectification forms open with the card's category chosen, and a form that comes back has the category it sent. Each option sends the category's slug, and the server checks it as before. Without a category the group shows "Elige una categoría" below its options, and the summary's link leads to its first option.
 
 The example inside "¿Qué ofreces?" follows the chosen option ("The "¿Qué ofreces?" example adapts to the chosen category"). With JavaScript, the registration form's script changes it as soon as an option is chosen, without erasing what was written. Without it, the generic example shows until the form comes back, and then the server writes the chosen category's.
+
+The category radios MUST expose their required state while the form uses `novalidate`. On an error the group and its radios carry `aria-invalid="true"`, each radio describes the group error, and the option cards use the error border.
 
 #### Scenario: the eight options
 
@@ -1631,6 +1635,8 @@ The edit form stays the registration's, with its fields, checks, messages, Turns
 - "Enviar cambios", and next to it the link "Cancelar", which leads to the card's public address too.
 
 **Its photo.** The block "Foto" MUST show the card's photo as it is published, its `card` variant through `businessPhoto`, with "Foto de <nombre del negocio>". A card without a photo shows its initials on its category's colour, with "Ahora no tiene foto" and "En el directorio se muestran sus iniciales." Then come the photo field, its policy and "Dejar mi ficha sin foto". A new photo of a waiting edit is never shown: no page outside the panel names a photo that is not published. The page MAY read the card's photo key for this alone, and still reads nothing else outside the form.
+
+The query that reads the owner's form and photo key MUST check that the card is still published and its current fingerprint still matches the resolved link. If that check fails, the response is the same edit-mode 404 as a link that did not resolve.
 
 **Its errors.** An answer with field errors opens with the error summary of `base-layout`, headed "Revisa 1 dato para enviar tus cambios" or "Revisa <n> datos para enviar tus cambios". A submission that Turnstile refused comes back with the notice of the registration, whose second line says «Enviar cambios» instead of «Registrar mi negocio».
 

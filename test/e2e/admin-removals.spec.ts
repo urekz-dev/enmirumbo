@@ -363,7 +363,16 @@ test.describe("the actions of a published card", () => {
     await expect(page.getByRole("main").locator("form, button")).toHaveCount(0);
     await expectPhoneReady(page);
 
-    await page.goto(`/admin/registros/${ids.unpublish}`);
+    await logRow.getByRole("link", { name: ids.unpublish }).click();
+    const navigation = page.getByRole("navigation", { name: "Secciones del panel" });
+    await expect(navigation.getByRole("link", { name: "Negocios" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(navigation.getByRole("link", { name: /Por revisar/ })).not.toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await expect(page.getByRole("heading", { name: "Bitácora de esta ficha" })).toBeVisible();
     const logSection = page.getByTestId("business-audit-log");
     await expect(logSection).toContainText("Despublicación");

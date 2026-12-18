@@ -78,7 +78,10 @@ const summary = reasonError
   {summary.length > 0 && <Notice variant="error" title={REPORT_SUMMARY_HEADING} errors={summary} />}
   {general && <Notice variant="error" title={general} focus />}
 
-  <fieldset class="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
+  <fieldset
+    class="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0"
+    aria-invalid={reasonError ? "true" : undefined}
+  >
     <legend class="mb-2.5 p-0 text-label font-semibold text-ink">¿Qué pasa?</legend>
     {reasons.map(([value, label]) => (
       <OptionCard
@@ -88,6 +91,7 @@ const summary = reasonError
         help={REPORT_REASON_HELPS[value]}
         checked={draft.reason === value}
         id={reasonId(value)}
+        invalid={reasonError}
         describedBy={reasonError ? "reason-error" : undefined}
       />
     ))}

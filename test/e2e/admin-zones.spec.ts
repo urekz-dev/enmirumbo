@@ -7,7 +7,7 @@
 //
 // `astro preview` runs with the local vars of wrangler.jsonc on localhost, so
 // every request carries the fixed local identity, which the global setup made
-// a super admin (./local-admin.ts). Every test runs without client
+// a super admin (./local-admin.ts). Only the live search test enables client
 // JavaScript. This file changes three zones of Tizayuca (Nacozari, Huicalco
 // and Ampliación el Carmen), adds one, "Los Pinos de Mentiras", and narrows
 // the roles of the local identity for a while; it gives everything back
@@ -150,6 +150,38 @@ test.describe("the zones screen", () => {
     expect(put.status()).toBe(405);
     expect(put.headers()["x-robots-tag"]).toBe("noindex, nofollow");
     expect(await put.text()).toBe("");
+  });
+});
+
+test.describe("zone search with JavaScript", () => {
+  test.use({ javaScriptEnabled: true });
+
+  test("a submitted search uses the server when its query is replaced or cleared", async ({
+    page,
+  }) => {
+    await page.goto(SCREEN);
+    const search = page.getByRole("searchbox", { name: "Buscar colonia" });
+    const submit = page.getByRole("search").getByRole("button", { name: "Buscar" });
+    const count = page.getByTestId("zones-count");
+    await search.fill("nacozari");
+    await expect(count).toHaveText("1 colonia");
+    await submit.click();
+    await expect(page).toHaveURL(/\bq=nacozari$/);
+    await expect(rowOf(page, "Nacozari")).toBeVisible();
+
+    await search.fill("huicalco");
+    await expect(count).toHaveText("1 colonia");
+    await expect(rowOf(page, "Nacozari")).toBeVisible();
+    await submit.click();
+    await expect(page).toHaveURL(/\bq=huicalco$/);
+    await expect(rowOf(page, "Huicalco")).toBeVisible();
+
+    await search.clear();
+    await expect(count).toHaveText("1 colonia");
+    await submit.click();
+    await expect(count).toHaveText("105 colonias");
+    await expect(rowOf(page, "Nacozari")).toBeVisible();
+    await expect(rowOf(page, "Huicalco")).toBeVisible();
   });
 });
 

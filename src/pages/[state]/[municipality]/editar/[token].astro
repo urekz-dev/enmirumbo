@@ -54,7 +54,7 @@ if (result && !result.error) return seeOther(editThanksPath(locality));
 const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
   const link = await resolveManagementLink(db, locality.code, Astro.params.token ?? "");
   if (link === null) return null;
-  const form = await editForm(db, locality, link.businessId);
+  const form = await editForm(db, locality, link);
   return form && { ...form, id: link.businessId, turnstileOn: await isTurnstileEnabled(db) };
 });
 if (view === null) return notFound();

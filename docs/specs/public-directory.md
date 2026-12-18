@@ -1610,7 +1610,7 @@ In "Trade pages without published businesses are neither indexed nor linked, but
 #### Scenario: the trade has no businesses at all
 
 - **WHEN** the resident opens `/box-huicalco`, and no published business has the trade "Box"
-- **THEN** they see the message, and no link leads to `/box`
+- **THEN** they see the message and the trade as plain text in the breadcrumb, and no link leads to `/box`
 
 ### Requirement: A zone whose name repeats in its locality is shown with its settlement type (v2)
 

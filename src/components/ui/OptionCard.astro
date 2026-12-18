@@ -15,6 +15,8 @@ interface Props {
   help?: string | undefined;
   checked?: boolean;
   disabled?: boolean;
+  required?: boolean;
+  invalid?: boolean;
   /** The slug of a category, to show its icon. */
   category?: string | undefined;
   hideControl?: boolean;
@@ -32,6 +34,8 @@ const {
   help,
   checked = false,
   disabled = false,
+  required = false,
+  invalid = false,
   category,
   hideControl = false,
   id,
@@ -42,7 +46,10 @@ const {
 
 <label
   class:list={[
-    "relative flex min-h-15 cursor-pointer items-center gap-3 rounded-control border-[1.5px] border-control bg-white px-4 py-2.5 text-ink transition-colors hover:border-brand has-checked:border-brand has-checked:bg-cream has-checked:shadow-[inset_0_0_0_1px_var(--color-brand)] has-disabled:cursor-not-allowed has-disabled:text-ink-muted",
+    "relative flex min-h-15 cursor-pointer items-center gap-3 rounded-control bg-white px-4 py-2.5 text-ink transition-colors has-checked:bg-cream has-disabled:cursor-not-allowed has-disabled:text-ink-muted",
+    invalid
+      ? "border-2 border-error"
+      : "border-[1.5px] border-control hover:border-brand has-checked:border-brand has-checked:shadow-[inset_0_0_0_1px_var(--color-brand)]",
     hideControl &&
       "has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand",
     extra,
@@ -55,6 +62,8 @@ const {
     value={value}
     checked={checked}
     disabled={disabled}
+    required={required}
+    aria-invalid={invalid ? "true" : undefined}
     aria-describedby={describedBy}
     class={hideControl ? "sr-only" : "m-0 size-5.5 shrink-0 accent-brand"}
   />
