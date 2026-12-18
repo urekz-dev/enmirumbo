@@ -22,3 +22,7 @@ Amended on 2026-10-13 (EMR-20):
 ## Consequences
 
 No external monitoring or backup vendor. Backups contain personal data and the bucket is private with no public hostname; access is through the Cloudflare account only. A restore into the `dev` branch is tested once and documented. Each availability check wakes production's Neon compute, which stays up about five minutes: up to about 30 of the 100 compute-unit hours a month of Neon's free plan until visits keep it awake anyway.
+
+Amended on 2026-12-08 (EMR-77):
+
+- npm leaves Dependabot's version updates because it drops pnpm catalog references ([dependabot/dependabot-core#14339](https://github.com/dependabot/dependabot-core/issues/14339)). npm dependencies are updated monthly in a maintenance pull request, and each Dependabot security alert gets a manual pull request. GitHub Actions remain grouped weekly with the seven-day cooldown.

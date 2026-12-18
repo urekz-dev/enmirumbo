@@ -2,7 +2,7 @@
 // published at /aviso-de-privacidad, and the two pieces of the registration
 // form that belong to the same version, the simplified notice and the literal
 // of the consent checkbox. The text is approved content, not free copy: it is
-// the verbatim block of "Full text of the privacy notice (v2)", and
+// the verbatim block of "Full text of the privacy notice (v3)", and
 // changing it changes that spec and releases a new notice version
 // (src/core/legal/version.ts).
 //
@@ -48,14 +48,14 @@ export function simplifiedNotice(municipalityName: string): string {
 
 /** The literal of the consent checkbox of the registration form. */
 export const CONSENT_CHECKBOX =
-  "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.";
+  "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.";
 
 /** The full notice at /aviso-de-privacidad. */
 export const PRIVACY_NOTICE: LegalDocument = {
   title: "Aviso de privacidad",
   lastUpdated: PUBLICATION_DATE,
   introduction:
-    "Este aviso explica, sin rodeos, qué datos nos das cuando registras tu negocio en enmirumbo, el directorio de negocios locales, para qué los usamos, qué queda público y cómo puedes pedirnos que los corrijamos o los borremos.",
+    "Este aviso explica, sin rodeos, qué datos nos das cuando registras tu negocio en enmirumbo, el directorio de negocios locales, para qué los usamos, qué queda público y cómo puedes pedirnos que los corrijamos o los borremos. Está hecho conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.",
   sections: [
     {
       heading: "Quién es responsable de tus datos",
@@ -66,7 +66,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         },
         {
           kind: "paragraph",
-          text: `Para cualquier cosa relacionada con tus datos escríbenos al correo ${DIRECTORY_EMAIL} o por WhatsApp al ${DIRECTORY_WHATSAPP}.`,
+          text: `Quien atiende todo lo relacionado con tus datos es la misma persona que administra el directorio. Escríbele al correo ${DIRECTORY_EMAIL} o por WhatsApp al ${DIRECTORY_WHATSAPP}.`,
         },
       ],
     },
@@ -77,17 +77,21 @@ export const PRIVACY_NOTICE: LegalDocument = {
         {
           kind: "list",
           items: [
-            "Obligatorios: el nombre de tu negocio, la categoría, tu número de WhatsApp de 10 dígitos y tu colonia.",
+            "Obligatorios: el nombre de tu negocio, la categoría, tu número de WhatsApp de 10 dígitos, tu código postal y tu colonia.",
             "Opcionales: qué ofreces, si haces entregas o vas a domicilio, teléfono fijo, dirección o referencias, horario, el link de tu Facebook y, si la subes, una foto de tu negocio.",
           ],
         },
         {
           kind: "paragraph",
-          text: "No te pedimos CURP, RFC, credencial de elector ni datos bancarios. Si nos los mandas por WhatsApp, no los guardamos.",
+          text: "No pedimos ni tratamos datos sensibles. Tampoco te pedimos CURP, RFC, credencial de elector ni datos bancarios. Si nos los mandas por WhatsApp, no los guardamos.",
         },
         {
           kind: "paragraph",
-          text: "Guardamos también la fecha y la hora en que aceptaste este aviso: es la constancia de que nos diste tu permiso para usar tus datos.",
+          text: "Guardamos también la fecha y la hora en que aceptaste este aviso y su versión: es la constancia de que nos diste tu permiso para usar tus datos.",
+        },
+        {
+          kind: "paragraph",
+          text: "Si reportas un negocio, guardamos el motivo que elijas y el comentario que escribas. El reporte no pide tu nombre ni tu contacto: no pongas datos personales en el comentario.",
         },
       ],
     },
@@ -95,17 +99,23 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: "Para qué usamos tus datos",
       blocks: [
         {
+          kind: "paragraph",
+          text: "Todas estas finalidades son necesarias para darte el servicio que pides al registrarte:",
+        },
+        {
           kind: "list",
           items: [
             "Para revisar que tu negocio existe y que el número que registraste es tuyo: te escribimos o te llamamos por WhatsApp antes de publicar.",
             "Para publicar tu ficha en el directorio, que es a lo que vino todo esto: que los vecinos te encuentren y te contacten.",
             "Para avisarte cuando publicamos tu ficha, para mandarte su link y para decirte, si fuera el caso, por qué no la publicamos.",
+            "Para atender lo que nos pidas sobre tus datos.",
             "Para contar cuántos negocios se registran y cuántos se publican, en números generales, y saber si el directorio está sirviendo.",
+            "Para proteger el sitio del abuso automatizado.",
           ],
         },
         {
           kind: "paragraph",
-          text: "No usamos tus datos para publicidad de terceros ni para nada distinto de tener el directorio funcionando.",
+          text: "No hay finalidades adicionales que necesiten otro permiso tuyo: no usamos tus datos para publicidad, ni nuestra ni de terceros, ni para nada distinto de tener el directorio funcionando.",
         },
       ],
     },
@@ -118,7 +128,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         },
         {
           kind: "paragraph",
-          text: "Publicamos tu colonia, no tu domicilio exacto. Si tú escribes una dirección o referencias en el formulario, eso también se publica tal cual: piénsalo si atiendes desde tu casa.",
+          text: "Publicamos tu colonia, no tu domicilio exacto ni tu código postal. Si tú escribes una dirección o referencias en el formulario, eso también se publica tal cual: piénsalo si atiendes desde tu casa.",
         },
         {
           kind: "paragraph",
@@ -134,7 +144,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         },
         {
           kind: "paragraph",
-          text: "Lo que nunca se publica: la fecha en que te registraste, las notas internas de la revisión y el motivo por el que, en su caso, no publicamos tu ficha. Eso solo lo ve quien administra el directorio.",
+          text: "Lo que nunca se publica: tu código postal, la fecha en que te registraste, las notas internas de la revisión y el motivo por el que, en su caso, no publicamos tu ficha. Eso solo lo ve quien administra el directorio.",
         },
       ],
     },
@@ -143,11 +153,11 @@ export const PRIVACY_NOTICE: LegalDocument = {
       blocks: [
         {
           kind: "paragraph",
-          text: "Con nadie. No vendemos, no rentamos ni intercambiamos tus datos.",
+          text: "Con nadie. No vendemos, no rentamos ni intercambiamos tus datos, y no hacemos transferencias que necesiten tu permiso.",
         },
         {
           kind: "paragraph",
-          text: "Los únicos terceros que participan son los proveedores que hacen funcionar el sitio. Tratan los datos por cuenta nuestra y nada más para lo que hace cada uno:",
+          text: "Los únicos terceros que participan son los proveedores que hacen funcionar el sitio. Tratan los datos por cuenta nuestra, para lo que hace cada uno, y algunos tienen sus servidores fuera de México:",
         },
         {
           kind: "list",
@@ -156,12 +166,12 @@ export const PRIVACY_NOTICE: LegalDocument = {
             "Neon: guarda la base de datos del directorio.",
             "Twilio: te manda por SMS un código para confirmar tu número, solo si tenemos encendida esa verificación.",
             "Resend: manda los correos de aviso que recibe quien administra el directorio.",
-            "Umami: cuenta las visitas al sitio y algunos clics, sin cookies y sin datos que te identifiquen.",
+            "Umami: cuenta las visitas al sitio y algunos clics, sin cookies y sin guardar datos que te identifiquen.",
           ],
         },
         {
           kind: "paragraph",
-          text: "La revisión de Turnstile sigue además las reglas de privacidad que Cloudflare publica para esa herramienta:",
+          text: "Para hacer su revisión, Turnstile recibe datos técnicos de tu navegador, como tu dirección IP, y Cloudflare también los usa para mejorar su detección de programas automáticos, según las reglas de privacidad que publica para esa herramienta:",
         },
         {
           kind: "link",
@@ -179,15 +189,18 @@ export const PRIVACY_NOTICE: LegalDocument = {
       blocks: [
         {
           kind: "paragraph",
-          text: "Guardamos los datos de tu ficha mientras esté publicada, y también si la despublicamos, hasta que nos pidas borrarla. En estos casos los borramos de forma definitiva sin que nos lo pidas:",
+          text: "Guardamos los datos de tu ficha mientras esté publicada o en revisión, y también si la despublicamos, hasta que nos pidas borrarla. En estos casos los borramos de forma definitiva sin que nos lo pidas:",
         },
         {
           kind: "list",
           items: [
             "Si rechazamos tu registro, sus datos se borran a los 90 días.",
-            "Si tu registro se queda en revisión y nunca llegamos a verificarlo y publicarlo, sus datos se borran a los 30 días de que lo enviaste.",
             "Cuando nos mandas cambios para tu ficha, los guardamos mientras los revisamos. Una vez que los aplicamos o los descartamos, o que los reemplazas con otros más nuevos, se borran a los 30 días.",
           ],
+        },
+        {
+          kind: "paragraph",
+          text: "Cuando borramos algo, sale del directorio y de nuestra base de datos. Las copias de respaldo, que hacemos cada noche por si algo falla, lo conservan hasta 30 días más: no las usamos para nada más y se eliminan solas.",
         },
       ],
     },
@@ -197,7 +210,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         {
           kind: "list",
           items: [
-            "Dinos qué no quieres publicar: si prefieres que tu teléfono fijo, tu horario o tu dirección no aparezcan en la ficha, escríbenos y los quitamos.",
+            "Dinos qué no quieres publicar: si prefieres que tu teléfono fijo, tu horario, tu dirección o tu foto no aparezcan en la ficha, escríbenos y los quitamos.",
             "Pide que despubliquemos tu ficha: en cuanto nos llega tu mensaje la bajamos del directorio, sin trámites ni explicaciones.",
             "Pide que borremos todo: eliminamos tu registro de forma definitiva, no solo lo escondemos.",
           ],
@@ -213,7 +226,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
       blocks: [
         {
           kind: "paragraph",
-          text: "Tienes derecho a acceder a tus datos, a rectificarlos si están mal, a cancelarlos (que los borremos) y a oponerte a que los usemos. Eso son los derechos ARCO.",
+          text: "Tienes derecho a acceder a tus datos, a rectificarlos si están mal, a cancelarlos (que los borremos) y a oponerte a que los usemos. Eso son los derechos ARCO. También puedes retirar en cualquier momento el permiso que nos diste al registrarte: como tu ficha depende de ese permiso, retirarlo significa que la despublicamos y borramos tus datos.",
         },
         {
           kind: "paragraph",
@@ -226,18 +239,19 @@ export const PRIVACY_NOTICE: LegalDocument = {
         {
           kind: "list",
           items: [
-            "qué quieres: ver tus datos, corregirlos, borrarlos u oponerte a que los usemos;",
+            "tu nombre y por dónde quieres que te contestemos;",
+            "qué quieres: ver tus datos, corregirlos, borrarlos, oponerte a que los usemos o retirar tu permiso;",
             "el nombre de tu negocio y el número de WhatsApp con el que lo registraste;",
             "si es una corrección, qué debe decir.",
           ],
         },
         {
           kind: "paragraph",
-          text: "Te contestamos en un máximo de 20 días hábiles y, si tu solicitud procede, la aplicamos en cuanto te respondemos. No cobramos nada por esto.",
+          text: "Si nos falta algo para atenderte, te lo pedimos dentro de los 5 días hábiles siguientes. Te contestamos en un máximo de 20 días hábiles y, si tu solicitud procede, la aplicamos en cuanto te respondemos, y nunca después de 15 días hábiles más. No cobramos nada por esto.",
         },
         {
           kind: "paragraph",
-          text: "Como el registro no usa cuentas ni contraseñas, antes de cambiar o borrar algo confirmamos que la solicitud viene del mismo número de WhatsApp con el que se registró el negocio. Es para que nadie más pueda tocar tu ficha.",
+          text: "Como el registro no usa cuentas ni contraseñas, antes de entregar, cambiar o borrar algo confirmamos que la solicitud viene del mismo número de WhatsApp con el que se registró el negocio. Es para que nadie más pueda tocar tu ficha.",
         },
       ],
     },
@@ -261,7 +275,15 @@ export const PRIVACY_NOTICE: LegalDocument = {
         },
         {
           kind: "paragraph",
-          text: "Cuando haces una búsqueda o envías un formulario del sitio, el servidor usa tu dirección IP para limitar cuántas veces se puede hacer eso en poco tiempo y así frenar el abuso automatizado. No la usa tal cual: la convierte en un código con una clave secreta, y ese código vive solo en su memoria y por menos de una hora. Ni tu IP ni ese código se escriben nunca en la base de datos, ni se ligan a tu ficha.",
+          text: "Cuando haces una búsqueda, mandas un reporte o envías un formulario del sitio, nuestro servidor usa tu dirección IP para limitar cuántas veces se puede hacer eso en poco tiempo y así frenar el abuso automatizado. No la usa tal cual: la convierte en un código con una clave secreta, y ese código vive solo en su memoria y por menos de una hora. Nuestro servidor nunca escribe tu IP ni ese código en la base de datos, ni los liga a tu ficha.",
+        },
+        {
+          kind: "paragraph",
+          text: "Además, Cloudflare, que hospeda el sitio, recibe tu dirección IP en cada visita, porque sin ella no puede entregarte las páginas ni protegerlas. En su propia red cuenta cuántas búsquedas llegan desde cada dirección IP y frena por unos segundos a la que hace demasiadas, antes de que lleguen a nuestro servidor. Cloudflare guarda registros de seguridad —esos bloqueos y una muestra de las visitas, con la IP— hasta por 31 días, y solo quien administra el directorio puede consultarlos. No los usamos para saber quién eres ni los ligamos a ninguna ficha.",
+        },
+        {
+          kind: "paragraph",
+          text: "Estas medidas hacen falta para que el sitio funcione y esté protegido, así que no se pueden desactivar.",
         },
       ],
     },
@@ -270,7 +292,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
       blocks: [
         {
           kind: "paragraph",
-          text: "Si cambiamos este aviso, publicamos la versión nueva en esta misma página y actualizamos la fecha de arriba. Si el cambio es importante —por ejemplo, si empezamos a usar tus datos para algo nuevo—, te avisamos por WhatsApp al número que registraste antes de aplicarlo. Darle una repasada a esta página de vez en cuando es la forma de estar al tanto.",
+          text: "Si cambiamos este aviso, publicamos la versión nueva en esta misma página y actualizamos la versión y la fecha de arriba. Si el cambio es importante —por ejemplo, si empezamos a usar tus datos para algo nuevo—, te avisamos por WhatsApp al número que registraste antes de aplicarlo. Darle una repasada a esta página de vez en cuando es la forma de estar al tanto.",
         },
       ],
     },

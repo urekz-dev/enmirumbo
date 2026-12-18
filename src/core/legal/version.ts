@@ -21,11 +21,12 @@ import { CONSENT_CHECKBOX, PRIVACY_NOTICE, SIMPLIFIED_NOTICE_TEMPLATE } from "./
  * reused for another text. Raising it means anchoring its fingerprint in
  * test/scripts/notice-version.test.ts.
  *
- * `2` is the text of the rebuild (PRD §7): the processors by name, the IP
- * address, the two cookies, the Turnstile addendum, the retention periods,
- * the rights served from the panel and no locality named.
+ * `3` publishes the professionally reviewed texts, the project contact data,
+ * the backup and edge-security disclosures, expanded ARCO procedure and
+ * consent to both texts with confirmation of adulthood. It removes the draft
+ * mark and leaves the simplified notice unchanged.
  */
-export const NOTICE_VERSION = "2";
+export const NOTICE_VERSION = "3";
 
 /** A version as a number, or null when it is none (missing, or not a whole number). */
 function versionNumber(version: string | null): number | null {
@@ -52,8 +53,8 @@ export function versionPrefix(version: string): string {
 
 /**
  * The three inseparable pieces the version identifies, plus the draft mark the
- * page shows while placeholders are left: it is published content, and it
- * warns that the text has not passed the legal review.
+ * page could show. The reviewed notice publishes no draft mark; its removal
+ * remains a change covered by the fingerprint.
  */
 export interface NoticePieces {
   /** The simplified notice of the form, with the municipality as a mark. */

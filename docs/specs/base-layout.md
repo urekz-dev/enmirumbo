@@ -6,7 +6,7 @@
 
 Every page of the site MUST render inside a global layout with a header that shows the brand as the typographic wordmark "enmirumbo", and a footer at the end of the page. The footer MUST include the links to the two legal pages, with the literal texts "Aviso de privacidad" and "Términos y condiciones", each pointing to a page that exists and with a touch area of at least 44px. The dynamic root home and root 404 omit those footer links while no locality is active; the prerendered legal pages remain as they are and keep their footer links.
 
-Amended on 2026-10-31 (EMR-61) by decision of the product owner: when no locality is active, the coming-soon root and the root 404 omit the footer links to the draft privacy notice and terms. The root locality list shows them when it has active localities, and pages of an active locality keep them. The legal pages remain prerendered, directly reachable and unchanged.
+Amended on 2026-10-31 (EMR-61) by decision of the product owner: when no locality is active, the coming-soon root and the root 404 omit the footer links to the privacy notice and terms. The root locality list shows them when it has active localities, and pages of an active locality keep them. The legal pages remain prerendered, directly reachable and unchanged.
 
 AMENDED (founder's request: "el header se ve limpio con solo el wordmark"): the header NO LONGER carries "Tizayuca" next to the wordmark. Hyperlocal positioning is still mandatory in the product, but it is required on other surfaces: the `h1` of the home, the footer (with the line "Hecho para los vecinos de Tizayuca, Hidalgo.") and all the SEO metadata (`title`, `description`, Open Graph) of the requirement "Server Component with a document in es-MX and base metadata".
 
@@ -682,7 +682,7 @@ Every surface of the site —public pages, admin panel, metadata, share preview,
 
 Added in v2 — source: ADR 0008.
 
-Amended on 2026-10-31 (EMR-61) by decision of the product owner: production keeps `X-Robots-Tag: noindex` and a closed `robots.txt` while the catalogue is empty and the legal review is pending, even though `enmirumbo.com` is already its Custom Domain. Attaching the Custom Domain is not the cut-over and does not lift this requirement.
+Amended on 2026-10-31 (EMR-61) by decision of the product owner: production keeps `X-Robots-Tag: noindex` and a closed `robots.txt` until the cut-over, even with the legal review completed (EMR-58), even though `enmirumbo.com` is already its Custom Domain. Attaching the Custom Domain is not the cut-over and does not lift this requirement.
 
 Amended at the cut-over (EMR-61) by decision of the product owner: production is open to search engines from the launch.
 
