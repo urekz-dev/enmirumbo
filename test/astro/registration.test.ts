@@ -263,7 +263,7 @@ const POLICY =
   "Una foto de tu local, de tus productos o de tu trabajo. Que no salgan personas que se puedan reconocer. Máximo 5 MB (JPG, PNG o WebP); nosotros la comprimimos para que cargue rápido.";
 
 const CONSENT_LABEL =
-  "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.";
+  "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.";
 
 /** The labels of the form in the order of its five blocks; the category's are its option cards. */
 const LABELS = [
@@ -959,12 +959,13 @@ describe("The server validates every field and returns per-field errors in Spani
       "Deja esto en 200 caracteres o menos",
     ]);
     // Scenario: registration does not hand out management links: the only
-    // link of the page is the one to the full notice
+    // links of the page are the two legal documents
     const links = [...mainOf(html).matchAll(/<a\b[^>]*href="([^"]*)"/g)].map(([, href]) => href);
     expect(links).toEqual([
       "#registration-whatsapp",
       "#registration-whatYouOffer",
       "/aviso-de-privacidad",
+      "/terminos",
     ]);
     expect(mainOf(html)).not.toMatch(/\/editar|token/);
   });
@@ -1026,6 +1027,7 @@ describe("Consent with a visible simplified notice and a consent record", () => 
       "h2 Qué pasa con tus datos",
       `p ${SIMPLIFIED_NOTICE}`,
       "a Lee el aviso de privacidad completo",
+      "a Lee los términos y condiciones",
       `p Estás aceptando la versión ${NOTICE_VERSION} del aviso de privacidad.`,
       `label ${LABELS.at(-1)}`,
     ]);
@@ -1033,6 +1035,10 @@ describe("Consent with a visible simplified notice and a consent record", () => 
     expect(attribute(link, "href")).toBe("/aviso-de-privacidad");
     expect(has(link, "target")).toBe(false);
     expect(attribute(link, "class")).toContain("min-h-11");
+    const termsLink = [...block.matchAll(/<a\b[^>]*>/g)][1]?.[0] ?? "";
+    expect(attribute(termsLink, "href")).toBe("/terminos");
+    expect(has(termsLink, "target")).toBe(false);
+    expect(attribute(termsLink, "class")).toBe(attribute(link, "class"));
     expect(html).not.toContain("Cuando publiquemos el aviso completo");
     expect(html).not.toMatch(/EnMiRumbo|enmirumbo Tizayuca/);
   });

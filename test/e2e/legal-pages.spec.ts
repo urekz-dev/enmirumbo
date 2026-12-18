@@ -1,12 +1,19 @@
 // Scenarios of docs/specs/legal-pages.md on the built site, served by
 // `astro preview` in workerd: the two legal pages answer from the files the
-// build prerendered, inside the layout, with the draft mark, their links and
+// build prerendered, inside the layout, without a draft mark, with their links and
 // no locality, also with JavaScript off. The layout rules (390px, touch
 // areas, brand) run on them in test/e2e/surfaces.spec.ts, which reaches them
 // through the footer; the local robots behaviour is in test/e2e/robots.spec.ts.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import {
+  PUBLICATION_DATE,
+  RESPONSIBLE_NAME,
+  RESPONSIBLE_ADDRESS,
+  DIRECTORY_WHATSAPP,
+} from "../../src/core/legal/placeholders.ts";
+import { NOTICE_VERSION } from "../../src/core/legal/version.ts";
 
 /** The file the build prerendered for a page. */
 const prerenderedFile = (path: string) =>
@@ -17,25 +24,22 @@ const PAGES = [
     path: "/aviso-de-privacidad",
     title: "Aviso de privacidad — enmirumbo",
     h1: "Aviso de privacidad",
-    updated: "Versión 2 · Última actualización: [FECHA DE PUBLICACIÓN]",
+    updated: `Versión ${NOTICE_VERSION} · Última actualización: ${PUBLICATION_DATE}`,
     link: { name: "Términos y condiciones", href: "/terminos" },
   },
   {
     path: "/terminos",
     title: "Términos y condiciones — enmirumbo",
     h1: "Términos y condiciones",
-    updated: "Última actualización: [FECHA DE PUBLICACIÓN]",
+    updated: `Última actualización: ${PUBLICATION_DATE}`,
     link: { name: "Aviso de privacidad", href: "/aviso-de-privacidad" },
   },
 ] as const;
 
-const DRAFT_MARK =
-  "Ojo: este texto todavía es un borrador. Nos faltan los datos que ves entre corchetes y la revisión legal antes de que el directorio se lance.";
-
 for (const legal of PAGES) {
   // Scenarios: the owner opens the privacy notice; the resident opens the terms;
-  // draft mark visible
-  test(`${legal.path} answers 200 inside the layout, with its draft mark and its date`, async ({
+  // no draft mark
+  test(`${legal.path} answers 200 inside the layout, with reviewed contact data and its date`, async ({
     page,
   }) => {
     const response = await page.goto(legal.path);
@@ -48,7 +52,10 @@ for (const legal of PAGES) {
     );
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(legal.h1);
-    await expect(main.getByTestId("draft-mark")).toHaveText(DRAFT_MARK);
+    await expect(main.getByTestId("draft-mark")).toHaveCount(0);
+    for (const datum of [RESPONSIBLE_NAME, RESPONSIBLE_ADDRESS, DIRECTORY_WHATSAPP]) {
+      await expect(main).toContainText(datum);
+    }
     await expect(main.getByTestId("last-updated")).toHaveText(legal.updated);
     await expect(
       main.getByRole("article").getByRole("link", { name: legal.link.name, exact: true }),

@@ -18,8 +18,8 @@
 // "The registration is one form in five numbered blocks, beside how it works
 // (v2)"). Its summary of the notice in four bullets is not adopted: the
 // simplified notice is part of the versioned notice, so its text, its version
-// line, its link and its checkbox keep their exact wording.
-import { PRIVACY_NOTICE_PATH } from "../core/legal/document.ts";
+// line, its links and its checkbox keep their exact wording.
+import { PRIVACY_NOTICE_PATH, TERMS_PATH } from "../core/legal/document.ts";
 import { CONSENT_CHECKBOX, simplifiedNotice } from "../core/legal/privacy-notice.ts";
 import { NOTICE_VERSION } from "../core/legal/version.ts";
 import { REGISTRATION_FIELDS } from "../core/registration/submission.ts";
@@ -56,6 +56,12 @@ const { municipality, checkboxId, autofocus, invalid, errorId, error } = Astro.p
     class="inline-flex min-h-11 w-fit items-center text-help font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
   >
     Lee el aviso de privacidad completo
+  </a>
+  <a
+    href={TERMS_PATH}
+    class="inline-flex min-h-11 w-fit items-center text-help font-semibold text-brand underline underline-offset-4 hover:text-brand-strong"
+  >
+    Lee los términos y condiciones
   </a>
   <p class="text-help font-semibold text-ink">
     {`Estás aceptando la versión ${NOTICE_VERSION} del aviso de privacidad.`}

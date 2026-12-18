@@ -766,7 +766,7 @@ describe("Consent with a visible simplified notice and a consent record", () => 
     expect(outcome).toEqual({ kind: "invalid", errors: { consent: "required" } });
     expect(await businessOf(whatsapp)).toBeUndefined();
     expect(CONSENT_CHECKBOX).toBe(
-      "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.",
+      "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.",
     );
   });
 

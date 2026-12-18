@@ -6,7 +6,7 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { isExternal, lastUpdatedLine, type LegalDocument } from "../../src/core/legal/document.ts";
-import { PUBLISHED_DRAFT_MARK } from "../../src/core/legal/placeholders.ts";
+import { PUBLISHED_DRAFT_MARK, RESPONSIBLE_ADDRESS } from "../../src/core/legal/placeholders.ts";
 import { PRIVACY_NOTICE, PRIVACY_NOTICE_PAGE } from "../../src/core/legal/privacy-notice.ts";
 import { TERMS, TERMS_PAGE } from "../../src/core/legal/terms.ts";
 import { NOTICE_VERSION } from "../../src/core/legal/version.ts";
@@ -106,7 +106,7 @@ describe("Full privacy notice page at `/aviso-de-privacidad`", () => {
     }
     expect(decode(element(noticeHtml, "h1"))).toBe("Aviso de privacidad");
     expect(renderedBlocks(noticeHtml)).toContain(
-      "p Versión 2 · Última actualización: [FECHA DE PUBLICACIÓN]",
+      `p Versión ${NOTICE_VERSION} · ${lastUpdatedLine(PRIVACY_NOTICE)}`,
     );
   });
 
@@ -147,7 +147,7 @@ describe("Terms and conditions page at `/terminos`", () => {
   it("publishes exactly the terms, with no version on the last-update line", () => {
     expect(decode(element(termsHtml, "h1"))).toBe("Términos y condiciones");
     expect(renderedBlocks(termsHtml)).toEqual(expectedBlocks(TERMS));
-    expect(renderedBlocks(termsHtml)).toContain("p Última actualización: [FECHA DE PUBLICACIÓN]");
+    expect(renderedBlocks(termsHtml)).toContain(`p ${lastUpdatedLine(TERMS)}`);
     expect(termsHtml).not.toMatch(/Versión \d/);
   });
 
@@ -157,22 +157,17 @@ describe("Terms and conditions page at `/terminos`", () => {
   });
 });
 
-describe("Visible placeholders and a draft mark while the responsible party's data is missing", () => {
-  // Scenarios: draft mark visible; the responsible party's address does not exist yet
-  it.for([
-    ["the notice", () => noticeHtml],
-    ["the terms", () => termsHtml],
-  ] as const)("%s shows the draft mark at the top, under the h1", ([, html]) => {
-    const blocks = renderedBlocks(html());
-    expect(blocks[1]).toBe(
-      "p Ojo: este texto todavía es un borrador. Nos faltan los datos que ves entre corchetes y la revisión legal antes de que el directorio se lance.",
-    );
+describe("The reviewed texts have no draft mark or missing contact data", () => {
+  it("both pages omit the draft mark and start with their publication date", () => {
+    for (const html of [noticeHtml, termsHtml]) {
+      expect(html).not.toContain('data-testid="draft-mark"');
+      expect(decode(html)).not.toMatch(/borrador|completar antes del lanzamiento/);
+      expect(renderedBlocks(html)[1]).toContain("Última actualización:");
+    }
   });
 
-  it("the notice shows the address of the responsible party as a placeholder", () => {
-    expect(decode(noticeHtml)).toContain(
-      "con domicilio en [DOMICILIO DEL RESPONSABLE — completar antes del lanzamiento].",
-    );
+  it("the notice publishes the responsible party's address", () => {
+    expect(decode(noticeHtml)).toContain(`con domicilio en ${RESPONSIBLE_ADDRESS}.`);
   });
 });
 
@@ -269,11 +264,13 @@ describe("The two legal pages share one template, with tabs between them and an 
     expect(noticeHtml).toMatch(/<h2 id="quien-es-responsable-de-tus-datos"/);
   });
 
-  it("the order is the tabs, the h1, the draft mark, the version line, the index and the text", () => {
+  // The draft mark sits between the h1 and the version line only while a
+  // placeholder is pending; the published texts have none.
+  it("the order is the tabs, the h1, the draft mark when there is one, the version line, the index and the text", () => {
     const order = [
       noticeHtml.indexOf('aria-label="Documentos legales"'),
       noticeHtml.indexOf("<h1"),
-      noticeHtml.indexOf('data-testid="draft-mark"'),
+      ...(PUBLISHED_DRAFT_MARK === null ? [] : [noticeHtml.indexOf('data-testid="draft-mark"')]),
       noticeHtml.indexOf('data-testid="last-updated"'),
       noticeHtml.indexOf("legal-index-heading"),
       noticeHtml.indexOf(PRIVACY_NOTICE.introduction.slice(0, 30)),

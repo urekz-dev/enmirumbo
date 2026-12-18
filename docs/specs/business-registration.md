@@ -361,15 +361,15 @@ When a rejected card is corrected and submitted again (PRD §6.3), the submissio
 
 ### Requirement: Consent with a visible simplified notice and a consent record
 
-The form MUST show the simplified privacy notice within the page itself (visible without leaving the form, PRD §6.1 and §8) and a required checkbox with the literal text "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo." Without that checkbox there MUST be no submission. When saving a new registration, the system MUST record the consent record as a pair set by the server —the timestamp (`consentedToNoticeAt`) and the version of the notice in force at that moment (`consentedToNoticeVersion`)—, never values sent by the client; on the resubmission of a rejected card that record is kept whole and not replaced (see the requirement "One card per WhatsApp number").
+The form MUST show the simplified privacy notice within the page itself (visible without leaving the form, PRD §6.1 and §8) and a required checkbox with the literal text "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo." Without that checkbox there MUST be no submission. When saving a new registration, the system MUST record the consent record as a pair set by the server —the timestamp (`consentedToNoticeAt`) and the version of the notice in force at that moment (`consentedToNoticeVersion`)—, never values sent by the client; on the resubmission of a rejected card that record is kept whole and not replaced (see the requirement "One card per WhatsApp number").
 
 The simplified notice MUST warn, in plain language and before the owner checks the box, that if their card is published the business name, the WhatsApp, the landline phone and whatever else they write will be visible to anyone in the directory: without that warning the consent is not informed. The text of the simplified notice MUST be: "Aviso de privacidad (resumen): enmirumbo, el directorio de negocios de Tizayuca, usa los datos que escribes aquí para revisar tu negocio, contactarte por WhatsApp y publicar tu ficha en el directorio. Ojo con esto: si publicamos tu ficha, el nombre de tu negocio, tu WhatsApp, tu teléfono fijo y lo demás que escribas quedan a la vista de cualquiera que entre al directorio, con botones para escribirte o marcarte directo. Publicamos tu colonia, no tu domicilio exacto, salvo que tú escribas la dirección. No vendemos ni compartimos tus datos con nadie más. Puedes pedirnos que corrijamos o borremos tu ficha cuando quieras, por el mismo WhatsApp con el que te contactemos; lo atendemos en máximo 20 días hábiles."
 
 That text is one of the three pieces of the versioned content of the notice (see the capability `legal-pages`): changing it starts a new version, and that is why the rebrand to "EnMiRumbo" went through the same procedure as any other change to the notice.
 
-The consent block MUST also include a visible link to the full privacy notice, with the literal text "Lee el aviso de privacidad completo", pointing to `/aviso-de-privacidad`, with a touch area of at least 44px and in the same tab (it is not an external link). The phrase "Cuando publiquemos el aviso completo, aquí va a estar el enlace." MUST NOT appear anywhere.
+The consent block MUST also include a visible link to the full privacy notice, with the literal text "Lee el aviso de privacidad completo", pointing to `/aviso-de-privacidad`, with a touch area of at least 44px and in the same tab (it is not an external link). Directly under it, the block MUST include "Lee los términos y condiciones", pointing to `/terminos` through the existing path constant, in the same tab and with the same style and minimum 44px touch area. The phrase "Cuando publiquemos el aviso completo, aquí va a estar el enlace." MUST NOT appear anywhere.
 
-The block MUST also show, before the checkbox, which version of the notice is being accepted, with the literal text "Estás aceptando la versión 2 del aviso de privacidad." (where `2` is the identifier of the current version, read from the same place the notice page reads it: it is not written by hand in two places). The owner MUST NOT have to fill in or choose anything for this: it is text, not a field.
+The block MUST also show, before the checkbox, which version of the notice is being accepted, with the literal text "Estás aceptando la versión 3 del aviso de privacidad." (where `3` is the identifier of the current version, read from the same place the notice page reads it: it is not written by hand in two places). The owner MUST NOT have to fill in or choose anything for this: it is text, not a field.
 
 #### Scenario: notice visible without leaving the form
 
@@ -389,12 +389,17 @@ The block MUST also show, before the checkbox, which version of the notice is be
 #### Scenario: the version is visible before accepting
 
 - **WHEN** the owner reaches the consent checkbox
-- **THEN** they read "Estás aceptando la versión 2 del aviso de privacidad." and that version is the same one `/aviso-de-privacidad` shows
+- **THEN** they read "Estás aceptando la versión 3 del aviso de privacidad." and that version is the same one `/aviso-de-privacidad` shows
 
 #### Scenario: link to the full notice
 
 - **WHEN** the owner wants to read the full notice before accepting
 - **THEN** they find in the consent block the link "Lee el aviso de privacidad completo", which opens `/aviso-de-privacidad` in the same tab, and the phrase "Cuando publiquemos el aviso completo, aquí va a estar el enlace." no longer appears anywhere in the form
+
+#### Scenario: link to the terms
+
+- **WHEN** the owner reads the consent block
+- **THEN** below the full notice link they find "Lee los términos y condiciones", opening `/terminos` in the same tab with a minimum 44px touch area
 
 #### Scenario: without the checkbox there is no submission
 

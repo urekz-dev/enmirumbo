@@ -40,7 +40,7 @@ Any implementation must keep these, in order of importance.
 
 - States of a business: `in_review` → `published` or `rejected`; `published` can return to `in_review` when unpublished, with its own marker in the queue.
 - A rejected business can resubmit with corrections; the resubmission re-accepts the current notice version.
-- Rejected registrations are deleted permanently after 90 days. Pending revisions that were applied, discarded or superseded, and registrations never verified, are deleted after 30 days; the daily email to the admin lists what expires in the next seven days.
+- Rejected registrations are deleted permanently after 90 days. Pending revisions that were applied, discarded or superseded are deleted after 30 days; never-verified registration purges wait for SMS verification; the daily email to the admin lists what expires in the next seven days.
 - Permanent deletion removes everything: photos first, then rows and revisions in cascade. A deletion that cannot complete says so.
 - Operational goal: review pending items within 48 hours. The panel shows the marker and a daily email lists the pending items.
 - Every destructive or irreversible admin action is written to the audit log with who, when, which card and the previous state: reject, unpublish, delete, purge, and edits to contact data. Nothing else is logged.
@@ -70,15 +70,15 @@ Any implementation must keep these, in order of importance.
 The published privacy notice is a contract. What it promises, the system does.
 
 - Only the data the business knows will be public is published; the simplified notice says it before consent.
-- The visitor's IP address is used for quotas for less than one hour, only in memory and as a keyed hash; it is never written to the database. The notice says so in those words, subject to legal review.
+- The visitor's IP address is used for quotas for less than one hour, only in memory and as a keyed hash; it is never written to the database. The reviewed notice distinguishes these counters from Cloudflare edge security events, including IPs, retained for up to 31 days.
 - The notice names the processors: Cloudflare (hosting, storage, access control, anti-bot check), Neon (database), Twilio (SMS verification, only when the flag is on), Resend (email to the admin) and Umami (analytics). It also references Cloudflare's Turnstile privacy addendum.
-- Rights of access, rectification, cancellation and opposition are served from the panel: unpublish and delete already exist; in v2 the admin can also edit any card and send the business a copy of its data by WhatsApp. Committed response time: 20 working days.
+- Rights of access, rectification, cancellation and opposition are served from the panel: unpublish and delete already exist; in v2 the admin can also edit any card and send the business a copy of its data by WhatsApp. Committed response time: 20 business days; request missing information within 5 and apply an accepted request within 15 additional business days, after verifying the registered WhatsApp.
 - The notice is versioned with a cryptographic fingerprint. Changing the text requires a new version; who accepted an earlier version keeps that evidence. Version 2 goes with the rebuild because the text changes.
-- Honest placeholders: while the legal responsible party (legal name, address, jurisdiction) is missing, the legal pages show a visible draft mark. They are never filled with invented data.
-- Retention: rejected 90 days, pending revisions and unverified registrations 30 days.
+- The professionally reviewed legal texts publish the project contact data and jurisdiction, with no unfilled placeholders or draft mark (EMR-58).
+- Retention: rejected cards 90 days, resolved pending edits 30 days; cards in review have no automatic purge deadline before SMS verification exists. Nightly backups retain deleted data for up to 30 more days.
 - Cookies: one functional cookie with the chosen locality slug, and the Cloudflare Access cookie only on the admin panel. No cookie banner is needed; the notice lists both.
 - Contact for data matters: `contacto@enmirumbo.com` (to confirm against the Zoho mailboxes).
-- Pending human task before launch: professional legal review of both texts.
+- Professional legal review of both texts is complete (EMR-58). Notice version 3 covers the reviewed text and the checkbox accepting both documents and confirming adulthood.
 
 ## 8. What changes from the prototype
 
@@ -89,7 +89,7 @@ The published privacy notice is a contract. What it promises, the system does.
 | Geolocation            | none                                                                                               | Suggestion of the nearest locality on the root page when there are two or more; never an automatic redirect                                                                                   |
 | Admin access           | Environment password and signed session                                                            | Cloudflare Access with one-time code by email; the identity feeds the audit log                                                                                                               |
 | Audit log              | none                                                                                               | Destructive admin actions logged with who, when, card and previous state                                                                                                                      |
-| Retention              | Rejected purged at 90 days; pending edits kept forever                                             | Pending revisions and unverified registrations purged at 30 days with a reminder                                                                                                              |
+| Retention              | Rejected purged at 90 days; pending edits kept forever                                             | Resolved pending revisions purged at 30 days with a reminder; unverified registration purge waits for SMS                                                                                     |
 | Anti-bot               | Honeypot and per-IP quotas                                                                         | Plus Turnstile in managed mode, with a kill switch                                                                                                                                            |
 | Search flood           | none                                                                                               | Per-IP quota on the search endpoint                                                                                                                                                           |
 | Rights handling        | Delete and unpublish from the panel; access and rectification by hand                              | Access and rectification from the panel                                                                                                                                                       |
@@ -120,7 +120,7 @@ From the brief: at least 50 active businesses and at least 200 WhatsApp contacts
 - **The rebuild takes longer than the team's appetite.** Mitigation: the backlog is split into bets that each close a usable surface; nothing is launched until parity is complete, but each bet is verifiable on `stage`.
 - **Parity drift.** Mitigation: the specifications are the contract and the tests map to their scenarios; the UI is compared screen by screen against the prototype before each epic closes.
 - **Free-plan limits** (10 ms CPU per request on Workers Free, Neon compute hours shared across branches, Hyperdrive configurations). Mitigation: Workers Paid from public launch; the rest is measured on `stage` before the cut-over.
-- **Legal framework still settling.** Mitigation: placeholders and the human review before launch.
+- **Legal framework still settling.** Mitigation: the completed professional review and future reviews when the legal framework changes.
 - **Dependence on the admin.** Mitigation: the 48-hour marker and the daily email; any of the five team members can operate the panel.
 
 ## 13. Related documents

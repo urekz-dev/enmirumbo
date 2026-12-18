@@ -83,7 +83,7 @@ test("Cloudflare's real Turnstile script loads under the policy, gets its token 
     .selectOption({ label: "Huicalco" });
   await page
     .getByLabel(
-      "Acepto el aviso de privacidad y confirmo que este negocio es mío o que tengo permiso para registrarlo.",
+      "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.",
       { exact: true },
     )
     .check();
