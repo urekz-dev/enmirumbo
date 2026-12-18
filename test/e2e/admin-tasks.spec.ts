@@ -1,5 +1,7 @@
 // A harmless local task through the panel, on a phone without JavaScript.
 import { expect, test } from "@playwright/test";
+import { siteSettings } from "../../src/core/db/schema/settings.ts";
+import { withDatabase } from "./database.ts";
 
 test.use({ javaScriptEnabled: false });
 
@@ -55,7 +57,9 @@ test("invalid input stays next to the field and an unreadable result shows the p
   await expect(page.locator("#time-error")).toContainText("Elige otra fecha y hora");
 });
 
-test("the daily email can be previewed at 08:00 without a local API key", async ({ page }) => {
+test("the manual daily email previews at 08:00 and reports when the switch is off", async ({
+  page,
+}) => {
   await page.goto("/admin/tareas");
   await page.getByLabel("Tarea", { exact: true }).selectOption("daily-admin-email");
   await page.getByLabel("Zona horaria").selectOption("America/Mexico_City");
@@ -69,6 +73,26 @@ test("the daily email can be previewed at 08:00 without a local API key", async 
   await expect(result).not.toContainText("@enmirumbo.test");
   await page.reload();
   await expect(result).toContainText("1 previewed");
+
+  await withDatabase(async (db) => {
+    await db.update(siteSettings).set({ dailyAdminEmailEnabled: false });
+  });
+  try {
+    await page.getByLabel("Tarea", { exact: true }).selectOption("daily-admin-email");
+    await page.getByLabel("Zona horaria").selectOption("America/Mexico_City");
+    await page.getByLabel("Fecha y hora").fill("2026-10-19T08:00");
+    await page.getByRole("button", { name: "Correr tarea", exact: true }).click();
+    await expect(result).toContainText(
+      "Se omitió el envío porque el correo diario está desactivado.",
+    );
+    await expect(result).toContainText("0 previewed");
+    await expect(result).toContainText("1 disabled");
+    await expect(result).toContainText("Listo, la tarea terminó.");
+  } finally {
+    await withDatabase(async (db) => {
+      await db.update(siteSettings).set({ dailyAdminEmailEnabled: true });
+    });
+  }
 });
 
 test.describe("with JavaScript", () => {

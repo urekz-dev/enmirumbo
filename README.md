@@ -582,6 +582,17 @@ UPDATE site_settings SET turnstile_enabled = true;   -- on again
 
 No deploy is needed. The action reads the switch fresh, so it accepts submissions without a token at once; the form page reads it through the cached `HYPERDRIVE`, so it stops showing the widget within a minute (during that minute a person whose widget cannot load waits; turned back on, a form shown without the widget is refused once and comes back with it). With the switch off the trap field and the per-IP quota keep working. The panel will change it later (epic F).
 
+### Daily email's switch
+
+The `daily_admin_email_enabled` column in the one row of `site_settings` defaults to on. Production keeps the switch on and stage keeps it off. After the migration reaches stage, run the off statement in the Neon SQL Editor for the stage branch. To change the switch in any environment, run the corresponding statement in that environment's branch.
+
+```sql
+UPDATE site_settings SET daily_admin_email_enabled = false;  -- off
+UPDATE site_settings SET daily_admin_email_enabled = true;   -- on again
+```
+
+No deploy is needed. Each scheduled or manual run reads the switch before preparing or retrying any email. An off run succeeds and reports `1 disabled`. Dev copies stage's database on each deploy, so it inherits stage's value.
+
 ### Daily registrations alert
 
 The hourly job counts, for each active locality, the registrations of its local day (new and resubmitted cards, organic, in the locality's time zone) and alerts once a day when they pass the locality's `daily_registration_threshold`, 20 by default. It blocks nobody. The immediate alert remains a warning in the Worker log, `registration: the daily registrations of a locality passed its threshold`, with the fields `alert: "daily-registrations"`, `locality` (its INEGI code), `day`, `registrations` and `threshold`: Workers Logs are off, so it is seen only live, with `wrangler tail` or the Worker's real-time logs in the dashboard. The day of the last alert is kept in `daily_registration_alerted_on`, so the later runs of the day do not repeat it. Its atomic claim also keeps at most two count-only snapshots in `daily_registration_alert_snapshots`: the claimed local day and its preceding day, so today's early alert cannot overwrite yesterday before the email. The daily email reads yesterday's observed count and threshold; it does not deliver from the immediate log channel. To change the threshold of a locality, or turn its alert off with `NULL`, in the Neon SQL Editor:
@@ -600,7 +611,7 @@ Recipients come only from active panel users with `businesses.review` in that lo
 
 At most five locality batches and 500 recipient messages go out per run, one HTTP request per locality and a separate message per recipient. A locality with more than 100 eligible recipients fails visibly instead of dropping anyone. Additional due localities stay prepared for the next hourly run of that same local day. The budget is 40 existing photo requests, five email requests and five reserved for the retention purge's overshoot, within Workers Free's 50.
 
-To try it on dev, sign in with global `tasks.run`, make sure the locality has something to report and an active reviewer with a deliverable mailbox, then open `/admin/tareas`, select `daily-admin-email`, choose the locality's time zone and a date at `08:00`, and run it. The result reports only counts; a repeated successful local day sends nothing again. Dev has no trigger. Locally without `RESEND_API_KEY`, the same task builds the message and logs `previewed`, `sent` and `skipped` counts without delivering or claiming the day. A day whose 08:00 does not exist is skipped.
+To try it on dev, turn on the database switch, sign in with global `tasks.run`, make sure the locality has something to report and an active reviewer with a deliverable mailbox, then open `/admin/tareas`, select `daily-admin-email`, choose the locality's time zone and a date at `08:00`, and run it. The result reports only counts; a repeated successful local day sends nothing again. Dev has no trigger. Locally without `RESEND_API_KEY`, the same task builds the message and logs `previewed`, `sent` and `skipped` counts without delivering or claiming the day. A day whose 08:00 does not exist is skipped.
 
 ### Purge of deleted photos
 

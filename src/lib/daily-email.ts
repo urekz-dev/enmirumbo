@@ -35,7 +35,7 @@ export async function dailyAdminEmail(
           env.RESEND_API_KEY ? sendResendBatch(batch, env.RESEND_API_KEY) : Promise.resolve(false)),
     }),
   );
-  if (dryRun)
+  if (dryRun && counts.disabled === 0)
     console.log(`daily email: ${counts.previewed} previewed, 0 sent, ${counts.skipped} skipped`);
   return counts;
 }

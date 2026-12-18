@@ -1325,14 +1325,14 @@ Locally, and in the end-to-end tests, the seed MUST write them to the local medi
 
 ### Requirement: The site's switches live in one row of the database (v2)
 
-Added in v2 — source: ADR 0012; decision of the product owner, 2026-10-18 (EMR-42).
+Added in v2 — source: ADR 0012; decision of the product owner, 2026-10-18 (EMR-42). Amended on 2026-12-17 (EMR-81) to add the daily admin email switch.
 
-The switches of the whole site MUST live in the database, so an admin changes them without a deploy: one table, `site_settings`, with exactly one row, whose key `singleton` can only be true, and one typed column per switch, `NOT NULL` with the default the switch takes when its migration adds it. Today it holds one switch, `turnstile_enabled`, on (`business-registration`, "Turnstile is checked on the server, fails closed and has a switch in the database (v2)"); the migration that creates the table inserts the row. A later switch, such as the SMS verification flag (E6), is a new column with its default, in its own migration, and needs no new table. A switch is changed today with one SQL statement in the database of each environment (README, Operations), later from the panel (epic F). Code reads each switch through one function of the core; when the row is missing, which no migrated database allows on purpose, each switch takes its safe value: Turnstile on. A public page reads the switches through the cached `HYPERDRIVE`, so a change reaches it within a minute; an action that depends on one reads it through `HYPERDRIVE_FRESH`.
+The switches of the whole site MUST live in the database, so an admin changes them without a deploy: one table, `site_settings`, with exactly one row, whose key `singleton` can only be true, and one typed column per switch, `NOT NULL` with the default the switch takes when its migration adds it. The migration that creates the table inserts the row. It holds two switches, both on by default. The `turnstile_enabled` switch controls Turnstile on the registration and edit forms. The `daily_admin_email_enabled` switch controls the scheduled and manual daily admin email runs. A later switch, such as the SMS verification flag (E6), is a new column with its default, in its own migration, and needs no new table. A switch is changed today with one SQL statement in the database of each environment (README, Operations), later from the panel (epic F). Code reads each switch through one function of the core; when the row is missing, which no migrated database allows on purpose, both switches count as on. A public page reads the switches through the cached `HYPERDRIVE`, so a change reaches it within a minute; an action or scheduled task that depends on one reads it through `HYPERDRIVE_FRESH`.
 
 #### Scenario: the migrations
 
 - **WHEN** the migrations are applied to an empty database
-- **THEN** `site_settings` holds one row, with `turnstile_enabled` true
+- **THEN** `site_settings` holds one row, with `turnstile_enabled` and `daily_admin_email_enabled` both true
 
 #### Scenario: one row
 
@@ -1342,7 +1342,7 @@ The switches of the whole site MUST live in the database, so an admin changes th
 #### Scenario: no row
 
 - **WHEN** the row is missing
-- **THEN** Turnstile counts as on
+- **THEN** Turnstile and the daily admin email both count as on
 
 ### Requirement: The management link is issued by the panel alone and resolved by its fingerprint (v2)
 
