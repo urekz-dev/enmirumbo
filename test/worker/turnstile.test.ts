@@ -360,9 +360,11 @@ async function withSwitch<T>(enabled: boolean | null, run: (db: Db) => Promise<T
 }
 
 describe("The site's switches live in one row of the database (v2)", () => {
-  it("the migrations leave one row, with Turnstile on", async () => {
+  it("the migrations leave one row, with both switches on", async () => {
     const rows = await db((tx) => tx.select().from(siteSettings));
-    expect(rows).toEqual([{ singleton: true, turnstileEnabled: true }]);
+    expect(rows).toEqual([
+      { singleton: true, turnstileEnabled: true, dailyAdminEmailEnabled: true },
+    ]);
     expect(await db(isTurnstileEnabled)).toBe(true);
   });
 

@@ -14,6 +14,7 @@ import {
   roleAssignments,
   rolePermissions,
   roles,
+  siteSettings,
   users,
 } from "../../src/core/db/schema/index.ts";
 import {
@@ -26,6 +27,7 @@ import {
 import { dailySummary, reservedEmailDomain } from "../../src/core/notifications/summary.ts";
 import { claimRegistrationThresholdAlerts } from "../../src/core/registration/threshold.ts";
 import { newPhotoKey } from "../../src/core/photos/photo.ts";
+import { isDailyAdminEmailEnabled } from "../../src/core/settings/settings.ts";
 import { dailyAdminEmail } from "../../src/lib/daily-email.ts";
 import { SCHEDULED_TASKS, runScheduledTasks } from "../../src/scheduled.ts";
 import { env } from "cloudflare:workers";
@@ -84,6 +86,10 @@ const options = (overrides: Partial<DailyEmailOptions> = {}): DailyEmailOptions 
 // query from finding other test files' pending work or global reviewers.
 const run = (at = NOW, overrides: Partial<DailyEmailOptions> = {}) =>
   db((tx) => runDailyAdminEmail(tx, at, options(overrides)));
+
+async function setDailyEmailSwitch(enabled: boolean): Promise<void> {
+  await db((tx) => tx.update(siteSettings).set({ dailyAdminEmailEnabled: enabled }));
+}
 
 async function addUser(
   part: string,
@@ -152,6 +158,7 @@ beforeAll(async () => {
       "daily_admin_email_state",
       "orphan_photo_sweep_state",
       "photo_cache_purges",
+      "site_settings",
     ]) {
       await tx.execute(
         sql.raw(`create table ${SCHEMA}.${table} (like public.${table} including all)`),
@@ -182,6 +189,7 @@ beforeAll(async () => {
     );
   });
   await db(async (tx) => {
+    await tx.insert(siteSettings).values({ singleton: true });
     await tx
       .update(localities)
       .set({ active: true, timeZone: "America/Tijuana" })
@@ -210,6 +218,26 @@ afterAll(async () => {
   await db((tx) => tx.delete(roles).where(like(roles.key, `${MARKER}%`)));
   await sharedDb((tx) => tx.execute(sql.raw(`drop schema ${SCHEMA} cascade`)));
   await cleanup(STATE);
+});
+
+it("reads the daily email switch and defaults to on when the row is missing", async () => {
+  expect(await db(isDailyAdminEmailEnabled)).toBe(true);
+  try {
+    await setDailyEmailSwitch(false);
+    expect(await db(isDailyAdminEmailEnabled)).toBe(false);
+    await db((tx) => tx.delete(siteSettings));
+    expect(await db(isDailyAdminEmailEnabled)).toBe(true);
+  } finally {
+    await db((tx) =>
+      tx
+        .insert(siteSettings)
+        .values({ singleton: true })
+        .onConflictDoUpdate({
+          target: siteSettings.singleton,
+          set: { dailyAdminEmailEnabled: true },
+        }),
+    );
+  }
 });
 
 it("starts at 08:00 in each locality's own time zone and does nothing at other hours", async () => {
@@ -566,6 +594,40 @@ it("locally without a key builds the email and logs counts only without claiming
   expect(await db((tx) => tx.select().from(dailyAdminEmailState))).toEqual([]);
 });
 
+it("skips the scheduled 08:00 run while disabled and sends at the same instant once enabled", async () => {
+  await addUser("a");
+  await insertBusiness(f, { registeredAt: NOW });
+  const fake = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ data: [{ id: crypto.randomUUID() }] }));
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const tasks = SCHEDULED_TASKS.filter(({ name }) => name === "daily-admin-email");
+  const bindings = { ...isolatedEnv(), RESEND_API_KEY: crypto.randomUUID() };
+  const runAtEight = () =>
+    runScheduledTasks(
+      createScheduledController({ cron: "0 * * * *", scheduledTime: NOW }),
+      bindings,
+      ctx,
+      tasks,
+    );
+  await setDailyEmailSwitch(false);
+  try {
+    await expect(runAtEight()).resolves.toBeUndefined();
+    expect(fake).not.toHaveBeenCalled();
+    expect(await db((tx) => tx.select().from(dailyAdminEmailState))).toEqual([]);
+    expect(log).toHaveBeenCalledWith(
+      "scheduled: daily-admin-email done (0 sent, 0 emails, 0 skipped, 0 empty, 0 previewed, 0 failed, 0 deferred, 1 disabled)",
+    );
+  } finally {
+    await setDailyEmailSwitch(true);
+  }
+  await runAtEight();
+  expect(fake).toHaveBeenCalledTimes(1);
+  expect(await db((tx) => tx.select().from(dailyAdminEmailState))).toEqual([
+    expect.objectContaining({ localityCode: f.localityA, completed: true, batch: null }),
+  ]);
+});
+
 it("the scheduled task fails with counts alone on Resend failure and retries one batch later that day", async () => {
   await addUser("a");
   await addUser("second");
@@ -586,14 +648,25 @@ it("the scheduled task fails with counts alone on Resend failure and retries one
   expect(fake).toHaveBeenCalledTimes(1);
   expect(error).toHaveBeenCalledWith(
     expect.stringMatching(
-      /^scheduled: daily-admin-email failed \(0 sent, 0 emails, 0 skipped, 0 empty, 0 previewed, 1 failed, 0 deferred\)$/,
+      /^scheduled: daily-admin-email failed \(0 sent, 0 emails, 0 skipped, 0 empty, 0 previewed, 1 failed, 0 deferred, 0 disabled\)$/,
     ),
   );
   // A single request contains both recipient-specific messages.
   fake.mockResolvedValue(
     Response.json({ data: [{ id: crypto.randomUUID() }, { id: crypto.randomUUID() }] }),
   );
-  await runScheduledTasks(controller(new Date("2030-01-10T15:00:00Z")), bindings, ctx, tasks);
+  const retry = () =>
+    runScheduledTasks(controller(new Date("2030-01-10T15:00:00Z")), bindings, ctx, tasks);
+  const pending = await db((tx) => tx.select().from(dailyAdminEmailState));
+  await setDailyEmailSwitch(false);
+  try {
+    await expect(retry()).resolves.toBeUndefined();
+    expect(fake).toHaveBeenCalledTimes(1);
+    expect(await db((tx) => tx.select().from(dailyAdminEmailState))).toEqual(pending);
+  } finally {
+    await setDailyEmailSwitch(true);
+  }
+  await retry();
   expect(fake).toHaveBeenCalledTimes(2);
   expect(JSON.stringify([...error.mock.calls, ...log.mock.calls])).not.toContain(key);
   expect(JSON.stringify([...error.mock.calls, ...log.mock.calls])).not.toContain(MARKER);

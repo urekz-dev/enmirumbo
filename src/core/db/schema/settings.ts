@@ -19,6 +19,8 @@ export const siteSettings = pgTable(
     // Turnstile on the registration and edit forms (ADR 0012): on unless an
     // admin turns it off, for example when Cloudflare's challenge fails.
     turnstileEnabled: boolean("turnstile_enabled").notNull().default(true),
+    // Daily admin email (EMR-81). Each environment can turn it off in its database.
+    dailyAdminEmailEnabled: boolean("daily_admin_email_enabled").notNull().default(true),
   },
   (t) => [check("site_settings_singleton_check", sql`${t.singleton}`)],
 );

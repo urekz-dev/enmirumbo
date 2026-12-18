@@ -4,6 +4,7 @@ import type { Db } from "../db/client.ts";
 import { failureKind } from "../db/failure.ts";
 import { dailyAdminEmailState, users } from "../db/schema/index.ts";
 import type { PhotoFolder } from "../photos/photo.ts";
+import { isDailyAdminEmailEnabled } from "../settings/settings.ts";
 import { dailyEmailText, dailySummary, hasDailyNews, reservedEmailDomain } from "./summary.ts";
 
 /** One locality's immutable batch; each recipient gets a separate email. */
@@ -55,6 +56,7 @@ export interface DailyEmailCounts extends Record<string, number> {
   previewed: number;
   failed: number;
   deferred: number;
+  disabled: number;
 }
 
 /**
@@ -76,7 +78,12 @@ export async function runDailyAdminEmail(
     previewed: 0,
     failed: 0,
     deferred: 0,
+    disabled: 0,
   };
+  if (!(await isDailyAdminEmailEnabled(db))) {
+    counts.disabled = 1;
+    return counts;
+  }
   const clock = options.wallClock ?? (() => new Date());
   const at = now.toISOString();
   const { rows: due } = await db.execute<{ code: string; name: string; day: string }>(sql`

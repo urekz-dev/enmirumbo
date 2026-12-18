@@ -576,6 +576,8 @@ Added in v2 — source: PRD §4, ADR 0013, ADR 0018, ADR 0021.
 
 Amended on 2026-10-29 (EMR-55) by decision of the product owner: the hourly task `daily-admin-email` prepares one email per active locality at 08:00 in its IANA time zone. A local day without 08:00 is skipped. It sends through Resend's HTTP batch API, without a new dependency, from `enmirumbo <avisos@enmirumbo.com>` with Reply-To `contacto@enmirumbo.com`; the domain is verified in Resend in `us-east-1`. The Worker secret `RESEND_API_KEY` belongs to each GitHub Environment and follows the existing required-secret deployment path. Its value MUST NOT appear in a log, error or page.
 
+Amended on 2026-12-17 (EMR-81) by decision of the product owner. Every scheduled or manual run MUST read `site_settings.daily_admin_email_enabled` through `HYPERDRIVE_FRESH` before preparing or retrying a batch. The switch defaults to on. While it is off, the task MUST succeed and report a disabled count without preparing mail, retrying a batch, writing to `daily_admin_email_state` or calling Resend. The manual task result MUST show the skip.
+
 Recipients MUST be the active panel users who hold `businesses.review` in that locality, resolved through the access rules, never by role name. There is no recipient variable or separate list. Outside `ENVIRONMENT = prod`, addresses whose domain ends in `.test`, `.example` or `.invalid`, or equals `example.com`, `example.net` or `example.org`, MUST be skipped and counted. Production keeps those addresses. Each recipient gets a separate message in the locality's one batch, so recipients do not see one another.
 
 The email MUST contain only aggregate counts and panel links, in colloquial Mexican Spanish, plus the locality's catalogue name and local day. It MUST NOT contain a card's name, phone, address, identifier, key or captured data. It includes:
@@ -608,6 +610,12 @@ One run MUST send at most five locality batches, at most 100 recipient messages 
 
 - **WHEN** Resend fails or times out
 - **THEN** the run fails with counts only and a later eligible run that local day retries the identical batch and key within 23 hours
+
+#### Scenario: the database switch is off
+
+- **WHEN** a scheduled or manual run finds the switch off at 08:00 with pending work or during a retry window with a prepared batch
+- **THEN** the run succeeds and reports the disabled count without preparing or retrying a batch, changing state or calling Resend
+- **AND** once the switch is on again, the next eligible run follows the usual preparation and retry rules
 
 #### Scenario: no news
 

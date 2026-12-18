@@ -36,6 +36,8 @@ interface Props {
 }
 
 const { zones, action, values, instant, errors, result, failed } = Astro.props;
+const emailDisabled =
+  result?.task === "daily-admin-email" && result.counts.split(", ").includes("1 disabled");
 ---
 
 <div class="flex min-w-0 flex-col gap-6">
@@ -55,6 +57,7 @@ const { zones, action, values, instant, errors, result, failed } = Astro.props;
         Hora UTC: <time datetime={result.instant}>{result.instant}</time>
       </p>
       <p>{result.counts}</p>
+      {emailDisabled && <p>Se omitió el envío porque el correo diario está desactivado.</p>}
       <p class="text-help text-ink-muted">
         Recargar esta página solo vuelve a mostrar el resultado.
       </p>
