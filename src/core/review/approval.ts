@@ -15,7 +15,8 @@
 //    (./decision.ts): not found, or forbidden.
 // 2. A card no longer in review was already resolved: "Este registro ya lo
 //    habías resuelto.", and nothing is written.
-// 3. The form, against the catalogue: 0 to 3 trades of the catalogue, or
+// 3. In the publishing transaction, lock the card and check the form
+//    against its current category, trade assignments and zone. Allow 0 to 3 trades, or
 //    "Elige máximo 3 giros"; each of the card's category or one the card
 //    already has (data-model, "Each trade belongs to one category (v2)"), or
 //    "Elige giros de la categoría de este negocio"; a zone of the card's locality, hidden ones
@@ -23,9 +24,8 @@
 //    la colonia de este negocio"; and the origin, `seeded` or else
 //    `organic`. Errors, and nothing is written; the page repaints what the
 //    admin chose.
-// 4. One transaction: the card is published only while it is still in
-//    review and still has the category validated above (so of two
-//    approvals at once exactly one wins and the other was already resolved),
+// 4. In the same transaction, publish the card while it is still in review
+//    (so of two approvals at once exactly one wins),
 //    with its publication date, its origin and, for "Otra", the chosen zone;
 //    its trades become exactly the chosen ones; and it gets its management
 //    link (../management-link/link.ts), whose token is returned once, for
@@ -42,7 +42,7 @@
 // ofreces?", phone, address, hours, page and the free text of "Otra" stay.
 //
 // Binding: HYPERDRIVE_FRESH. Nothing here is logged, the token least of all.
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { zoneDisplayNames } from "../catalogue/zone-names.ts";
 import type { Db } from "../db/client.ts";
 import {
@@ -112,7 +112,7 @@ export interface ApprovalDraft {
 /**
  * `too-many`: more than three, or one that is not of the catalogue;
  * `other-category`: one of another category that the card did not have;
- * `category-changed`: the card's category changed after validation.
+ * `category-changed`: the card's category changed before the publishing lock.
  */
 export type ApprovalErrors = {
   trades?: "too-many" | "other-category" | "category-changed";
@@ -309,16 +309,37 @@ const RESOLVED: ApprovalOutcome = { kind: "resolved" };
 const NOT_FOUND: ApprovalOutcome = { kind: "not-found" };
 
 /**
- * Publishes the card with `approval` if its status and validated category
- * still match, and issues its management link in the same transaction.
+ * Validates the draft and publishes the card under the same lock, then
+ * issues its management link in that transaction.
  */
 export function approveRegistration(
   db: Db,
   { id: businessId, categoryId }: Pick<ApprovalCard, "id" | "categoryId">,
-  approval: Approval,
+  draft: ApprovalDraft,
   newToken: () => string = newManagementToken,
 ): Promise<ApprovalOutcome> {
   return db.transaction(async (tx) => {
+    const [card] = await tx
+      .select({
+        id: businesses.id,
+        localityCode: businesses.localityCode,
+        status: businesses.status,
+        categoryId: businesses.categoryId,
+        zoneId: businesses.zoneId,
+      })
+      .from(businesses)
+      .where(eq(businesses.id, businessId))
+      .for("update");
+    if (card === undefined) return NOT_FOUND;
+    if (card.status !== "in_review") return RESOLVED;
+    if (card.categoryId !== categoryId) {
+      return { kind: "invalid", errors: { trades: "category-changed" } };
+    }
+    const catalogue = await approvalCatalogue(tx, card);
+    const validation = validateApproval(draft, catalogue, card.zoneId === null);
+    if (validation.kind === "invalid") return validation;
+    const { approval } = validation;
+
     const [published] = await tx
       .update(businesses)
       .set({
@@ -330,34 +351,14 @@ export function approveRegistration(
           ? {}
           : { zoneId: sql`coalesce(${businesses.zoneId}, ${approval.zoneId})` }),
       })
-      .where(
-        and(
-          eq(businesses.id, businessId),
-          eq(businesses.status, "in_review"),
-          eq(businesses.categoryId, categoryId),
-          // A published card always has a catalogue zone.
-          approval.zoneId === null ? isNotNull(businesses.zoneId) : undefined,
-        ),
-      )
+      .where(and(eq(businesses.id, businessId), eq(businesses.status, "in_review")))
       .returning({
         id: businesses.id,
         name: businesses.name,
         whatsapp: businesses.whatsapp,
         localityCode: businesses.localityCode,
       });
-    if (published === undefined) {
-      const [card] = await tx
-        .select({ status: businesses.status, categoryId: businesses.categoryId })
-        .from(businesses)
-        .where(eq(businesses.id, businessId));
-      if (card === undefined) return NOT_FOUND;
-      if (card.status !== "in_review") return RESOLVED;
-      if (card.categoryId !== categoryId) {
-        return { kind: "invalid", errors: { trades: "category-changed" } };
-      }
-      // Still in review but with no zone to keep: "Otra" without a choice.
-      return { kind: "invalid", errors: { zone: "required" } };
-    }
+    if (published === undefined) throw new Error("approval: the locked card was not published");
 
     await tx.delete(businessTrades).where(eq(businessTrades.businessId, businessId));
     if (approval.tradeIds.length > 0) {
@@ -407,9 +408,6 @@ export function submitApproval(
     if (access.kind !== "card") return access;
     const { card } = access;
     if (card.status !== "in_review") return RESOLVED;
-    const catalogue = await approvalCatalogue(db, card);
-    const validation = validateApproval(readApproval(form), catalogue, card.zoneId === null);
-    if (validation.kind === "invalid") return validation;
-    return approveRegistration(db, card, validation.approval);
+    return approveRegistration(db, card, readApproval(form));
   });
 }

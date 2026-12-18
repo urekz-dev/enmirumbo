@@ -247,9 +247,9 @@ const reason = (field: string, form: DetailForm) =>
 ---
 
 {notice !== null ? (
-  <LinkConfirmationPage email={admin.email} kind="approval" notice={notice} />
+  <LinkConfirmationPage kind="approval" notice={notice} />
 ) : linkNotice !== null ? (
-  <LinkConfirmationPage email={admin.email} kind="new-link" notice={linkNotice} />
+  <LinkConfirmationPage kind="new-link" notice={linkNotice} />
 ) : (
   <BaseLayout title={title}>
     <PanelNavigation

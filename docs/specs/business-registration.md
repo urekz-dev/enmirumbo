@@ -1222,7 +1222,7 @@ When Images fails on the photo (its monthly allowance spent, an outage, a file i
 
 The full variant is written first and then the card, under a new photo key; if either write fails, both keys are deleted. When the registration is then not saved (a number that already has a card, a card the admin resolved a moment before, a failure of the database), both objects are deleted. When a resubmission replaces the card's photo or removes it, the objects of the old photo are deleted once the card no longer names it; a stored value that is not a photo key names no objects. A deletion that fails is logged by its kind and does not fail the registration: what it leaves behind is an object that no card names, for the orphan sweep (`data-model`). The photo of a card in review lives in the public media bucket under its key, which no public page names until the card is published (`public-directory`, "The photo of an unpublished business is referenced on no public surface (v2)").
 
-The body of an action MAY be at most 10 MiB, twice the photo's limit, so a photo somewhat over 5 MB still reaches the registration, which answers next to the field with everything else that was written. A body over that limit is refused before it is read, from its `Content-Length` when it has one: the form comes back with "Esa foto pesa más de 5 MB. Sube una más ligera." next to the photo field and the rest of the form empty, since none of its fields was read, with status `413`. The other answers of the photo are `400` for a photo too large or unreadable, `503` when the server is busy with other photos and `502` when Images could not process it ("The registration page of a locality lives under it, and lands on its thank-you page (v2)").
+The body of an action MAY be at most 10 MiB, twice the photo's limit, so a photo somewhat over 5 MB still reaches the registration, which answers next to the field with everything else that was written. A body over that limit is refused before it is read, from its `Content-Length` when it has one. The `413` response shows a focused notice with "Esa foto pesa más de 5 MB. Sube una más ligera." The form has no draft or invalid field. The other answers of the photo are `400` for a photo too large or unreadable, `503` when the server is busy with other photos and `502` when Images could not process it ("The registration page of a locality lives under it, and lands on its thank-you page (v2)").
 
 Locally and in the tests the binding is Wrangler's offline Images, which applies the sizes, the crop and the format with sharp, ignores the quality and spends none of the allowance; a deployed environment uses Cloudflare Images.
 
@@ -1299,7 +1299,7 @@ Locally and in the tests the binding is Wrangler's offline Images, which applies
 #### Scenario: a body far over the limit
 
 - **WHEN** an owner sends the form with an 11 MB photo
-- **THEN** the answer is a `413` with "Esa foto pesa más de 5 MB. Sube una más ligera." next to the photo field and the form empty, and nothing is saved
+- **THEN** the answer is a `413` with the focused notice "Esa foto pesa más de 5 MB. Sube una más ligera." and an empty form with no invalid field, and nothing is saved
 
 ### Requirement: The edit mode of a locality lives under it, and lands on its confirmation (v2)
 

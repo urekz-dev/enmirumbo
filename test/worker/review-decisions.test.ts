@@ -70,6 +70,7 @@ import {
   rejectionNotice,
   submitRejection,
 } from "../../src/core/review/rejection.ts";
+import { unpublishCard } from "../../src/core/review/unpublish.ts";
 import {
   approvalActionError,
   approvalNotice,
@@ -576,7 +577,7 @@ describe("Approving a registration generates its management link, unique and unr
         approveRegistration(
           tx,
           { id, categoryId: f.categoryId },
-          { tradeIds: [f.tradeIds[0]], zoneId: null, origin: "organic" },
+          { trades: [tradeSlugs[0]], zone: "", origin: "organic" },
           failing,
         ),
       ),
@@ -591,15 +592,14 @@ describe("Approving a registration generates its management link, unique and unr
 });
 
 describe("A transition is only applied to a registration that is still in review", () => {
-  it("a rectification committed after approval validation requires the trades to be reviewed again", async () => {
+  it("a rectification committed before the publishing lock requires the trades to be reviewed again", async () => {
     const email = await createUser("editor");
     await assign(email, await role("edit", ["businesses.edit"]), f.localityA);
     const businessId = await card({ postalCode: f.postalCodeA });
     const before = (await row(businessId))!;
     const catalogue = await db((tx) => approvalCatalogue(tx, before));
-    const form = approvalFormData({ trades: [tradeSlugs[0]] });
-    const validated = validateApproval(readApproval(form), catalogue, false);
-    if (validated.kind !== "valid") throw new Error("the initial category should allow the trade");
+    const draft = readApproval(approvalFormData({ trades: [tradeSlugs[0]] }));
+    expect(validateApproval(draft, catalogue, false).kind).toBe("valid");
 
     const fields = {
       name: before.name,
@@ -619,7 +619,7 @@ describe("A transition is only applied to a registration that is still in review
       await db((tx) => rectifyCard(tx, { email, businessId }, fields, { kind: "keep" })),
     ).toMatchObject({ kind: "saved" });
 
-    const outcome = await db((tx) => approveRegistration(tx, before, validated.approval));
+    const outcome = await db((tx) => approveRegistration(tx, before, draft));
     expect(outcome).toEqual({ kind: "invalid", errors: { trades: "category-changed" } });
     const error = approvalActionError(outcome)!;
     expect(error.status).toBe(400);
@@ -635,6 +635,30 @@ describe("A transition is only applied to a registration that is still in review
     expect(await tradesOf(businessId)).toEqual([]);
     expect((await approve(businessId, { trades: [foreignTrade.slug] })).kind).toBe("approved");
     expect(await tradesOf(businessId)).toEqual([foreignTrade.id]);
+  });
+
+  it("an earlier approval cannot restore a legacy trade dropped before a new unpublishing", async () => {
+    const businessId = await card({ status: "published", publishedAt: hoursAgo(2) });
+    await db((tx) => tx.insert(businessTrades).values({ businessId, tradeId: foreignTrade.id }));
+    const unpublish = () => db((tx) => unpublishCard(tx, businessId, "Revisar la ficha", reviewer));
+    expect(await unpublish()).toEqual({ kind: "unpublished" });
+
+    const earlier = (await row(businessId))!;
+    const draft = readApproval(approvalFormData({ trades: [foreignTrade.slug], origin: "seeded" }));
+    const catalogue = await db((tx) => approvalCatalogue(tx, earlier));
+    expect(validateApproval(draft, catalogue, false).kind).toBe("valid");
+
+    expect((await approve(businessId, { trades: [tradeSlugs[0]] })).kind).toBe("approved");
+    expect(await tradesOf(businessId)).toEqual([f.tradeIds[0]]);
+    expect(await unpublish()).toEqual({ kind: "unpublished" });
+    const current = await row(businessId);
+    expect(current).toMatchObject({ status: "in_review", categoryId: earlier.categoryId });
+
+    const outcome = await db((tx) => approveRegistration(tx, earlier, draft));
+    expect(outcome).toEqual({ kind: "invalid", errors: { trades: "other-category" } });
+    expect(approvalActionError(outcome)?.status).toBe(400);
+    expect(await row(businessId)).toEqual(current);
+    expect(await tradesOf(businessId)).toEqual([f.tradeIds[0]]);
   });
 
   it("two approvals at once: exactly one publishes, the other was already resolved", async () => {
@@ -686,7 +710,7 @@ describe("A transition is only applied to a registration that is still in review
         approveRegistration(
           tx,
           { id, categoryId: f.categoryId },
-          { tradeIds: [], zoneId: null, origin: "organic" },
+          { trades: [], zone: "", origin: "organic" },
         ),
       ),
     ).toEqual({ kind: "not-found" });

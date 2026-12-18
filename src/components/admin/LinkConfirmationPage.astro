@@ -1,7 +1,4 @@
 ---
-import { env, waitUntil } from "cloudflare:workers";
-import { panelHeader } from "../../core/access/home.ts";
-import { withDb } from "../../core/db/client.ts";
 import { queuePath } from "../../core/review/paths.ts";
 import { APPROVED, REGENERATED } from "../../core/review/texts.ts";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -10,28 +7,18 @@ import ApprovalConfirmation from "./ApprovalConfirmation.astro";
 import NewLinkConfirmation from "./NewLinkConfirmation.astro";
 import PanelNavigation from "./PanelNavigation.astro";
 
-type Props = { email: string } & (
-  { kind: "approval"; notice: ApprovalNotice } | { kind: "new-link"; notice: NewLinkNotice }
-);
+type Props =
+  { kind: "approval"; notice: ApprovalNotice } | { kind: "new-link"; notice: NewLinkNotice };
 
-const { email, kind, notice } = Astro.props;
-// A committed link can only be delivered in this response. Navigation is optional.
-const header = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, (db) =>
-  panelHeader(db, email, env.ENVIRONMENT),
-).catch(() => null);
-const queue = queuePath();
-const queueHref = header?.links.some(({ href }) => href === queue) ? queue : null;
+// The action's only link-bearing response renders without another database read.
+const { kind, notice } = Astro.props;
 ---
 
 <BaseLayout title={kind === "approval" ? APPROVED : REGENERATED}>
-  <PanelNavigation
-    slot="panel-navigation"
-    links={header?.links ?? []}
-    pendingCount={header?.pendingCount}
-  />
+  <PanelNavigation slot="panel-navigation" links={[]} />
   {kind === "approval" ? (
-    <ApprovalConfirmation notice={notice} queueHref={queue} />
+    <ApprovalConfirmation notice={notice} queueHref={queuePath()} />
   ) : (
-    <NewLinkConfirmation notice={notice} queueHref={queueHref} />
+    <NewLinkConfirmation notice={notice} queueHref={null} />
   )}
 </BaseLayout>

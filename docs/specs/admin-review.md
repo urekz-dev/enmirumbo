@@ -1704,7 +1704,7 @@ Approving and rejecting need `businesses.review` in the card's locality and noth
 
 The transition MUST be one conditional write that applies only while the card is still `in_review`, so that of two decisions at once exactly one applies and the other answers "Este registro ya lo habías resuelto.", with status `409`. A failed check MUST answer the detail again, status `400`, with each error next to its field and what the admin chose or wrote, read from the same submission: every trade as it was ticked, none included, the zone and the origin chosen, and the reason exactly as typed. A decision that cannot be saved answers the detail, status `500`, with the literal text "No se pudo guardar. Vuelve a intentarlo." above the forms, and nothing is decided. Any other request to the detail with a method but `GET` or `HEAD` gets a `405` with no body.
 
-An approval MUST also check in the publishing write that the card still has the category against which the form was validated. If a rectification changed that category while the card stayed in review, the action MUST answer `400` with "Cambió la categoría de este negocio. Revisa los giros y vuelve a aprobar." The form shows the current category's options and keeps the submitted choices it still offers. The card stays in review and its trades and link do not change.
+An approval MUST validate the submitted trades against the current category and trade assignments while holding the card lock used for publication. If a rectification changed the category before the lock was taken, the action MUST answer `400` with "Cambió la categoría de este negocio. Revisa los giros y vuelve a aprobar." If another publication dropped a legacy trade from a different category and the card has since returned to review, a submission that still names that trade gets `400` with "Elige giros de la categoría de este negocio". In both cases the form shows the current options and keeps the submitted choices it still offers. The card stays in review and its trades and link do not change.
 
 A rejection MUST answer with a `303` to `/admin/registros/<id>/rechazado`, with `Cache-Control: no-store`, so reloading it never rejects again. That screen reads the stored reason, never one an address carries, and exists only for a rejected card with a reason that the user may review: for any other, it MUST send the admin back to the detail, with nothing of the card in that answer. An approval answers as "The management link is shown only in the answer to the approval (v2)" says.
 
@@ -1757,7 +1757,7 @@ The notice MUST carry the card's public address and its management link, both ab
 
 Approving an unpublished card publishes it again and MUST issue it a new link that replaces the one it had: the panel cannot show the earlier one, and a notice without a link would leave the owner without one. The earlier link opened nothing while the card was unpublished, and it opens nothing afterwards.
 
-If the panel header cannot load after a successful approval or link regeneration, the same response MUST still show the confirmation and its link from the action result. The header falls back to "Salir". The approval confirmation still offers "Volver a la cola".
+After a successful approval or link regeneration, the response MUST render the confirmation and its link from the action result without reading panel navigation data. The header offers "Salir" and the approval confirmation also offers "Volver a la cola".
 
 #### Scenario: the link is shown once
 

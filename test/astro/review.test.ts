@@ -1446,24 +1446,25 @@ it.each([
     button: "Mandarle el enlace por WhatsApp",
   },
 ] as const)(
-  "delivers the successful $kind action result when the header cannot load",
+  "delivers the successful $kind action result without a navigation read that could stall",
   async (scenario) => {
-    const headerRead = vi
-      .spyOn(dbClient, "withDb")
-      .mockRejectedValueOnce(new Error("header unavailable"));
+    const headerRead = vi.spyOn(dbClient, "withDb").mockReturnValue(new Promise<never>(() => {}));
     try {
       const response = await container.renderToResponse(LinkConfirmationPage, {
         request: new Request("https://enmirumbo.example/admin/registros/b5q68b2e72", {
           method: "POST",
         }),
-        props: { kind: scenario.kind, email: "reviewer@enmirumbo.test", notice: NOTICE },
+        props: { kind: scenario.kind, notice: NOTICE },
       });
-      expect(headerRead).toHaveBeenCalledOnce();
+      expect(headerRead).not.toHaveBeenCalled();
       expect(response.status).toBe(200);
       expect(response.headers.has("location")).toBe(false);
       const html = await response.text();
       expect(visibleText(html)).toContain(scenario.heading);
       expect(linksNamed(html, "Salir").map(({ href }) => href)).toEqual(["/cdn-cgi/access/logout"]);
+      expect(linksNamed(html, "Volver a la cola").map(({ href }) => href)).toEqual(
+        scenario.kind === "approval" ? ["/admin"] : [],
+      );
       const [button] = linksNamed(html, scenario.button);
       expect(new URL(button!.href).searchParams.get("text")).toContain(NOTICE.managementUrl);
       expect(html.split("T".repeat(43))).toHaveLength(2);
