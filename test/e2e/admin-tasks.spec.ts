@@ -5,14 +5,22 @@ test.use({ javaScriptEnabled: false });
 
 test("previews UTC, runs one task and reloads only its result", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByRole("link", { name: "Tareas", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tareas programadas");
-  await expect(page.getByLabel("Tarea").getByRole("option")).toHaveCount(5);
-  await page.getByLabel("Tarea").selectOption("photo-cache-purge");
+  await page.getByRole("link", { name: "Equipo y ajustes", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Equipo y ajustes" })
+    .getByRole("link", { name: "Tareas programadas", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Equipo y ajustes");
+  await expect(page.getByRole("link", { name: "Tareas programadas", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByLabel("Tarea", { exact: true }).getByRole("option")).toHaveCount(5);
+  await page.getByLabel("Tarea", { exact: true }).selectOption("photo-cache-purge");
   await page.getByLabel("Zona horaria").selectOption("America/Mexico_City");
   await page.getByLabel("Fecha y hora").fill("2026-10-19T03:00");
   await page.getByRole("button", { name: "Ver hora UTC" }).click();
-  await expect(page.locator("#utc-time")).toHaveText("Hora UTC: 2026-10-19T09:00:00.000Z");
+  await expect(page.locator("#utc-time")).toHaveText("En UTC: 2026-10-19T09:00:00.000Z");
   await expect(page.getByRole("region", { name: "Resultado de la tarea" })).toHaveCount(0);
   let posts = 0;
   page.on("request", (request) => {
@@ -49,7 +57,7 @@ test("invalid input stays next to the field and an unreadable result shows the p
 
 test("the daily email can be previewed at 08:00 without a local API key", async ({ page }) => {
   await page.goto("/admin/tareas");
-  await page.getByLabel("Tarea").selectOption("daily-admin-email");
+  await page.getByLabel("Tarea", { exact: true }).selectOption("daily-admin-email");
   await page.getByLabel("Zona horaria").selectOption("America/Mexico_City");
   await page.getByLabel("Fecha y hora").fill("2026-10-19T08:00");
   await page.getByRole("button", { name: "Correr tarea", exact: true }).click();
@@ -61,4 +69,20 @@ test("the daily email can be previewed at 08:00 without a local API key", async 
   await expect(result).not.toContainText("@enmirumbo.test");
   await page.reload();
   await expect(result).toContainText("1 previewed");
+});
+
+test.describe("with JavaScript", () => {
+  test.use({ javaScriptEnabled: true });
+
+  test("the UTC instant follows the date and time as they change, with no Ver hora UTC", async ({
+    page,
+  }) => {
+    await page.goto("/admin/tareas");
+    await expect(page.getByRole("button", { name: "Ver hora UTC" })).toHaveCount(0);
+    await page.getByLabel("Zona horaria").selectOption("America/Mexico_City");
+    await page.getByLabel("Fecha y hora").fill("2026-10-19T03:00");
+    await expect(page.locator("#utc-time")).toHaveText("En UTC: 2026-10-19T09:00:00.000Z");
+    await page.getByLabel("Fecha y hora").fill("2026-10-19T21:30");
+    await expect(page.locator("#utc-time")).toHaveText("En UTC: 2026-10-20T03:30:00.000Z");
+  });
 });

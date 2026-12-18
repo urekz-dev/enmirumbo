@@ -1,0 +1,53 @@
+---
+// A checkbox whose whole row is its label, so the row is the touch area (at
+// least 44px tall). The text comes from `label` or from the slot, for a label
+// with a link.
+interface Props {
+  name: string;
+  value?: string | undefined;
+  checked?: boolean;
+  disabled?: boolean;
+  label?: string | undefined;
+  id?: string | undefined;
+  /** The ids of a help or an error outside the row. */
+  describedBy?: string | undefined;
+  /** Set with an error from the server. */
+  invalid?: boolean;
+  class?: string | undefined;
+}
+
+const {
+  name,
+  value,
+  checked = false,
+  disabled = false,
+  label,
+  id,
+  describedBy,
+  invalid = false,
+  class: extra,
+} = Astro.props;
+---
+
+<label
+  class:list={[
+    "flex min-h-11 cursor-pointer items-center gap-3 text-body text-ink has-disabled:cursor-not-allowed has-disabled:text-ink-muted",
+    extra,
+  ]}
+>
+  <input
+    type="checkbox"
+    id={id}
+    name={name}
+    value={value}
+    checked={checked}
+    disabled={disabled}
+    aria-describedby={describedBy}
+    aria-invalid={invalid ? "true" : undefined}
+    class="m-0 size-5.5 shrink-0 accent-brand"
+  />
+  <span class="min-w-0">
+    {label}
+    <slot />
+  </span>
+</label>

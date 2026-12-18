@@ -68,7 +68,10 @@ import {
   REGISTRATION_FIELDS as F,
   registrationDraft,
   registrationWhatsapp,
-  THANK_YOU_MESSAGE,
+  THANK_YOU_HEADING,
+  THANK_YOU_STEPS,
+  THANK_YOU_TEXT,
+  turnstileRefusedText,
   validateRegistration,
 } from "../../src/core/registration/submission.ts";
 import {
@@ -548,9 +551,12 @@ describe("The server validates every field and returns per-field errors in Spani
     expect(errorMessage("name", "duplicate")).toBe("");
     expect(errorMessage("name", "toString")).toBe("");
     expect(GENERAL_ERROR_MESSAGES).toEqual({
-      turnstile: "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
+      // base-layout: a refusal of Turnstile is the title of a notice, whose
+      // text says what to do (turnstileRefusedText).
+      turnstile: "No pudimos comprobar que eres una persona",
       quota: "Ya recibimos varios registros desde aquí. Espera un rato y vuelve a intentar.",
       server: "No pudimos guardar tu registro. Vuelve a intentarlo en un momento.",
+      "body-too-large": "Esa foto pesa más de 5 MB. Sube una más ligera.",
     });
   });
 
@@ -1123,8 +1129,17 @@ describe("A successful submission queues the business and shows the thank-you sc
   });
 
   it("the thank-you message, and the addresses of the form and its thank-you page", () => {
-    expect(THANK_YOU_MESSAGE).toBe(
+    // The literal of PRD §6.1, split between the heading and its text.
+    expect(`${THANK_YOU_HEADING}. ${THANK_YOU_TEXT}`).toBe(
       "¡Gracias! Tu negocio está en revisión. Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.",
+    );
+    expect(THANK_YOU_STEPS).toEqual([
+      "Recibimos tu registro",
+      "Te escribimos por WhatsApp para confirmar tus datos",
+      "Publicamos tu ficha y te mandamos su link",
+    ]);
+    expect(turnstileRefusedText("Registrar mi negocio")).toBe(
+      "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» y, si sigue fallando, recarga la página.",
     );
     const tizayuca = { slug: "tizayuca", state: { slug: "hidalgo" } };
     expect(registrationPath(tizayuca)).toBe("/hidalgo/tizayuca/registro");
@@ -1224,8 +1239,11 @@ describe("One card per WhatsApp number", () => {
   }
 
   // Scenarios: resubmission after a rejection; the consent record is not
-  // replaced on resubmission; the resubmission does not publish itself
-  it("a rejected card takes the new data, goes back to review as just arrived, and keeps what is not the form's", async () => {
+  // replaced on resubmission; the resubmission does not publish itself; and
+  // "The registration has no "Dejar mi ficha sin foto", and a resubmission
+  // keeps only the photo it sends (v2)", scenario: a resubmission without a
+  // photo
+  it("a rejected card takes the new data, goes back to review as just arrived, and keeps what is not the form's, but not its photo", async () => {
     const { id, whatsapp, before } = await rejectedCard(NOTICE_VERSION);
     const sent = Date.now();
     const outcome = await submit(
@@ -1270,8 +1288,10 @@ describe("One card per WhatsApp number", () => {
       unpublishReason: before?.unpublishReason,
       managementTokenHash: before?.managementTokenHash,
       managementTokenCreatedAt: before?.managementTokenCreatedAt,
-      photoKey: before?.photoKey,
+      // The photo is the form's: sent without one, the card has none.
+      photoKey: null,
     });
+    expect(before?.photoKey).not.toBeNull();
     // The wait restarts with the resubmission.
     expect(after?.registeredAt.getTime()).toBeGreaterThanOrEqual(sent - 5000);
     const trades = await db((tx) =>
@@ -1485,11 +1505,14 @@ describe("The registration page of a locality lives under it, and lands on its t
     });
     expect(of({ kind: "quota" })).toEqual({ errors: {}, general: "quota", keepsDraft: true });
     expect(of({ kind: "server" })).toEqual({ errors: {}, general: "server", keepsDraft: true });
-    // A body over the limit of the actions, refused unread: the photo was
-    // too large, and there is no draft to read.
-    expect(
-      registrationPageFailure(new ActionError({ code: "CONTENT_TOO_LARGE", message: "too large" })),
-    ).toEqual({ errors: { photo: "too-large" }, general: null, keepsDraft: false });
+    // A body refused unread has no field error or draft to read.
+    const tooLarge = new ActionError({ code: "CONTENT_TOO_LARGE", message: "too large" });
+    expect(tooLarge.status).toBe(413);
+    expect(registrationPageFailure(tooLarge)).toEqual({
+      errors: {},
+      general: "body-too-large",
+      keepsDraft: false,
+    });
     for (const error of [
       new ActionError({ code: "UNSUPPORTED_MEDIA_TYPE" }),
       new ActionError({ code: "BAD_REQUEST", message: "Plomería Güicho" }),

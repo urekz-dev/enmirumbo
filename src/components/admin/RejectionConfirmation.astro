@@ -21,6 +21,6 @@ interface Props {
 const { name, whatsapp, reason, queueHref } = Astro.props;
 ---
 
-<DecisionScreen heading={REJECTED} queueHref={queueHref}>
+<DecisionScreen heading={REJECTED} queueHref={queueHref} mark="done">
   <NoticeButton whatsapp={whatsapp} message={rejectedMessage(name, reason)} />
 </DecisionScreen>

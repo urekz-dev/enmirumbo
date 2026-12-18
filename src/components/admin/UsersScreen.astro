@@ -1,52 +1,113 @@
 ---
-import type { PanelUser } from "../../core/access/manage.ts";
+// The tab "Usuarios" of "Equipo y ajustes" (docs/specs/admin-review.md, "Users
+// and role bundles are managed inside the panel (v2)" and "'Equipo y ajustes'
+// groups the users, the roles and the tasks as tabs over their own addresses
+// (v2)"): under "Quiénes entran al panel", each user with their decorative
+// initials, name, email, "Activo" or "Inactivo" in words and "Administrar";
+// beside it on a desktop, after it on a phone, the form "Agregar a alguien",
+// whose role is chosen in the same step. The server checks every field; the
+// form works without JavaScript.
+import type { PanelUser, RoleChoice } from "../../core/access/manage.ts";
 import { userPath } from "../../core/access/paths.ts";
 import type { ManagementFailure } from "../../lib/panel-management.ts";
-import ManagementField from "./ManagementField.astro";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import Notice from "../ui/Notice.astro";
+import TextField from "../ui/TextField.astro";
+import { initialsOf } from "../ui/initials.ts";
 interface Props {
   users: readonly PanelUser[];
+  roles: readonly RoleChoice[];
   action: string;
   failure: ManagementFailure;
-  values: { email: string; name: string };
+  values: { email: string; name: string; role: string };
+  /** A user was just added. */
+  done: boolean;
 }
-const { users, action, failure, values } = Astro.props;
+const { users, roles, action, failure, values, done } = Astro.props;
+const roleChosen = roles.some((role) => role.value === values.role);
 ---
 
-<section class="flex flex-col gap-6">
-  <h1 class="text-2xl font-bold">Usuarios del panel</h1>
-  {failure.message && <p role="alert">{failure.message}</p>}
-  <section class="flex flex-col gap-4 rounded-xl border border-line p-4">
-    <h2 class="text-xl font-bold">Agregar un usuario</h2>
-    <p>
-      Además agrega su correo a la política de Access para que pueda entrar. Después de crearlo,
-      asígnale un rol.
-    </p>
+<div class="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+  <section class="flex min-w-0 flex-col gap-4" aria-labelledby="users-heading">
+    <h2 id="users-heading" class="font-display text-subsection font-bold text-ink">
+      Quiénes entran al panel
+    </h2>
+    {done && <Notice variant="success" title="Listo. Se guardó el cambio." />}
+    {failure.message && <Notice variant="error" title={failure.message} />}
+    <ul class="m-0 flex list-none flex-col gap-3 p-0" data-testid="panel-users">
+      {users.map((user) => (
+        <li class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line bg-white px-4 py-3.5">
+          <span
+            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-yellow font-bold text-ink"
+            aria-hidden="true"
+          >
+            {initialsOf(user.name)}
+          </span>
+          <span class="flex min-w-0 flex-1 basis-40 flex-col">
+            <span class="font-bold break-words text-ink">{user.name}</span>
+            <span class="text-help break-words text-ink-muted">{user.email}</span>
+          </span>
+          <span class="flex items-center gap-4">
+            {user.active ? (
+              <Badge variant="published">Activo</Badge>
+            ) : (
+              <Badge variant="trade">Inactivo</Badge>
+            )}
+            <a
+              href={userPath(user.id)}
+              aria-label={`Administrar: ${user.name}`}
+              class="inline-flex min-h-11 items-center font-bold text-brand underline underline-offset-4"
+            >
+              Administrar
+            </a>
+          </span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section
+    class="flex min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6"
+    aria-labelledby="add-user-heading"
+  >
+    <h2 id="add-user-heading" class="font-display text-subsection font-bold text-ink">
+      Agregar a alguien
+    </h2>
     <form method="post" action={action} novalidate class="flex flex-col gap-4">
-      <ManagementField
+      <TextField
+        id="email"
         name="email"
         label="Correo"
         type="email"
         value={values.email}
         error={failure.errors.email}
+        attributes={{ autocomplete: "off" }}
       />
-      <ManagementField name="name" label="Nombre" value={values.name} error={failure.errors.name} />
-      <button class="min-h-11 w-fit rounded-lg bg-action px-4 py-2 font-semibold text-ink">
-        Agregar usuario
-      </button>
+      <TextField
+        id="name"
+        name="name"
+        label="Nombre"
+        value={values.name}
+        error={failure.errors.name}
+        attributes={{ autocomplete: "off" }}
+      />
+      <TextField
+        id="role"
+        name="role"
+        label="Rol"
+        kind="select"
+        value={roleChosen ? values.role : ""}
+        error={failure.errors.role}
+        options={[
+          { value: "", label: "Elige un rol" },
+          ...roles.map((role) => ({ value: role.value, label: role.text })),
+        ]}
+      />
+      <p class="text-help text-ink-muted">
+        Además agrega su correo a la política de Access para que pueda entrar.
+      </p>
+      <Button fullWidth>Agregar usuario</Button>
     </form>
   </section>
-  <ul class="flex flex-col gap-3" data-testid="panel-users">
-    {users.map((user) => (
-      <li class="flex flex-col gap-2 rounded-xl border border-line p-4">
-        <a
-          href={userPath(user.id)}
-          class="block min-h-11 py-2 break-words font-semibold text-action-strong underline underline-offset-4"
-        >
-          {user.name}
-        </a>
-        <p class="break-words">{user.email}</p>
-        <p>{user.active ? "Activo" : "Inactivo"}</p>
-      </li>
-    ))}
-  </ul>
-</section>
+</div>

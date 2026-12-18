@@ -1,0 +1,30 @@
+---
+// What a list shows when it has nothing: an icon, a heading, a text and,
+// from the slot, an optional action. The heading's level follows the page.
+import Icon from "./Icon.astro";
+import type { IconName } from "./icons.ts";
+
+interface Props {
+  title: string;
+  text?: string | undefined;
+  icon?: IconName;
+  /** The level of the heading: 2 or 3 (the default). */
+  level?: 2 | 3;
+  class?: string | undefined;
+}
+
+const { title, text, icon = "document", level = 3, class: extra } = Astro.props;
+const Heading = level === 2 ? "h2" : "h3";
+---
+
+<div
+  class:list={[
+    "flex flex-col items-center gap-3 rounded-block border-[1.5px] border-dashed border-control bg-white px-6 py-12 text-center",
+    extra,
+  ]}
+>
+  <Icon name={icon} size="xl" class="text-ink-muted" />
+  <Heading class="m-0 font-display text-subsection font-bold text-ink">{title}</Heading>
+  {text && <p class="m-0 text-help text-ink-muted">{text}</p>}
+  <slot />
+</div>

@@ -1,0 +1,23 @@
+---
+// The frame of the screens of "Equipo y ajustes" (docs/specs/admin-review.md,
+// "'Equipo y ajustes' groups the users, the roles and the tasks as tabs over
+// their own addresses (v2)"): its only h1, and the tabs "Usuarios", "Roles y
+// permisos" and "Tareas programadas", each only for a user who may open its
+// screen (the sections of `panelHome`, by each screen's own rule), the tab of
+// the current screen, or of the screen it is under, `aria-current="page"`.
+// The tabs are links; no client JavaScript. The screen goes in the slot.
+import { teamTabs, type PanelLink } from "../../core/access/home.ts";
+import Tabs from "../ui/Tabs.astro";
+
+interface Props {
+  links: readonly PanelLink[];
+}
+
+const tabs = teamTabs(Astro.props.links, Astro.url.pathname);
+---
+
+<div class="flex min-w-0 flex-col gap-6">
+  <h1 class="font-display text-screen font-extrabold tracking-tight text-ink">Equipo y ajustes</h1>
+  <Tabs label="Equipo y ajustes" items={tabs} />
+  <slot />
+</div>

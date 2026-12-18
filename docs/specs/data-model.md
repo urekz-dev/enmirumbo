@@ -1505,3 +1505,26 @@ The locality's nullable `daily_registration_alert_snapshots` holds at most two c
 
 - **WHEN** Resend accepts the batch and the completion commits
 - **THEN** the recipient and message snapshot is cleared and that local day cannot send again
+
+### Requirement: Each trade belongs to one category (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign): the approval offered every trade of the catalogue, so a barber shop could be given trades of home services (`admin-review`, "Approving and rejecting are forms of the detail, and their action checks everything again (v2)"). It amends "Catalogues of categories, zones and trades with stable slug (v2)": the trades stay global, and each one now belongs to a category.
+
+Each trade MUST belong to exactly one category of the catalogue. A data migration assigns the 49 trades of Appendix B the category under which the PRD groups them, the grouping that `drizzle/0007_categories_trades.sql` keeps in its comments. Those categories are "Servicios del hogar", "Restaurantes y fondas", "Belleza", "Salud", "Abarrotes y comercio", "Talleres" and "Clubes y escuelas deportivas". "Otro" has no trades. The migration is additive: it adds the reference and fills it in the same version, and no slug or name changes. A new trade ships in a data migration with its category.
+
+A trade's category decides only which trades the panel offers when it approves a card of that category. It does not change which cards a trade page lists: a trade page still lists every published card with that trade, whatever the card's category (`public-directory`, "Indexable trade page at the root, generated from the closed catalogue"). The category also gives a trade page its breadcrumb and its icon (`public-directory`, "One results template serves the category, the trades, the zone and the search (v2)"). The assignments that cards already have are kept, even one whose trade is of another category.
+
+#### Scenario: the trades of a category
+
+- **WHEN** the trades of "Belleza" are read on a freshly migrated database
+- **THEN** they are "Estética", "Barbería", "Uñas" and "Maquillaje", and every trade of the catalogue has exactly one category
+
+#### Scenario: "Otro" has none
+
+- **WHEN** the trades of "Otro" are read
+- **THEN** there are none
+
+#### Scenario: an assignment from before
+
+- **WHEN** a card of "Belleza" was given "Plomería" before the migration
+- **THEN** it keeps that trade after the migration, and `/plomeria` still lists it while it is published

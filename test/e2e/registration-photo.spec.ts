@@ -109,13 +109,14 @@ function png(width: number, height: number): Buffer {
 }
 
 const byLabel = (page: Page, label: string) => page.getByLabel(label, { exact: true });
-const photoField = (page: Page) => byLabel(page, "Foto de tu negocio (opcional)");
-const removePhoto = (page: Page) => byLabel(page, "Dejar mi ficha sin foto");
+/** The photo field, whose label carries the policy too (ui/FileDrop). */
+const photoField = (page: Page) => page.getByLabel(/^Foto de tu negocio \(opcional\)/);
 
 /** Fills the required fields as a person would. */
 async function fillRequired(page: Page, whatsapp: string, name = "Fotos de Prueba Inventadas") {
   await byLabel(page, "¿Cómo se llama tu negocio?").fill(name);
-  await byLabel(page, "¿A qué se dedica?").selectOption({ label: "Talleres" });
+  // The option card is tapped: its radio is hidden.
+  await page.locator("label", { has: page.getByRole("radio", { name: "Talleres" }) }).click();
   await byLabel(page, "Tu WhatsApp (10 dígitos)").fill(whatsapp);
   await byLabel(page, "Código postal").fill("43808");
   await byLabel(page, "¿En qué colonia estás?").selectOption({ label: "Huicalco" });
@@ -134,9 +135,14 @@ async function send(page: Page) {
   return response;
 }
 
-/** What the photo field says next to it. */
+/** What the photo field says next to it: its error. */
 function photoMessage(page: Page) {
   return page.locator("#registration-photo-error");
+}
+
+/** The note of a photo that was not kept, which is no error. */
+function notKeptNote(page: Page) {
+  return page.locator("#registration-photo-not-kept");
 }
 
 /** The answer of the local media bucket for both objects of a photo. */
@@ -164,7 +170,9 @@ test.describe("Registering with a photo", () => {
     await expect(photoField(page)).toHaveAttribute("type", "file");
     // The formats the server takes, so iOS sends a HEIC photo as a JPEG.
     await expect(photoField(page)).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
-    await expect(removePhoto(page)).not.toBeChecked();
+    // business-registration, "The registration has no "Dejar mi ficha sin
+    // foto", and a resubmission keeps only the photo it sends (v2)".
+    await expect(page.getByText("Dejar mi ficha sin foto")).toHaveCount(0);
 
     await fillRequired(page, "7719993001", "Taller con Foto de Mentiras");
     await photoField(page).setInputFiles({
@@ -214,12 +222,17 @@ test.describe("Registering with a photo", () => {
     });
     const wrong = await send(page);
     expect(wrong.status()).toBe(400);
-    await expect(photoMessage(page)).toHaveText(`⚠ ${NOT_KEPT}`);
+    await expect(notKeptNote(page)).toHaveText(NOT_KEPT);
     await expect(photoField(page)).toHaveValue("");
+    await expect(photoField(page)).not.toHaveAttribute("aria-invalid", "true");
     await expect(byLabel(page, "¿Cómo se llama tu negocio?")).toHaveValue(
       "Fotos de Prueba Inventadas",
     );
-    await expect(byLabel(page, "Tu WhatsApp (10 dígitos)")).toBeFocused();
+    // The summary takes the focus, and names only the WhatsApp.
+    await expect(page.locator("#error-summary")).toBeFocused();
+    await expect(page.locator("#error-summary").getByRole("link")).toHaveText([
+      "Revisa tu número de WhatsApp: deben ser 10 dígitos",
+    ]);
     expect(await businessesOf("7719993003")).toEqual([]);
 
     await byLabel(page, "Tu WhatsApp (10 dígitos)").fill("7719993003");
@@ -264,9 +277,10 @@ test.describe("Registering with a photo", () => {
       const answer = await send(page);
       expect(answer.status(), message).toBe(status);
       expect(answer.headers()["cache-control"]).toBe("no-store");
-      await expect(photoMessage(page)).toHaveText(`⚠ ${message}`);
+      await expect(photoMessage(page)).toHaveText(message);
       await expect(photoField(page)).toHaveAttribute("aria-invalid", "true");
-      await expect(photoField(page)).toBeFocused();
+      await expect(page.locator("#error-summary")).toBeFocused();
+      await expect(page.locator("#error-summary").getByRole("link")).toHaveText([message]);
       await expect(byLabel(page, "¿En qué colonia estás?")).toHaveValue("huicalco");
     }
     expect(await businessesOf("7719993004")).toEqual([]);
@@ -278,9 +292,11 @@ test.describe("Registering with a photo", () => {
   // fails the request ("fetch failed", a 500) when the Worker answers before
   // the browser has finished sending the body, as it does on a slow runner.
 
-  // Scenarios: removing the photo on resubmission; changing the photo on
-  // resubmission; the form does not give away the rejection
-  test("a rejected card resubmitted changes its photo, then loses it with Dejar mi ficha sin foto", async ({
+  // business-registration, "The registration has no "Dejar mi ficha sin
+  // foto", and a resubmission keeps only the photo it sends (v2)", scenarios:
+  // a resubmission with a new photo; a resubmission without a photo; and the
+  // form does not give away the rejection
+  test("a rejected card resubmitted changes its photo, then, sent without one, loses it", async ({
     page,
   }) => {
     const whatsapp = "7719993006";
@@ -326,7 +342,6 @@ test.describe("Registering with a photo", () => {
     await reject();
     await page.goto(FORM);
     await fillRequired(page, whatsapp);
-    await removePhoto(page).setChecked(true);
     await page.getByRole("button", { name: "Registrar mi negocio", exact: true }).click();
     await expect(page).toHaveURL(THANKS);
     expect(await businessesOf(whatsapp)).toEqual([

@@ -1,0 +1,42 @@
+---
+// The path to the current page: a navigation landmark with an ordered list of
+// links; the last item, the current page, is text with `aria-current="page"`.
+// The separators are decoration. Each link is at least 44px tall.
+import Icon from "./Icon.astro";
+
+interface Crumb {
+  label: string;
+  /** Every item but the last has one. */
+  href?: string | undefined;
+}
+
+interface Props {
+  items: readonly Crumb[];
+  /** The landmark's name. */
+  label?: string;
+  class?: string | undefined;
+}
+
+const { items, label = "Ruta", class: extra } = Astro.props;
+const last = items.length - 1;
+---
+
+<nav aria-label={label} class:list={["text-help text-ink-muted", extra]}>
+  <ol class="m-0 flex list-none flex-wrap items-center gap-x-1.5 p-0">
+    {items.map((item, index) => (
+      <li class="flex items-center gap-1.5">
+        {index === last || item.href === undefined ? (
+          <span aria-current={index === last ? "page" : undefined}>{item.label}</span>
+        ) : (
+          <a
+            href={item.href}
+            class="inline-flex min-h-11 items-center text-ink-muted hover:text-brand"
+          >
+            {item.label}
+          </a>
+        )}
+        {index < last && <Icon name="next" size="sm" />}
+      </li>
+    ))}
+  </ol>
+</nav>

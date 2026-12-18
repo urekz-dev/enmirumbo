@@ -69,3 +69,33 @@ export function panelDate(at: Date, timeZone: string): string {
 export function panelDateTime(at: Date, timeZone: string): string {
   return `${panelDate(at, timeZone)}, ${timeFormat(timeZone).format(at)}`;
 }
+
+const dayParts = new Map<string, Intl.DateTimeFormat>();
+const UTC_DATE = new Intl.DateTimeFormat("es-MX", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+/**
+ * The local day of `at` in `timeZone` plus `days` calendar days, written in
+ * full: the day a rejected card is purged, 90 days after the local day of its
+ * rejection (data-model, "Rejected registrations are permanently deleted
+ * after 90 days"), whose 03:00 run removes it.
+ */
+export function panelDayAfter(at: Date, timeZone: string, days: number): string {
+  let format = dayParts.get(timeZone);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    });
+    dayParts.set(timeZone, format);
+  }
+  const part = (type: string) =>
+    Number(format.formatToParts(at).find((piece) => piece.type === type)?.value);
+  return UTC_DATE.format(new Date(Date.UTC(part("year"), part("month") - 1, part("day") + days)));
+}

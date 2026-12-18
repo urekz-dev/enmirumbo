@@ -1,28 +1,35 @@
 ---
 // What a permanent deletion did, at /admin/borrado (docs/specs/
 // admin-review.md, "Permanent deletion takes everything and leaves no trace
-// of personal data"; docs/specs/deployment.md, "A deleted photo is purged
-// from the cache of the media hostname, and a purge that fails is retried
-// every hour (v2)"), where a deletion answers with a 303. It lives under no
-// card's address and shows nothing of what was deleted: no name, number or
-// identifier, on the screen or in its address. "Ya se borró para siempre.",
-// the minute the site takes, and "Volver a la cola"; with `?foto=pendiente`,
-// when the cache of the media hostname could not drop the photo yet, it says
-// so instead, and that the hourly job keeps trying. It reads nothing but
-// whether the user may see any card and open the queue, behind the panel's
-// Access check, headers and layout rules, and answers any method but GET or
-// HEAD with a 405.
+// of personal data" and "The permanent deletion names the card, and its
+// button waits for the word only where JavaScript runs (v2)";
+// docs/specs/deployment.md, "A deleted photo is purged from the cache of the
+// media hostname, and a purge that fails is retried every hour (v2)"), where
+// a deletion answers with a 303. It lives under no card's address and shows
+// nothing of what was deleted: no name, number or identifier, on the screen
+// or in its address. "Listo, se borró para siempre", the minute the site
+// takes, "Volver a todos los negocios" and, only for who may read the audit
+// log, "Ver la bitácora"; with `?foto=pendiente`, when the cache of the media
+// hostname could not drop the photo yet, it says so instead, and that the
+// hourly job keeps trying. It reads nothing but what the user may see,
+// behind the panel's Access check, headers and layout rules, and answers any
+// method but GET or HEAD with a 405.
 import { env, waitUntil } from "cloudflare:workers";
 import DecisionScreen from "../../components/admin/DecisionScreen.astro";
+import Button from "../../components/ui/Button.astro";
 import { withDb } from "../../core/db/client.ts";
-import { PHOTO_CACHED_PARAM, queuePath } from "../../core/review/paths.ts";
-import { panelScope, queueLocalities } from "../../core/review/scope.ts";
+import { auditLogPath, businessesPath, PHOTO_CACHED_PARAM } from "../../core/review/paths.ts";
+import { panelScope } from "../../core/review/scope.ts";
 import {
+  BACK_TO_LIST,
   DELETED,
+  DELETED_DELAY,
   DELETED_PHOTO_CACHED,
   DELETED_PHOTO_CACHED_DETAIL,
-  PUBLIC_DELAY,
+  SEE_AUDIT_LOG,
 } from "../../core/review/texts.ts";
+import PanelNavigation from "../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../core/access/home.ts";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../lib/access/admin-gate.ts";
 
@@ -33,20 +40,36 @@ if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
   return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
 }
 
-const scope = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, (db) =>
-  panelScope(db, admin.email),
-);
-if (scope.cards.length === 0) return forbiddenResponse();
+const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
+  const scope = await panelScope(db, admin.email);
+  if (scope.cards.length === 0) return null;
+  return { scope, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
+});
+if (found === null) return forbiddenResponse();
+const { scope, header } = found;
 const photoCached = Astro.url.searchParams.getAll("foto").join() === PHOTO_CACHED_PARAM;
 const heading = photoCached ? DELETED_PHOTO_CACHED : DELETED;
 ---
 
 <BaseLayout title={heading}>
-  <DecisionScreen
-    heading={heading}
-    queueHref={queueLocalities(scope).length > 0 ? queuePath() : null}
-  >
-    {photoCached && <p class="max-w-sm text-ink">{DELETED_PHOTO_CACHED_DETAIL}</p>}
-    <p class="text-ink-muted">{PUBLIC_DELAY}</p>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={header?.links ?? []}
+    pendingCount={header?.pendingCount}
+  />
+  <DecisionScreen heading={heading} queueHref={null} mark={photoCached ? "alert" : "done"}>
+    {photoCached && <p class="text-body text-ink">{DELETED_PHOTO_CACHED_DETAIL}</p>}
+    <p class="text-large text-ink-muted">{DELETED_DELAY}</p>
+    <Button href={businessesPath()} variant="secondary">
+      {BACK_TO_LIST}
+    </Button>
+    {scope.log.length > 0 && (
+      <a
+        href={auditLogPath()}
+        class="inline-flex min-h-11 items-center px-4 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+      >
+        {SEE_AUDIT_LOG}
+      </a>
+    )}
   </DecisionScreen>
 </BaseLayout>

@@ -1,0 +1,51 @@
+---
+// A badge: a short status or attribute, never running text. Each variant of
+// the catalogue brings its icon (decorative; the text says it all), which
+// `icon={false}` removes.
+//
+// verified "Negocio verificado", delivery "A domicilio", trade (a trade's
+// name), review "En revisión", published "Publicado", rejected "Rechazado",
+// overdue "Más de 48 horas", count (a number in a navigation link).
+import Icon from "./Icon.astro";
+import type { IconName } from "./icons.ts";
+
+type Variant =
+  "verified" | "delivery" | "trade" | "review" | "published" | "rejected" | "overdue" | "count";
+
+interface Props {
+  variant: Variant;
+  /** Another icon, or false for none. */
+  icon?: IconName | false | undefined;
+  class?: string | undefined;
+}
+
+const LOOKS: Record<Variant, { classes: string; icon: IconName | false }> = {
+  verified: {
+    classes: "bg-warning-surface text-ink [&_svg]:stroke-[2.5] [&_svg]:text-brand",
+    icon: "done",
+  },
+  delivery: { classes: "bg-surface font-semibold text-ink", icon: "delivery" },
+  trade: { classes: "border border-control font-semibold text-ink", icon: false },
+  review: { classes: "bg-warning-surface text-ink", icon: "hours" },
+  published: { classes: "bg-ink text-background", icon: "done" },
+  rejected: { classes: "bg-error-surface text-error-ink", icon: "close" },
+  overdue: { classes: "bg-orange text-ink", icon: "hours" },
+  count: { classes: "bg-yellow px-1.5 font-extrabold text-ink", icon: false },
+};
+
+const { variant, icon, class: extra } = Astro.props;
+const look = LOOKS[variant];
+const shown = icon === undefined ? look.icon : icon;
+---
+
+<span
+  class:list={[
+    "inline-flex items-center justify-center gap-1.5 rounded-full text-mini font-bold",
+    variant === "count" ? "min-h-5.5" : "min-h-7 px-2.5",
+    look.classes,
+    extra,
+  ]}
+>
+  {shown && <Icon name={shown} size="sm" />}
+  <slot />
+</span>

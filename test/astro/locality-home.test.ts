@@ -150,6 +150,14 @@ function meta(html: string, attribute: "name" | "property", key: string): string
 const categoryLinks = (locality: ServedLocality) =>
   CATEGORIES.map(({ name, slug }) => [`/${locality.state.slug}/${locality.slug}/${slug}`, name]);
 
+/** The searches the hero suggests, as [href, text]. */
+const EXAMPLES = (locality: ServedLocality) =>
+  [
+    ["plomero", "plomero"],
+    ["tacos", "tacos"],
+    ["futbol+infantil", "futbol infantil"],
+  ].map(([query, text]) => [`/${locality.state.slug}/${locality.slug}/buscar?q=${query}`, text]);
+
 const SPORTS_PHRASE =
   "Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan.";
 
@@ -197,20 +205,34 @@ describe("Home of the site inside the layout, with the entry to registration", (
     expect(anchors(section)).toEqual([
       ["/hidalgo/tizayuca/registro", "Registra tu negocio gratis"],
     ]);
-    // The last section of the home, after the sports block, at its heading level.
+    // The last section of the home, after the sports block, on a wine band.
     expect(html.indexOf("¿Tienes un negocio en")).toBeGreaterThan(html.indexOf("Deporte en"));
-    const [categories = "", , registration = ""] = headingClasses(html, 2);
-    expect(registration).toBe(categories);
+    expect(html).toContain("Regístralo gratis en un par de minutos");
+    expect(html).toMatch(
+      /<section class="[^"]*\bbg-brand\b[^"]*">\s*<div[^>]*>\s*<div[^>]*>\s*<h2/,
+    );
+  });
+
+  // Scenario: the hero is on a yellow band, the full width of the page
+  it("opens on a yellow band, with the illustration hidden from screen readers and from narrow screens", async () => {
+    const html = await render();
+
+    expect(html).toMatch(/<main\b[^>]*>\s*<section class="[^"]*\bbg-yellow\b/);
+    expect(html).toContain("aquí cerquita");
+    const svg = /<svg[^>]*min-\[960px\]:block[^>]*>/.exec(html)?.[0] ?? "";
+    expect(svg).toContain("hidden");
+    expect(svg).toContain('aria-hidden="true"');
   });
 
   // base-layout, "Home of the site inside the layout, with the entry to
   // registration": the primary action style and a touch area of at least 44px
-  it('"Registra tu negocio gratis" is the primary action, in WhatsApp green, at least 44px tall', async () => {
+  it('"Registra tu negocio gratis" is the yellow button with ink text, never green, at least 44px tall', async () => {
     const classes = (
       /\bclass="([^"]*)"/.exec(linkTag(await render(), "Registra tu negocio gratis"))?.[1] ?? ""
     ).split(" ");
 
-    expect(classes).toEqual(expect.arrayContaining(["bg-action", "text-ink", "min-h-11"]));
+    expect(classes).toEqual(expect.arrayContaining(["bg-yellow", "text-ink", "min-h-13"]));
+    expect(classes.filter((name) => /action/.test(name))).toEqual([]);
   });
 });
 
@@ -242,11 +264,23 @@ describe("Search box on the home page that works without client-side JavaScript"
       new RegExp(`<label for="${id}"[^>]*>\\s*Busca lo que necesitas\\s*</label>`),
     );
     expect(input).toContain('placeholder="ej. plomero, tacos, futbol infantil"');
-    expect(input).toContain("min-h-11");
+    // The hero's rounded field, 60px tall, with its search icon.
+    expect(input).toContain("min-h-15");
+    expect(input).toContain("rounded-full");
     const buttons = main(html).match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
     expect(buttons.map(readable)).toEqual(["Buscar"]);
     expect(buttons[0]).toContain('type="submit"');
-    expect(buttons[0]).toContain("min-h-11");
+    expect(buttons[0]).toMatch(/\bbg-brand\b/);
+    expect(buttons[0]).toMatch(/\bmin-h-1[35]\b/);
+  });
+
+  // Scenario: "Por ejemplo:" with three searches
+  it('"Por ejemplo:" and three links, each to the results page with its query', async () => {
+    const html = await render();
+
+    expect(readable(main(html))).toContain("Por ejemplo:");
+    expect(links(html).slice(0, 3)).toEqual(EXAMPLES(TIZAYUCA));
+    expect(links(await render(OTHER)).slice(0, 3)).toEqual(EXAMPLES(OTHER));
   });
 
   // Scenario: the search box stacks on a phone
@@ -256,7 +290,6 @@ describe("Search box on the home page that works without client-side JavaScript"
 
     expect(form).toContain("flex-col");
     expect(form).toContain("sm:flex-row");
-    expect(main(html)).toMatch(/<button\b[^>]*class="[^"]*\bw-full\b[^"]*\bsm:w-auto\b/);
   });
 
   // Scenario: the search box comes before the categories; the home page
@@ -286,10 +319,12 @@ describe("The home page shows the 8 categories as large buttons", () => {
   it("the grid collapses from one column to three, and each button has a large touch area", async () => {
     const html = await render();
 
-    expect(html).toContain('class="grid grid-cols-1 gap-3 min-[22rem]:grid-cols-2 sm:grid-cols-3"');
-    expect(linkTag(html, "Servicios del hogar")).toContain("min-h-16");
-    // The name is the accessible content; the emoji is decorative.
-    expect(html).toMatch(/<span aria-hidden="true"[^>]*>\s*🔧\s*<\/span>\s*Servicios del hogar/);
+    expect(html).toContain("grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4");
+    expect(linkTag(html, "Servicios del hogar")).toContain("min-h-22");
+    // The name is the accessible content; the category's icon is decorative.
+    expect(html).toMatch(
+      /<span[^>]*aria-hidden="true"[^>]*>\s*<svg[^>]*>\s*<use href="[^"]*#cat-hogar"><\/use>\s*<\/svg>\s*<\/span>\s*<span[^>]*>Servicios del hogar<\/span>/,
+    );
   });
 
   // Scenario: no dead controls on the home page
@@ -298,8 +333,9 @@ describe("The home page shows the 8 categories as large buttons", () => {
     const sports = "/hidalgo/tizayuca/clubes-y-escuelas-deportivas";
 
     expect(links(html)).toEqual([
+      ...EXAMPLES(TIZAYUCA),
       ...categoryLinks(TIZAYUCA),
-      [sports, "Ver clubes y escuelas deportivas"],
+      [sports, "Ver clubes y escuelas"],
       ["/hidalgo/tizayuca/registro", "Registra tu negocio gratis"],
     ]);
     expect(main(html)).not.toMatch(/<(select|textarea)\b/);
@@ -314,16 +350,18 @@ describe('Highlighted "Deporte en Tizayuca" block on the home page', () => {
 
     expect(headings(html)).toContain("h2 Deporte en Tizayuca");
     expect(paragraphs(html)).toContain(SPORTS_PHRASE);
-    // The same heading level and style as "Busca por categoría", after it.
+    // The title font, after "Busca por categoría".
     const [categories = "", sports = ""] = headingClasses(html, 2);
-    expect(sports.split(" ")).toEqual(expect.arrayContaining(categories.split(" ")));
-    expect(categories).toMatch(/\btext-xl\b/);
-    expect(categories).toMatch(/\bfont-bold\b/);
-    // The decorative emoji is the heading's sibling: the heading reads exactly
-    // "Deporte en Tizayuca".
-    expect(html).toMatch(
-      /<span aria-hidden="true"[^>]*>\s*⚽\s*<\/span>\s*<h2\b[^>]*>Deporte en Tizayuca<\/h2>/,
+    expect(categories).toMatch(/\bfont-display\b/);
+    expect(sports).toMatch(/\bfont-display\b/);
+    expect(html.indexOf("Deporte en Tizayuca")).toBeGreaterThan(
+      html.indexOf("Busca por categoría"),
     );
+    // The sports icon at 88px is the sprite's, decorative; no emoji anywhere.
+    expect(html).toMatch(
+      /<span class="[^"]*\bsize-22\b[^"]*" aria-hidden="true">\s*<svg[^>]*>\s*<use href="[^"]*#cat-deportes">/,
+    );
+    expect(html).not.toContain("⚽");
   });
 
   // Scenario: the block leads to the sports listing
@@ -333,19 +371,19 @@ describe('Highlighted "Deporte en Tizayuca" block on the home page', () => {
 
     expect(sports).toEqual([
       ["/hidalgo/tizayuca/clubes-y-escuelas-deportivas", "Clubes y escuelas deportivas"],
-      ["/hidalgo/tizayuca/clubes-y-escuelas-deportivas", "Ver clubes y escuelas deportivas"],
+      ["/hidalgo/tizayuca/clubes-y-escuelas-deportivas", "Ver clubes y escuelas"],
     ]);
   });
 
   // base-layout, "Base accessibility from PRD §8": scenario "secondary
   // button outline"
   it("its entry is a secondary action with a 44px touch area, never the action green", async () => {
-    const tag = linkTag(await render(), "Ver clubes y escuelas deportivas");
+    const tag = linkTag(await render(), "Ver clubes y escuelas");
 
     const classes = (/\bclass="([^"]*)"/.exec(tag)?.[1] ?? "").split(" ");
 
-    expect(classes).toContain("min-h-11");
-    expect(classes).toContain("border-control");
+    expect(classes).toContain("min-h-12");
+    expect(classes).toContain("border-brand");
     // Neither its background, nor its text, nor its border, in any state;
     // the focus ring is every control's.
     expect(classes.filter((name) => /(?:^|:)(?:bg|text|border)-action/.test(name))).toEqual([]);
@@ -365,11 +403,9 @@ describe("The home of a locality lives under it and names it from the record (v2
       "h2 ¿Tienes un negocio en Pueblo Uno?",
     ]);
     expect(links(html)).toEqual([
+      ...EXAMPLES(OTHER),
       ...categoryLinks(OTHER),
-      [
-        "/estado-de-prueba-95/pueblo-uno/clubes-y-escuelas-deportivas",
-        "Ver clubes y escuelas deportivas",
-      ],
+      ["/estado-de-prueba-95/pueblo-uno/clubes-y-escuelas-deportivas", "Ver clubes y escuelas"],
       ["/estado-de-prueba-95/pueblo-uno/registro", "Registra tu negocio gratis"],
     ]);
     expect(html).toMatch(/<form action="\/estado-de-prueba-95\/pueblo-uno\/buscar"/);

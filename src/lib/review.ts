@@ -123,9 +123,21 @@ export function newLinkNotice(
   return { name: issued.card.name, whatsapp: issued.card.whatsapp, managementUrl };
 }
 
-/** The errors of the approval form as the message of an ActionError: `trades zone`. */
+/**
+ * The errors of the approval form as the message of an ActionError: `trades
+ * zone`, with a separate code for each category error.
+ */
 function encodeApprovalErrors(errors: ApprovalErrors): string {
-  return (["trades", "zone"] as const).filter((field) => errors[field] !== undefined).join(" ");
+  return [
+    errors.trades === "too-many"
+      ? "trades"
+      : errors.trades === "other-category"
+        ? "category"
+        : errors.trades,
+    errors.zone === undefined ? null : "zone",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** The errors an approval's message names, or null when it is not one encodeApprovalErrors wrote. */
@@ -134,6 +146,8 @@ function decodeApprovalErrors(message: string): ApprovalErrors | null {
   const errors: ApprovalErrors = {};
   for (const field of fields) {
     if (field === "trades" && errors.trades === undefined) errors.trades = "too-many";
+    else if (field === "category" && errors.trades === undefined) errors.trades = "other-category";
+    else if (field === "category-changed" && errors.trades === undefined) errors.trades = field;
     else if (field === "zone" && errors.zone === undefined) errors.zone = "required";
     else return null;
   }

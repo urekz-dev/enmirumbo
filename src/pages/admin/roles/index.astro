@@ -1,14 +1,23 @@
 ---
+// The tab "Roles y permisos" of "Equipo y ajustes" (docs/specs/admin-review.md,
+// "Users and role bundles are managed inside the panel (v2)" and "'Equipo y
+// ajustes' groups the users, the roles and the tasks as tabs over their own
+// addresses (v2)"): global `roles.manage` first, through HYPERDRIVE_FRESH;
+// then, under "Roles", each role with its scope and "Editar" (the system
+// role, with the browser's own disclosure of its permissions instead), and
+// the form "Crear un rol". A created role answers a 303 to its own screen.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import { can } from "../../../core/access/queries.ts";
-import { panelHome } from "../../../core/access/home.ts";
+import { panelHeader } from "../../../core/access/home.ts";
 import { panelRoles } from "../../../core/access/manage.ts";
 import { rolePath } from "../../../core/access/paths.ts";
+import { PERMISSIONS } from "../../../core/access/permissions.ts";
 import { withDb } from "../../../core/db/client.ts";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import PanelNavigation from "../../../components/admin/PanelNavigation.astro";
 import RoleForm from "../../../components/admin/RoleForm.astro";
+import TeamSettings from "../../../components/admin/TeamSettings.astro";
 import { forbiddenResponse } from "../../../lib/access/admin-gate.ts";
 import { notFound, seeOther } from "../../../lib/locality.ts";
 import {
@@ -27,39 +36,82 @@ if (result?.error?.code === "FORBIDDEN") return forbiddenResponse();
 if (result?.error?.code === "NOT_FOUND") return notFound();
 const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
   if (!(await can(db, admin.email, "roles.manage", null))) return null;
-  return { roles: await panelRoles(db), home: await panelHome(db, admin.email, env.ENVIRONMENT) };
+  return {
+    roles: await panelRoles(db),
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+  };
 });
 if (!view) return forbiddenResponse();
 if (result?.data?.kind === "done") return seeOther(`${rolePath(Number(result.data.id))}?listo=1`);
 Astro.response.status = managementStatus(result);
 const input = roleInput(await managementForm(Astro.request));
+const links = view.header?.links ?? [];
+const permissions = Object.values(PERMISSIONS);
 ---
 
 <BaseLayout title="Roles">
-  <div class="flex flex-col gap-6">
-    <PanelNavigation links={view.home?.links ?? []} />
-    <h1 class="text-2xl font-bold">Roles</h1>
-    <h2 class="text-xl font-bold">Crear un rol</h2>
-    <RoleForm
-      action={actions.admin.createRole.queryString}
-      values={roleFormValues(input)}
-      failure={managementFailure(result)}
-    />
-    <ul class="flex flex-col gap-3">
-      {view.roles.map((role) => (
-        <li class="rounded-xl border border-line p-4">
-          <a
-            href={rolePath(role.id)}
-            class="block min-h-11 py-2 break-words font-semibold text-action-strong underline underline-offset-4"
-          >
-            {role.name}
-          </a>
-          <p>
-            {role.scope === "global" ? "Global" : "Por municipio"}
-            {role.system ? " · Rol del sistema" : ""}
-          </p>
-        </li>
-      ))}
-    </ul>
-  </div>
+  <PanelNavigation slot="panel-navigation" links={links} pendingCount={view.header?.pendingCount} />
+  <TeamSettings links={links}>
+    <div class="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start">
+      <section class="flex min-w-0 flex-col gap-3" aria-labelledby="roles-heading">
+        <h2 id="roles-heading" class="font-display text-subsection font-bold text-ink">
+          Roles
+        </h2>
+        <ul class="m-0 flex list-none flex-col gap-3 p-0" data-testid="panel-roles">
+          {view.roles.map((role) =>
+            role.system ? (
+              <li class="flex flex-col gap-1 rounded-card border border-line bg-surface px-5 py-4">
+                <span class="font-bold break-words text-ink">{role.name}</span>
+                <span class="text-help text-ink-muted">
+                  Global · rol del sistema, no se puede cambiar
+                </span>
+                <details class="group">
+                  <summary class="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand">
+                    Ver sus {permissions.length} permisos
+                  </summary>
+                  <p class="text-help text-ink-muted">
+                    Tiene todos los permisos, incluidos los que se agreguen después.
+                  </p>
+                  <ul class="mt-2 flex list-disc flex-col gap-1 pl-5 text-help">
+                    {permissions.map((description) => (
+                      <li>{description}</li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ) : (
+              <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-card border border-line bg-white px-5 py-3">
+                <span class="flex min-w-0 flex-col">
+                  <span class="font-bold break-words text-ink">{role.name}</span>
+                  <span class="text-help text-ink-muted">
+                    {role.scope === "global" ? "Global" : "Por municipio"}
+                  </span>
+                </span>
+                <a
+                  href={rolePath(role.id)}
+                  aria-label={`Editar: ${role.name}`}
+                  class="inline-flex min-h-11 items-center font-bold text-brand underline underline-offset-4"
+                >
+                  Editar
+                </a>
+              </li>
+            ),
+          )}
+        </ul>
+      </section>
+      <section
+        class="flex min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6"
+        aria-labelledby="create-role-heading"
+      >
+        <h2 id="create-role-heading" class="font-display text-subsection font-bold text-ink">
+          Crear un rol
+        </h2>
+        <RoleForm
+          action={actions.admin.createRole.queryString}
+          values={roleFormValues(input)}
+          failure={managementFailure(result)}
+        />
+      </section>
+    </div>
+  </TeamSettings>
 </BaseLayout>

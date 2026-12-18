@@ -1,27 +1,41 @@
 ---
 // The confirmation of a permanent deletion, the first of its two steps
 // (docs/specs/admin-review.md, "Permanent deletion is confirmed in two steps,
-// by typing a word"), in this order: "¿Seguro que quieres borrar esta
-// ficha?", the warning with the business's name, the reminder of the ARCO
-// procedure, the field "Escribe BORRAR para confirmar", "Sí, borrar para
-// siempre" and "Mejor no, regresar", back to the detail. Opening it deletes
-// nothing: only its form, posted to its own address with the action
-// `admin.deleteCard`, does, and only with the word. After a wrong word the
-// field comes back empty, with "Para borrar, escribe BORRAR en el campo."
-// next to it. Every check is the server's, so the form is `novalidate`. No
-// client JavaScript.
+// by typing a word" and "The permanent deletion names the card, and its
+// button waits for the word only where JavaScript runs (v2)"), in this order:
+// a warning icon in a light red circle (decorative); "¿Borrar «<nombre>» para
+// siempre?"; what is deleted and that it cannot be undone; the notice "Antes
+// de borrar", the reminder of the ARCO procedure; the field "Para confirmar,
+// escribe BORRAR"; and two buttons of the same size, "Mejor no, regresar",
+// back to the detail, and "Sí, borrar para siempre", in the danger colour.
+// Opening it deletes nothing: only its form, posted to its own address with
+// the action `admin.deleteCard`, does, and only with the word, which the
+// server checks. After a wrong word the field comes back empty, with "Para
+// borrar, escribe BORRAR en el campo." next to it. Every check is the
+// server's, so the form is `novalidate`.
+//
+// The button is sent enabled. This page's processed script, bundled under
+// /_astro/ (base-layout, "Each page carries only the scripts it names, and
+// each script only adds to what works without it (v2)"), disables it when it
+// runs and enables it only while the field, trimmed and ignoring case, says
+// BORRAR, the server's own rule (isDeleteWord). Without JavaScript the button
+// stays enabled and the server decides.
 import { DELETE_WORD_FIELD } from "../../core/review/deletion.ts";
 import {
   ARCO_REMINDER,
+  ARCO_TITLE,
   DELETE_CANCEL,
   DELETE_CONFIRM_BUTTON,
-  DELETE_HEADING,
+  DELETE_EXPLANATION,
+  DELETE_WORD,
   DELETE_WORD_LABEL,
   DELETE_WORD_MISMATCH,
-  deleteWarningText,
+  deleteHeadingText,
 } from "../../core/review/texts.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
-import FieldError from "../FieldError.astro";
+import Button from "../ui/Button.astro";
+import Icon from "../ui/Icon.astro";
+import Notice from "../ui/Notice.astro";
+import TextField from "../ui/TextField.astro";
 
 interface Props {
   name: string;
@@ -34,44 +48,68 @@ interface Props {
 }
 
 const { name, action, detailHref, wrongWord } = Astro.props;
-const control =
-  "w-full rounded-lg bg-background px-4 py-3 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none";
 ---
 
-<section class="flex flex-col gap-6 py-4" data-testid="delete-confirmation">
-  <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{DELETE_HEADING}</h1>
-
-  <p class="break-words text-ink">{deleteWarningText(name)}</p>
-
-  <p class="rounded-lg border border-ink bg-surface p-4 text-sm text-ink">{ARCO_REMINDER}</p>
-
-  <form method="post" action={action} novalidate class="flex flex-col gap-3">
-    <div class="flex flex-col gap-1.5">
-      <label for="delete-word" class="text-sm font-semibold text-ink">
-        {DELETE_WORD_LABEL}
-      </label>
-      <input
-        id="delete-word"
-        name={DELETE_WORD_FIELD}
-        type="text"
-        autocomplete="off"
-        autocapitalize="characters"
-        spellcheck="false"
-        aria-invalid={wrongWord ? "true" : undefined}
-        aria-describedby={wrongWord ? "delete-word-error" : undefined}
-        class={wrongWord ? `${control} border-2 border-ink` : `${control} border border-control`}
-      />
-      <FieldError id="delete-word-error" message={wrongWord ? DELETE_WORD_MISMATCH : null} />
-    </div>
-    <button type="submit" class={`${SECONDARY_BUTTON} w-full px-4 text-base`}>
-      {DELETE_CONFIRM_BUTTON}
-    </button>
-  </form>
-
-  <a
-    href={detailHref}
-    class="inline-flex min-h-11 items-center justify-center px-4 font-semibold text-action-strong underline underline-offset-4"
+<section class="mx-auto flex w-full max-w-xl flex-col gap-6 py-4" data-testid="delete-confirmation">
+  <span
+    class="flex size-16 items-center justify-center rounded-full bg-error-surface text-error"
+    aria-hidden="true"
   >
-    {DELETE_CANCEL}
-  </a>
+    <Icon name="delete" size="xl" />
+  </span>
+
+  <div class="flex flex-col gap-2">
+    <h1 class="font-display text-screen font-extrabold break-words text-ink">
+      {deleteHeadingText(name)}
+    </h1>
+    <p class="text-large text-ink-muted">{DELETE_EXPLANATION}</p>
+  </div>
+
+  <Notice variant="warning" title={ARCO_TITLE} text={ARCO_REMINDER} />
+
+  <form
+    method="post"
+    action={action}
+    novalidate
+    class="flex flex-col gap-5"
+    data-delete-word-form={DELETE_WORD}
+  >
+    <TextField
+      id="delete-word"
+      name={DELETE_WORD_FIELD}
+      label={DELETE_WORD_LABEL}
+      error={wrongWord ? DELETE_WORD_MISMATCH : null}
+      attributes={{
+        autocomplete: "off",
+        autocapitalize: "characters",
+        spellcheck: "false",
+        "data-delete-word": "",
+      }}
+    />
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <Button href={detailHref} variant="secondary" fullWidth>
+        {DELETE_CANCEL}
+      </Button>
+      <Button variant="delete" fullWidth data-delete-submit="">
+        {DELETE_CONFIRM_BUTTON}
+      </Button>
+    </div>
+  </form>
 </section>
+
+<script>
+  // Disables "Sí, borrar para siempre" until the field says the word, the
+  // server's rule: trimmed and ignoring case. Classes and attributes only;
+  // the server still checks the word.
+  for (const form of document.querySelectorAll<HTMLFormElement>("[data-delete-word-form]")) {
+    const field = form.querySelector<HTMLInputElement>("[data-delete-word]");
+    const button = form.querySelector<HTMLButtonElement>("[data-delete-submit]");
+    const word = form.dataset["deleteWordForm"] ?? "";
+    if (field === null || button === null || word === "") continue;
+    const update = () => {
+      button.disabled = field.value.trim().toUpperCase() !== word;
+    };
+    field.addEventListener("input", update);
+    update();
+  }
+</script>

@@ -33,6 +33,9 @@ const OTHER: ServedLocality = {
   seat: null,
 };
 
+/** The footer's link to the registration of a locality, only on its pages. */
+const REGISTER_LINK = ["/hidalgo/tizayuca/registro", "Registra tu negocio"];
+
 /** The links of the footer: the two legal pages, which every page shares. */
 const LEGAL_LINKS = [
   ["/aviso-de-privacidad", "Aviso de privacidad"],
@@ -142,15 +145,24 @@ function links(html: string): [string, string][] {
 }
 
 describe("Global layout with header and footer on every page", () => {
-  // Scenario: header with the wordmark
-  it("the header shows the wordmark alone, linked to the home of the locality", async () => {
+  // Scenarios: header with the wordmark; the header leads to the search and
+  // the registration of the locality
+  it("the header shows the wordmark, linked to the home of the locality, and its search and registration", async () => {
     const header = element(await renderNotFound(TIZAYUCA), "header");
 
-    expect(links(header)).toEqual([["/hidalgo/tizayuca", "enmirumbo"]]);
+    expect(links(header)).toEqual([
+      ["/hidalgo/tizayuca", "enmirumbo"],
+      ["/hidalgo/tizayuca/buscar", "Buscar"],
+      ["/hidalgo/tizayuca/registro", "Registra tu negocio"],
+    ]);
     expect(visibleText(header)).not.toMatch(/tizayuca|hidalgo/i);
+    // Navigation, never WhatsApp green: the registration is the brand's button.
+    expect(header).toMatch(
+      /<a[^>]*href="\/hidalgo\/tizayuca\/registro"[^>]*class="[^"]*\bbg-brand\b/,
+    );
   });
 
-  it("outside a locality the wordmark leads to the root", async () => {
+  it("outside a locality the wordmark leads to the root, alone", async () => {
     const header = element(await renderNotFound(), "header");
 
     expect(links(header)).toEqual([["/", "enmirumbo"]]);
@@ -170,7 +182,17 @@ describe("Global layout with header and footer on every page", () => {
     const footer = element(await renderNotFound(TIZAYUCA), "footer");
 
     expect(visibleText(footer)).toMatch(/^\s*enmirumbo\n/);
-    expect(links(footer)).toEqual(LEGAL_LINKS);
+    expect(links(footer)).toEqual([REGISTER_LINK, ...LEGAL_LINKS]);
+  });
+
+  // Scenario: the footer offers the registration of the locality, and only there
+  it("the footer links to the registration of the locality of the page, and never outside one", async () => {
+    const footer = element(await renderNotFound(TIZAYUCA), "footer");
+    expect(links(footer)).toContainEqual(REGISTER_LINK);
+    expect(footer).not.toMatch(/href="[^"]*(?:\/admin|\/editar)/);
+
+    for (const html of [await renderNotFound(), await renderNotFound(undefined, true)])
+      expect(links(element(html, "footer")).map(([href]) => href)).not.toContain(REGISTER_LINK[0]);
   });
 
   // Scenario: the footer links can be tapped on a phone (measured end to end)
@@ -178,7 +200,7 @@ describe("Global layout with header and footer on every page", () => {
     const footer = element(await renderNotFound(TIZAYUCA), "footer");
     const anchors = footer.match(/<a\b[^>]*>/g) ?? [];
 
-    expect(anchors).toHaveLength(2);
+    expect(anchors).toHaveLength(3);
     for (const anchor of anchors) expect(anchor).toMatch(/\bmin-h-11\b/);
   });
 
@@ -266,9 +288,23 @@ describe("Base accessibility from PRD §8", () => {
   });
 });
 
-describe("404 page in Spanish inside the layout", () => {
-  // Scenario: unknown URL (inside a locality; the root's is tested end to end)
-  it("inside a locality it answers 404, keeps the locality's footer and leads to its home", async () => {
+describe("One not-found screen, with the search box of its locality (v2)", () => {
+  // Scenario: an unknown address outside a locality (rendered without one)
+  it("outside a locality it names none, has no search box and leads to the root", async () => {
+    const main = element(await renderNotFound(undefined, true), "main");
+
+    expect(element(main, "h1").trim()).toBe("No encontramos esta página");
+    expect(visibleText(main)).toContain(
+      "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.",
+    );
+    expect(visibleText(main)).not.toContain("Búscalo de nuevo");
+    expect(main).not.toContain("<form");
+    expect(links(main)).toEqual([["/", "Ir al inicio"]]);
+    expect(main).toContain('aria-hidden="true"');
+  });
+
+  // Scenario: a card that no longer exists
+  it("inside a locality it answers 404, searches that locality and leads to its home", async () => {
     const response = await container.renderToResponse(NotFound, {
       partial: false,
       locals: localsWith(TIZAYUCA),
@@ -278,9 +314,13 @@ describe("404 page in Spanish inside the layout", () => {
     expect(response.status).toBe(404);
     expect(element(html, "h1").trim()).toBe("No encontramos esta página");
     expect(visibleText(element(html, "main"))).toContain(
-      "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.",
+      "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita. Búscalo de nuevo:",
     );
-    expect(links(element(html, "main"))).toEqual([["/hidalgo/tizayuca", "Ir al inicio"]]);
+    expect(element(html, "main")).toContain('action="/hidalgo/tizayuca/buscar"');
+    expect(element(html, "main")).toContain("Busca lo que necesitas");
+    expect(links(element(html, "main"))).toEqual([
+      ["/hidalgo/tizayuca", "O ve al inicio y elige una categoría"],
+    ]);
     expect(visibleText(element(html, "footer"))).toContain(
       "Hecho para los vecinos de Tizayuca, Hidalgo.",
     );
@@ -306,6 +346,8 @@ describe("Every text that names the locality reads it from the locality record (
     expect(meta(html, "name", "description")).toContain("deporte en Pueblo Uno y");
     expect(links(element(html, "header"))).toEqual([
       ["/estado-de-prueba-98/pueblo-uno", "enmirumbo"],
+      ["/estado-de-prueba-98/pueblo-uno/buscar", "Buscar"],
+      ["/estado-de-prueba-98/pueblo-uno/registro", "Registra tu negocio"],
     ]);
     expect(html).not.toMatch(/tizayuca|hidalgo/i);
   });
@@ -379,6 +421,7 @@ describe("The pages of a locality offer to change municipality while two or more
 
     expect(links(footer)).toEqual([
       ["/?cambiar", "Cambiar de municipio"],
+      REGISTER_LINK,
       ["/aviso-de-privacidad", "Aviso de privacidad"],
       ["/terminos", "Términos y condiciones"],
     ]);

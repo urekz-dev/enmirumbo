@@ -66,6 +66,15 @@ const CARD: PublishedCard = {
   photoKey: null,
 };
 
+/** What the report page reads of CARD. */
+const REPORTED = {
+  id: CARD.id,
+  name: CARD.name,
+  categorySlug: CARD.category.slug,
+  zoneName: CARD.zoneName,
+  zoneSlug: CARD.zoneSlug,
+};
+
 const LOST_LINK_MESSAGE =
   "Hola, soy de «Plomería Los Fontaneros Ficticios» en enmirumbo y perdí el enlace para " +
   "editar mi ficha. Les escribo desde el número que registré, ¿me lo pueden pasar?";
@@ -92,7 +101,7 @@ function renderReport(
 ) {
   return container.renderToString(ReportPage, {
     partial: false,
-    props: { card: { id: CARD.id, name: CARD.name }, action: ACTION, error, draft },
+    props: { card: REPORTED, action: ACTION, error, draft },
     request: new Request(`https://enmirumbo.com${REPORT_PATH}`),
     locals: { locality } as App.Locals,
   });
@@ -160,14 +169,12 @@ const attribute = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)
 
 describe('Discreet "Reportar este negocio" control on the card', () => {
   // Scenario: the card offers reporting without stealing WhatsApp's place
-  it("comes after the contact buttons, as a small muted link, never green or a button", async () => {
+  it("comes after the contact buttons, as a plain underlined link on sand, never green or a button", async () => {
     const html = await renderCard();
     const report = anchor(html, "Reportar este negocio");
     const texts = anchors(html).map((a) => a.text);
 
     expect(texts.indexOf("Reportar este negocio")).toBeGreaterThan(texts.indexOf("Cómo llegar"));
-    expect(report.tag).toMatch(/\btext-sm\b/);
-    expect(report.tag).toMatch(/\btext-ink-muted\b/);
     expect(report.tag).toMatch(/\bunderline\b/);
     expect(report.tag).not.toMatch(/-action\b|-action-strong\b|rounded-lg|\bborder\b|text-lg/);
     // Its touch area is 44px tall.
@@ -229,19 +236,25 @@ describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsApp', 
 
   // Scenarios: "Perdí mi enlace" does not fight the contact; the control does
   // not compete with the contact
-  it("is a small muted link at the end of the card, after reporting", async () => {
+  it("is a plain link on sand, after reporting and before the phone's bar", async () => {
     const html = await renderCard();
     const lost = anchor(html, "Perdí mi enlace");
+    const texts = anchors(html).map((a) => a.text);
 
-    expect(anchors(html).at(-1)?.text).toBe("Perdí mi enlace");
-    expect(lost.tag).toMatch(/\btext-sm\b.*\btext-ink-muted\b|\btext-ink-muted\b.*\btext-sm\b/);
+    expect(texts.indexOf("Perdí mi enlace")).toBeGreaterThan(
+      texts.indexOf("Reportar este negocio"),
+    );
+    expect(texts.slice(texts.indexOf("Perdí mi enlace") + 1)).toEqual([
+      "Escribir por WhatsApp",
+      "",
+    ]);
     expect(lost.tag).toMatch(/\bmin-h-11\b/);
     expect(lost.tag).not.toMatch(/-action\b|-action-strong\b|rounded-lg/);
-    // "Enviar WhatsApp" stays the only control in the action green.
+    // "Escribir por WhatsApp" stays the only control in the action green (the block's and the bar's).
     const green = [...html.matchAll(/class="([^"]*)"/g)].filter(([, list = ""]) =>
       /(?:^|\s)(?:bg|text|border)-action(?:-strong)?(?:\s|$)/.test(list),
     );
-    expect(green).toHaveLength(1);
+    expect(green).toHaveLength(2);
     // It promises nothing arrives by itself.
     expect(visibleText(html)).not.toMatch(/te llegará|automátic/i);
   });
@@ -262,11 +275,12 @@ describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsApp', 
       expect(visibleText(html), contactWhatsapp).not.toMatch(/¿Es tu negocio\?|Perdí mi enlace/);
       // The only conversation left is the business's own.
       expect(anchors(html).filter((a) => a.href.startsWith("https://wa.me/"))).toEqual([
-        expect.objectContaining({ text: "Enviar WhatsApp" }),
+        expect.objectContaining({ text: "Escribir por WhatsApp" }),
+        expect.objectContaining({ text: "Escribir por WhatsApp" }),
       ]);
       // The card is still complete, and can still be reported.
       expect(anchors(html).map((a) => a.text)).toEqual(
-        expect.arrayContaining(["Enviar WhatsApp", "Reportar este negocio"]),
+        expect.arrayContaining(["Escribir por WhatsApp", "Reportar este negocio"]),
       );
     }
   });
@@ -281,7 +295,9 @@ describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsApp', 
 
 describe("Report mini-form without an account, with a closed-list reason and optional comment", () => {
   // Scenario: complete report form
-  it("Reportar este negocio as the only h1, the business, the phrase, the four reasons, the comment and the button", async () => {
+  // "The report page shows its reasons as option cards, and its counter is
+  // an enhancement (v2)", scenario: the reasons with their helps
+  it("Volver a la ficha, Reportar este negocio as the only h1, the business, the phrase, the four reasons with their helps, the comment and the button", async () => {
     const html = await renderReport();
     const main = mainOf(html);
 
@@ -291,19 +307,29 @@ describe("Report mini-form without an account, with a closed-list reason and opt
       ),
     ).toEqual(["h1 Reportar este negocio"]);
     expect(visibleText(main).split("\n")).toEqual([
+      "Volver a la ficha",
       "Reportar este negocio",
       "Plomería Los Fontaneros Ficticios",
+      "Huicalco",
       "Dinos qué pasa y lo revisamos. No te pedimos ningún dato tuyo.",
       "¿Qué pasa?",
       "Ya cerró",
+      "El negocio ya no existe o no atiende.",
       "No es real",
+      "Crees que la ficha es falsa.",
       "Los datos están mal",
+      "Número, horario o dirección equivocados.",
       "Contenido ofensivo o inapropiado",
-      "¿Nos quieres contar más? (opcional)",
+      "El texto o la foto no deberían estar aquí.",
+      "¿Nos quieres contar más?",
+      "(opcional)",
       "Máximo 300 caracteres.",
       "Enviar reporte",
-      "Volver a la ficha",
     ]);
+    // The business's initials are decoration: its name is the text.
+    expect(main).toMatch(
+      /<span\b[^>]*aria-hidden="true"[^>]*>PL<\/span>|aria-hidden="true"[^>]*>\s*PL/,
+    );
   });
 
   it("the four reasons are one closed group, none chosen, and nothing is required of the browser", async () => {
@@ -322,17 +348,39 @@ describe("Report mini-form without an account, with a closed-list reason and opt
     const comment = tags.find((tag) => tag.startsWith("<textarea"))!;
     expect(attribute(comment, "name")).toBe("comment");
     expect(attribute(comment, "maxlength")).toBe("300");
-    expect(attribute(comment, "aria-describedby")).toBe("comment-help");
+    expect(attribute(comment, "aria-describedby")).toBe("report-comment-help");
+    // Each option's help is inside its label, so it is read with it.
+    for (const radio of radios) {
+      expect(attribute(radio, "aria-describedby")).toBeUndefined();
+    }
   });
 
-  // Scenario: the report works without JavaScript
-  it("posts to its own page with the action, and adds no script", async () => {
+  // Scenario: the report works without JavaScript; "The report page shows
+  // its reasons as option cards, and its counter is an enhancement (v2)",
+  // scenario: the counter
+  it("posts to its own page with the action; its only script is the counter, a module of the site", async () => {
     const html = await renderReport();
     const form = /<form\b[^>]*>/.exec(html)?.[0] ?? "";
 
     expect(attribute(form, "method")).toBe("post");
     expect(attribute(form, "action")).toBe(ACTION);
-    expect(html.match(/<script\b[^>]*>/g) ?? []).toEqual([]);
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+    expect(scripts).toHaveLength(1);
+    expect(attribute(scripts[0]?.[1] ?? "", "type")).toBe("module");
+    expect(attribute(scripts[0]?.[1] ?? "", "src")).toMatch(/ReportForm\.astro/);
+    expect(scripts[0]?.[2]?.trim()).toBe("");
+    // Without it, the help says the limit; the count waits hidden and announced politely.
+    const counter = /<p\b[^>]*data-counter\b[^>]*>/.exec(html)?.[0] ?? "";
+    expect(counter).toMatch(/\shidden\b/);
+    expect(attribute(counter, "aria-live")).toBe("polite");
+    expect(attribute(counter, "data-counter-template")).toBe("0 de 300 caracteres");
+  });
+
+  it("the button is the brand's primary, never WhatsApp green", async () => {
+    const button = controls(mainOf(await renderReport())).find((tag) => tag.startsWith("<button"))!;
+    expect(attribute(button, "type")).toBe("submit");
+    expect(attribute(button, "class")).toMatch(/\bbg-brand\b/);
+    expect(attribute(button, "class")).not.toMatch(/\bbg-action\b/);
   });
 
   // Scenario: the report page is not indexed
@@ -396,9 +444,27 @@ describe("The server validates the report's reason and comment, and keeps the dr
   it("without a reason: the message in the group, and the comment that was written still in the field", async () => {
     const main = mainOf(await renderReport("reason", { reason: null, comment: "Ya no abre" }));
 
-    expect(visibleText(main)).toContain("¿Qué pasa?\nDinos qué pasa con este negocio");
-    expect(main).toMatch(/<p id="reason-error" role="alert"/);
-    expect(main).toMatch(/<fieldset\b[^>]*aria-describedby="reason-error"/);
+    // The summary takes the focus and links to the first option.
+    const summary = /<div\b([^>]*role="alert"[^>]*)>([\s\S]*?)<\/div>\s*<\/div>/.exec(main);
+    expect(summary?.[1]).toMatch(/tabindex="-1"/);
+    expect(summary?.[1]).toMatch(/\sautofocus\b/);
+    expect(visibleText(summary?.[2] ?? "")).toBe(
+      "Revisa tu reporte\nDinos qué pasa con este negocio",
+    );
+    expect(summary?.[2]).toContain('href="#report-reason-closed"');
+    // The message in the group too, named by every option.
+    expect(main).toMatch(/<fieldset\b[^>]*aria-invalid="true"/);
+    expect(main).toMatch(/<p id="reason-error"/);
+    expect(visibleText(main)).toContain(
+      "El texto o la foto no deberían estar aquí.\nDinos qué pasa con este negocio",
+    );
+    for (const radio of controls(main).filter((tag) => tag.includes('type="radio"'))) {
+      expect(attribute(radio, "aria-invalid")).toBe("true");
+      expect((attribute(radio, "aria-describedby") ?? "").split(" ")).toContain("reason-error");
+    }
+    expect(
+      main.match(/<label\b[^>]*border-error[^>]*>\s*<input\b[^>]*name="reason"/g),
+    ).toHaveLength(4);
     expect(/<textarea\b[^>]*>([\s\S]*?)<\/textarea>/.exec(main)?.[1]).toBe("Ya no abre");
   });
 
@@ -421,8 +487,12 @@ describe("The server validates the report's reason and comment, and keeps the dr
     expect(visibleText(main)).toContain(
       "Máximo 300 caracteres.\nEl comentario es muy largo (máximo 300 caracteres)",
     );
+    expect(main).toContain('href="#report-comment"');
     expect(attribute(comment, "aria-invalid")).toBe("true");
-    expect(attribute(comment, "aria-describedby")).toBe("comment-error comment-help");
+    expect((attribute(comment, "aria-describedby") ?? "").split(" ").sort()).toEqual([
+      "report-comment-error",
+      "report-comment-help",
+    ]);
   });
 
   // Scenarios: per-IP quota exhausted; the server could not save
@@ -436,6 +506,7 @@ describe("The server validates the report's reason and comment, and keeps the dr
       expect(visibleText(main), error).toContain(
         `Dinos qué pasa y lo revisamos. No te pedimos ningún dato tuyo.\n${message}\n¿Qué pasa?`,
       );
+      expect(main, error).toMatch(/role="alert"[^>]*tabindex="-1"|tabindex="-1"[^>]*role="alert"/);
       expect(/<textarea\b[^>]*>([\s\S]*?)<\/textarea>/.exec(main)?.[1], error).toBe("Cerró");
     }
   });
@@ -447,7 +518,8 @@ describe("The server validates the report's reason and comment, and keeps the dr
     const inside = /<textarea\b[^>]*>([\s\S]*?)<\/textarea>/.exec(html)?.[1] ?? "";
 
     expect(decode(inside)).toBe(draft);
-    expect(html.match(/<script\b/g) ?? []).toEqual([]);
+    // Only the page's own counter is a script.
+    expect(html.match(/<script\b/g) ?? []).toHaveLength(1);
     expect(html).not.toMatch(/<img\b/);
   });
 
@@ -455,7 +527,7 @@ describe("The server validates the report's reason and comment, and keeps the dr
     const html = await container.renderToString(ReportPage, {
       partial: false,
       props: {
-        card: { id: CARD.id, name: "Tacos <script>alert(1)</script>" },
+        card: { ...REPORTED, name: "Tacos <script>alert(1)</script>" },
         action: ACTION,
         error: null,
         draft: EMPTY_DRAFT,
@@ -465,6 +537,6 @@ describe("The server validates the report's reason and comment, and keeps the dr
     });
 
     expect(html).toContain("Tacos &lt;script&gt;alert(1)&lt;/script&gt;");
-    expect(html.match(/<script\b/g) ?? []).toEqual([]);
+    expect(html.match(/<script\b/g) ?? []).toHaveLength(1);
   });
 });

@@ -1,12 +1,21 @@
 ---
+// The confirmation of removing one role assignment of one user, under the tab
+// "Usuarios" of "Equipo y ajustes" (docs/specs/admin-review.md, "Users and
+// role bundles are managed inside the panel (v2)"). The user and the
+// assignment come from the address; the action rechecks everything.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import { can } from "../../../../../core/access/queries.ts";
+import { panelHeader } from "../../../../../core/access/home.ts";
 import { assignedRoles, panelUser } from "../../../../../core/access/manage.ts";
 import { managementId, userId, userPath } from "../../../../../core/access/paths.ts";
 import { panelLocalities } from "../../../../../core/review/localities.ts";
 import { withDb } from "../../../../../core/db/client.ts";
 import BaseLayout from "../../../../../layouts/BaseLayout.astro";
+import PanelNavigation from "../../../../../components/admin/PanelNavigation.astro";
+import TeamSettings from "../../../../../components/admin/TeamSettings.astro";
+import Button from "../../../../../components/ui/Button.astro";
+import Notice from "../../../../../components/ui/Notice.astro";
 import { forbiddenResponse } from "../../../../../lib/access/admin-gate.ts";
 import { notFound, seeOther } from "../../../../../lib/locality.ts";
 import { managementFailure, managementStatus } from "../../../../../lib/panel-management.ts";
@@ -30,33 +39,48 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
     assignment.localityCode === null
       ? null
       : (await panelLocalities(db, [assignment.localityCode]))[0];
-  return { kind: "found" as const, user, assignment, locality };
+  return {
+    kind: "found" as const,
+    user,
+    assignment,
+    locality,
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+  };
 });
 if (view?.kind === "forbidden") return forbiddenResponse();
 if (!view) return notFound();
 Astro.response.status = managementStatus(result);
+const message = managementFailure(result).message;
+const links = view.header?.links ?? [];
 ---
 
 <BaseLayout title="Quitar un rol">
-  <section class="flex flex-col gap-6">
-    <h1 class="text-2xl font-bold">Quitar un rol</h1>
-    <p class="break-words">
-      ¿Quitar {view.assignment.name} a {view.user.name} ({view.user.email})?
-    </p>
-    <p>
-      {view.locality ? `${view.locality.name}, ${view.locality.stateName}` : "Todos los municipios"}
-    </p>
-    {managementFailure(result).message && <p role="alert">{managementFailure(result).message}</p>}
-    <form method="post" action={actions.admin.removeRole.queryString}>
-      <button class="min-h-11 rounded-lg border border-line px-4 py-2 font-semibold">
-        Quitar rol
-      </button>
-    </form>
-    <a
-      href={userPath(view.user.id)}
-      class="inline-flex min-h-11 items-center font-semibold text-action-strong underline underline-offset-4"
+  <PanelNavigation slot="panel-navigation" links={links} pendingCount={view.header?.pendingCount} />
+  <TeamSettings links={links}>
+    <section
+      class="flex max-w-xl min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6"
+      aria-labelledby="remove-heading"
     >
-      Volver al usuario
-    </a>
-  </section>
+      <h2 id="remove-heading" class="font-display text-subsection font-bold text-ink">
+        Quitar un rol
+      </h2>
+      <p class="break-words">
+        ¿Quitar {view.assignment.name} a {view.user.name} ({view.user.email})?
+      </p>
+      <p class="text-ink-muted">
+        {view.locality
+          ? `${view.locality.name}, ${view.locality.stateName}`
+          : "Todos los municipios"}
+      </p>
+      {message && <Notice variant="error" title={message} />}
+      <div class="flex flex-wrap gap-3">
+        <form method="post" action={actions.admin.removeRole.queryString}>
+          <Button variant="danger">Quitar rol</Button>
+        </form>
+        <Button href={userPath(view.user.id)} variant="secondary">
+          Volver al usuario
+        </Button>
+      </div>
+    </section>
+  </TeamSettings>
 </BaseLayout>

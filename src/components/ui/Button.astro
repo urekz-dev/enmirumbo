@@ -1,0 +1,114 @@
+---
+// A button of the redesign, as a `<button>` or, with `href`, as a link.
+//
+// - `primary`: the brand colour, the one main action of a screen.
+// - `whatsapp`: WhatsApp green, ONLY for what opens WhatsApp.
+// - `secondary`: brand outline.
+// - `danger`: error outline, for a destructive step that still asks.
+// - `delete`: solid error, for the confirmation of a deletion.
+// - `yellow`: the call to register on the yellow surfaces.
+//
+// Every size is at least 44px tall. A disabled `<button>` looks disabled by
+// its attribute, so a script that enables it (Turnstile's widget) needs no
+// class change; a link cannot be disabled.
+import type { HTMLAttributes } from "astro/types";
+import Icon from "./Icon.astro";
+import type { IconName } from "./icons.ts";
+
+interface Common {
+  variant?: "primary" | "whatsapp" | "secondary" | "danger" | "delete" | "yellow";
+  /** md: 52px (48px outlined); sm: 44px. */
+  size?: "md" | "sm";
+  /** The whole width of its container. */
+  fullWidth?: boolean;
+  /** A decorative icon before the text. */
+  icon?: IconName | undefined;
+  class?: string | undefined;
+}
+
+type LinkProps = Common & { href: string } & Omit<HTMLAttributes<"a">, "class" | "href">;
+type ButtonProps = Common & {
+  href?: undefined;
+  type?: "submit" | "button" | "reset";
+  disabled?: boolean;
+} & Omit<HTMLAttributes<"button">, "class" | "type" | "disabled">;
+
+type Props = LinkProps | ButtonProps;
+
+const BASE =
+  "inline-flex items-center justify-center gap-2 rounded-full text-center font-bold no-underline transition-colors cursor-pointer focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:border-transparent disabled:bg-line disabled:text-ink-muted";
+
+/** Each variant's look, and its hover for a link and for an enabled button. */
+const VARIANTS = {
+  primary: {
+    look: "bg-brand text-white",
+    link: "hover:bg-brand-strong hover:text-white",
+    button: "enabled:hover:bg-brand-strong",
+  },
+  whatsapp: {
+    look: "bg-action text-whatsapp-ink",
+    link: "hover:bg-whatsapp-hover hover:text-whatsapp-ink",
+    button: "enabled:hover:bg-whatsapp-hover",
+  },
+  secondary: {
+    look: "border-2 border-brand bg-white text-brand",
+    link: "hover:bg-cream hover:text-brand",
+    button: "enabled:hover:bg-cream",
+  },
+  danger: {
+    look: "border-2 border-error bg-white text-error",
+    link: "hover:bg-error-surface hover:text-error",
+    button: "enabled:hover:bg-error-surface",
+  },
+  delete: {
+    look: "bg-error text-white",
+    link: "hover:bg-error-ink hover:text-white",
+    button: "enabled:hover:bg-error-ink",
+  },
+  yellow: {
+    look: "bg-yellow font-extrabold text-ink",
+    link: "hover:bg-yellow-hover hover:text-ink",
+    button: "enabled:hover:bg-yellow-hover",
+  },
+} as const;
+
+const {
+  variant = "primary",
+  size = "md",
+  fullWidth = false,
+  icon,
+  class: extra,
+  ...rest
+} = Astro.props;
+
+const outlined = variant === "secondary" || variant === "danger";
+const sizeClasses =
+  size === "sm"
+    ? "min-h-11 px-4.5 text-label"
+    : outlined
+      ? "min-h-12 px-5 text-body"
+      : "min-h-13 px-6 text-body";
+const look = VARIANTS[variant];
+const isLink = typeof rest.href === "string";
+const classes = [
+  BASE,
+  look.look,
+  isLink ? look.link : look.button,
+  sizeClasses,
+  fullWidth ? "flex w-full" : undefined,
+  extra,
+];
+const buttonType = isLink ? undefined : ((rest as ButtonProps).type ?? "submit");
+---
+
+{isLink ? (
+  <a {...rest} class:list={classes}>
+    {icon && <Icon name={icon} size={size === "sm" ? "sm" : "md"} />}
+    <slot />
+  </a>
+) : (
+  <button {...rest} type={buttonType} class:list={classes}>
+    {icon && <Icon name={icon} size={size === "sm" ? "sm" : "md"} />}
+    <slot />
+  </button>
+)}

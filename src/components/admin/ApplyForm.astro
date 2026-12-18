@@ -25,8 +25,10 @@ import {
   ZONE_PLACEHOLDER,
   ZONE_REQUIRED,
 } from "../../core/review/texts.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
-import FieldError from "../FieldError.astro";
+import Button from "../ui/Button.astro";
+import Notice from "../ui/Notice.astro";
+import TextField from "../ui/TextField.astro";
+import ActionCard from "./ActionCard.astro";
 
 interface Props {
   /** The address the form posts to: the detail with the action `admin.applyEdit`. */
@@ -40,55 +42,42 @@ interface Props {
 }
 
 const { action, form, draft, errors, taken } = Astro.props;
-const select =
-  "w-full rounded-lg bg-background px-4 py-3 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none";
 ---
 
-<form
+<ActionCard
+  as="form"
+  heading={APPLY_HEADING}
+  headingId="apply-heading"
+  tone="primary"
   method="post"
   action={action}
   novalidate
-  class="flex flex-col gap-5 rounded-xl border border-line p-4"
   data-testid="apply-form"
 >
-  <h2 class="font-semibold text-ink">{APPLY_HEADING}</h2>
-
   {form.needsZone && (
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
       {form.zoneOther !== null && (
-        <p class="text-sm break-words text-ink-muted">{otherZoneWrittenText(form.zoneOther)}</p>
+        <p class="text-help break-words text-ink-muted">{otherZoneWrittenText(form.zoneOther)}</p>
       )}
-      <label for="apply-zone" class="text-sm font-semibold text-ink">
-        {ZONE_LABEL}
-      </label>
-      <select
+      <TextField
         id="apply-zone"
         name={APPLY_FIELDS.zone}
-        aria-invalid={errors.zone ? "true" : undefined}
-        aria-describedby={errors.zone ? "apply-zone-error" : undefined}
-        class:list={[select, errors.zone ? "border-2 border-ink" : "border border-control"]}
-      >
-        <option value="" selected={draft.zone === ""}>
-          {ZONE_PLACEHOLDER}
-        </option>
-        {form.zones.map((zone) => (
-          <option value={zone.slug} selected={draft.zone === zone.slug}>
-            {zone.hidden ? hiddenZoneOption(zone.displayName) : zone.displayName}
-          </option>
-        ))}
-      </select>
-      <FieldError id="apply-zone-error" message={errors.zone ? ZONE_REQUIRED : null} />
+        label={ZONE_LABEL}
+        kind="select"
+        value={draft.zone}
+        error={errors.zone ? ZONE_REQUIRED : null}
+        options={[
+          { value: "", label: ZONE_PLACEHOLDER },
+          ...form.zones.map((zone) => ({
+            value: zone.slug,
+            label: zone.hidden ? hiddenZoneOption(zone.displayName) : zone.displayName,
+          })),
+        ]}
+      />
     </div>
   )}
 
-  {taken && (
-    <p role="alert" class="font-semibold text-ink">
-      <span aria-hidden="true">⚠ </span>
-      {WHATSAPP_TAKEN_ON_APPLY}
-    </p>
-  )}
+  {taken && <Notice variant="error" title={WHATSAPP_TAKEN_ON_APPLY} />}
 
-  <button type="submit" class={`${SECONDARY_BUTTON} w-full px-4 text-base`}>
-    {APPLY_BUTTON}
-  </button>
-</form>
+  <Button fullWidth>{APPLY_BUTTON}</Button>
+</ActionCard>

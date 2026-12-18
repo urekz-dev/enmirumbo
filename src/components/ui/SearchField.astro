@@ -1,0 +1,46 @@
+---
+// The search field of the redesign: a rounded search input with the search
+// icon inside, and its visible label. Only the field: the GET form around it
+// and its button belong to whoever uses it (src/components/SearchBox.astro
+// keeps its own markup until a later phase moves it here). `hero` is the
+// larger field of the home page.
+import Icon from "./Icon.astro";
+
+interface Props {
+  id: string;
+  name: string;
+  label: string;
+  value?: string | undefined;
+  placeholder?: string | undefined;
+  size?: "default" | "hero";
+  class?: string | undefined;
+}
+
+const { id, name, label, value = "", placeholder, size = "default", class: extra } = Astro.props;
+const hero = size === "hero";
+---
+
+<div class:list={["flex min-w-0 flex-col gap-2", extra]}>
+  <label for={id} class="text-label font-semibold text-ink">
+    {label}
+  </label>
+  <div class="relative flex">
+    <Icon
+      name="search"
+      class={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-muted ${hero ? "left-5" : "left-4"}`}
+    />
+    <input
+      type="search"
+      id={id}
+      name={name}
+      value={value}
+      placeholder={placeholder}
+      class:list={[
+        "min-w-0 flex-1 rounded-full bg-white pr-4 text-ink placeholder:text-ink-muted focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none",
+        hero
+          ? "min-h-15 border-2 border-ink pl-13 text-large"
+          : "min-h-13 border-[1.5px] border-control pl-11.5 text-body",
+      ]}
+    />
+  </div>
+</div>

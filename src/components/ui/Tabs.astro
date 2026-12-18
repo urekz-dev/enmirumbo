@@ -1,0 +1,37 @@
+---
+// Tabs that are pages: each tab is a link to its own route, so they are a
+// navigation landmark of links, not an ARIA tablist, and the tab of the
+// current page is `aria-current="page"`. They wrap on a phone; each is at
+// least 48px tall.
+import Badge from "./Badge.astro";
+
+interface Tab {
+  label: string;
+  href: string;
+  current?: boolean;
+  /** A count after the label. */
+  count?: number | undefined;
+}
+
+interface Props {
+  /** The landmark's name, such as "Equipo y ajustes". */
+  label: string;
+  items: readonly Tab[];
+  class?: string | undefined;
+}
+
+const { label, items, class: extra } = Astro.props;
+---
+
+<nav aria-label={label} class:list={["flex flex-wrap gap-1 border-b border-line", extra]}>
+  {items.map((item) => (
+    <a
+      href={item.href}
+      aria-current={item.current ? "page" : undefined}
+      class="-mb-px inline-flex min-h-12 items-center gap-2 border-b-3 border-transparent px-4 font-bold text-ink-muted no-underline hover:text-ink aria-[current=page]:border-brand aria-[current=page]:text-brand"
+    >
+      {item.label}
+      {item.count !== undefined && <Badge variant="count">{item.count}</Badge>}
+    </a>
+  ))}
+</nav>

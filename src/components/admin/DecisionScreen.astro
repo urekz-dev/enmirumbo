@@ -3,28 +3,47 @@
 // "On approving, an offer is made to notify the business by WhatsApp with its
 // card link and its management link", "Rejecting requires a reason, stores it
 // with its date and offers to notify by WhatsApp" and "A transition is only
-// applied to a registration that is still in review"): what happened, in its
-// heading, then what the page puts in it (the notice to the business, and
-// after an approval that the site takes up to a minute to show it), and
-// "Volver a la cola" when the user may open the queue. No client JavaScript.
+// applied to a registration that is still in review"): a decorative mark
+// (a check on yellow for what was done, a warning on light red for what was
+// not), what happened, in its heading, then what the page puts in it (the
+// notice to the business, and after an approval that the site takes up to a
+// minute to show it), and "Volver a la cola" when the user may open the
+// queue. No client JavaScript.
 import { BACK_TO_QUEUE } from "../../core/review/texts.ts";
+import Icon from "../ui/Icon.astro";
 
 interface Props {
   heading: string;
   /** "Volver a la cola", when the user may open the queue. */
   queueHref: string | null;
+  /** The decorative mark: `done` for what happened, `alert` for what did not, none by default. */
+  mark?: "done" | "alert" | undefined;
 }
 
-const { heading, queueHref } = Astro.props;
+const { heading, queueHref, mark } = Astro.props;
 ---
 
-<section class="flex flex-col items-center gap-6 py-12 text-center" data-testid="decision">
-  <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{heading}</h1>
+<section
+  class="mx-auto flex w-full max-w-xl flex-col items-center gap-5 py-12 text-center"
+  data-testid="decision"
+>
+  {mark && (
+    <span
+      class:list={[
+        "flex size-20 items-center justify-center rounded-full",
+        mark === "done" ? "bg-yellow text-ink" : "bg-error-surface text-error",
+      ]}
+      aria-hidden="true"
+    >
+      <Icon name={mark} size="xl" />
+    </span>
+  )}
+  <h1 class="font-display text-screen font-extrabold break-words text-ink">{heading}</h1>
   <slot />
   {queueHref && (
     <a
       href={queueHref}
-      class="inline-flex min-h-11 items-center px-4 font-semibold text-action-strong underline underline-offset-4"
+      class="inline-flex min-h-11 items-center px-4 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
     >
       {BACK_TO_QUEUE}
     </a>

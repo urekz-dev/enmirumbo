@@ -32,8 +32,12 @@ const START = [
   "/hidalgo/tizayuca/reportar/gracias?negocio=b5q68b2e72",
   "/hidalgo/tizayuca/registro/gracias",
 ];
-/** Includes the editor linked by every panel card, with two localities. */
-const MAX_PAGES = 200;
+/**
+ * Includes the editor linked by every panel card, with two localities, and
+ * each list's "Solo a domicilio" variant (public-directory), which roughly
+ * doubles the lists.
+ */
+const MAX_PAGES = 400;
 
 /** The paths of the sitemap. */
 async function sitemapPaths(page: Page): Promise<string[]> {
@@ -109,9 +113,12 @@ test("every page is an es-MX document inside the layout, with its base metadata"
       .soft(page.locator('meta[name="format-detection"]'), path)
       .toHaveAttribute("content", "telephone=no");
     expect.soft(await page.title(), path).toMatch(/enmirumbo/);
-    // Scenario: semantic structure
+    // Scenario: semantic structure. The panel's pages have no public footer.
+    const panel = /^\/admin(?:\/|$)/.test(new URL(page.url()).pathname);
     for (const landmark of ["banner", "main", "contentinfo"] as const) {
-      await expect.soft(page.getByRole(landmark), `${path} ${landmark}`).toHaveCount(1);
+      await expect
+        .soft(page.getByRole(landmark), `${path} ${landmark}`)
+        .toHaveCount(panel && landmark === "contentinfo" ? 0 : 1);
     }
     await expect.soft(page.locator("h1"), path).toHaveCount(1);
     // Scenario: header with the wordmark
@@ -121,12 +128,14 @@ test("every page is an es-MX document inside the layout, with its base metadata"
     // Scenario: footer with the legal links and no dead links (the crawl
     // follows them, so each one answers)
     const footer = page.getByRole("contentinfo");
-    await expect
-      .soft(footer.getByRole("link", { name: "Aviso de privacidad", exact: true }), path)
-      .toHaveAttribute("href", "/aviso-de-privacidad");
-    await expect
-      .soft(footer.getByRole("link", { name: "Términos y condiciones", exact: true }), path)
-      .toHaveAttribute("href", "/terminos");
+    if (!panel) {
+      await expect
+        .soft(footer.getByRole("link", { name: "Aviso de privacidad", exact: true }), path)
+        .toHaveAttribute("href", "/aviso-de-privacidad");
+      await expect
+        .soft(footer.getByRole("link", { name: "Términos y condiciones", exact: true }), path)
+        .toHaveAttribute("href", "/terminos");
+    }
     // Scenario: no client JS in the layout. Third-party scripts are not the
     // layout's (the analytics, docs/specs/base-layout.md), and a card's
     // Schema.org block is data, which no browser runs (public-directory,
@@ -149,6 +158,13 @@ test("every page is an es-MX document inside the layout, with its base metadata"
           expect.stringMatching(/^module \/_astro\/RegistrationForm\.[^/]*\.js$/),
           expect.stringMatching(/^module \/_astro\/TurnstileWidget\.[^/]*\.js$/),
         ]);
+    } else if (/^\/[^/]+\/[^/]+\/negocio\/[^/]+\/reportar$/.test(new URL(page.url()).pathname)) {
+      // The report form's counter alone (base-layout, "Each page carries only
+      // the scripts it names, and each script only adds to what works without
+      // it (v2)").
+      await expect.soft(own, path).toHaveCount(1);
+      await expect.soft(own, path).toHaveAttribute("type", "module");
+      await expect.soft(own, path).toHaveAttribute("src", /^\/_astro\/ReportForm\.[^/]*\.js$/);
     } else if (/^\/admin\/registros\/[^/]+\/editar$/.test(new URL(page.url()).pathname)) {
       // The shared registration form's progressive enhancement only; no widget.
       await expect.soft(own, path).toHaveCount(1);
@@ -156,6 +172,25 @@ test("every page is an es-MX document inside the layout, with its base metadata"
       await expect
         .soft(own, path)
         .toHaveAttribute("src", /^\/_astro\/RegistrationForm\.[^/]*\.js$/);
+    } else if (/^\/admin\/registros\/[^/]+\/borrar$/.test(new URL(page.url()).pathname)) {
+      // The deletion's confirmation script alone (base-layout, "Each page
+      // carries only the scripts it names, and each script only adds to what
+      // works without it (v2)").
+      await expect.soft(own, path).toHaveCount(1);
+      await expect.soft(own, path).toHaveAttribute("type", "module");
+      await expect
+        .soft(own, path)
+        .toHaveAttribute("src", /^\/_astro\/DeleteConfirmation\.[^/]*\.js$/);
+    } else if (/^\/admin\/(tareas|colonias)$/.test(new URL(page.url()).pathname)) {
+      // base-layout, "Each page carries only the scripts it names, and each
+      // script only adds to what works without it (v2)": the tasks' UTC
+      // preview and the zones' filter, each on its own page alone.
+      const ownScript = new URL(page.url()).pathname.endsWith("/tareas")
+        ? /^\/_astro\/TasksScreen\.[^/]*\.js$/
+        : /^\/_astro\/ZonesScreen\.[^/]*\.js$/;
+      await expect.soft(own, path).toHaveCount(1);
+      await expect.soft(own, path).toHaveAttribute("type", "module");
+      await expect.soft(own, path).toHaveAttribute("src", ownScript);
     } else {
       await expect.soft(own, path).toHaveCount(0);
     }
@@ -166,16 +201,26 @@ test("every page is an es-MX document inside the layout, with its base metadata"
 test("every tappable element of the header and the footer measures at least 44px", async ({
   page,
 }) => {
+  // It loads every crawled page; on CI's runners it came near the default
+  // 30 s timeout and once passed it (pull request #75).
+  test.slow();
   for (const path of pages) {
     await page.goto(path);
     const tappable = page.locator(
       "header :is(a, button, input, select, textarea, summary), footer :is(a, button, input, select, textarea, summary)",
     );
-    for (const element of await tappable.all()) {
-      const box = await element.boundingBox();
-      const label = `${path} "${await element.innerText()}"`;
-      expect.soft(box, label).not.toBeNull();
-      if (box) expect.soft(Math.min(box.width, box.height), label).toBeGreaterThanOrEqual(44);
+    // One round trip a page: measuring element by element made this the
+    // slowest test of the crawl and let it outlast its timeout on CI.
+    const targets = await tappable.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return { text: (element as HTMLElement).innerText, width, height };
+      }),
+    );
+    for (const { text, width, height } of targets) {
+      const label = `${path} "${text}"`;
+      // A hidden element measures 0 and fails, as a missing bounding box did.
+      expect.soft(Math.min(width, height), label).toBeGreaterThanOrEqual(44);
     }
   }
 });
@@ -213,7 +258,11 @@ for (const width of [768, 1280]) {
         };
       });
       expect.soft(layout.scrollWidth, path).toBeLessThanOrEqual(layout.clientWidth);
-      expect.soft(layout.width, path).toBeLessThanOrEqual(768);
+      // Text pages keep 768px; the screens of the redesign (lists, cards) widen to
+      // the content width of 1120px, and the home's bands run the whole width.
+      const isHome = /^\/[^/]+\/[^/]+\/?$/.test(path);
+      const widest = isHome ? width : 1120;
+      expect.soft(layout.width, path).toBeLessThanOrEqual(widest);
       expect.soft(Math.abs(layout.left - layout.right), path).toBeLessThanOrEqual(1);
     }
   });
@@ -249,10 +298,13 @@ test("no page names the previous brand, spells the brand otherwise or attaches a
   }
 });
 
-// Palette and typography: the system font stack, so no page downloads a font
-// or asks anything of another origin, but the registration form, which asks
-// Turnstile for its script (here, the local fake of ./turnstile.ts).
-test("every page uses the system font and requests nothing outside the site", async ({ page }) => {
+// Palette and typography: the self-hosted text font (Inter, served from the
+// site itself, with the system stack behind it), so no page downloads a font
+// from or asks anything of another origin, but the registration form, which
+// asks Turnstile for its script (here, the local fake of ./turnstile.ts).
+test("every page uses the self-hosted text font and requests nothing outside the site", async ({
+  page,
+}) => {
   const outside: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -265,7 +317,7 @@ test("every page uses the system font and requests nothing outside the site", as
   for (const path of pages) {
     await page.goto(path);
     const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-    expect.soft(font, path).toMatch(/^system-ui,/);
+    expect.soft(font, path).toMatch(/^Inter, "Inter Fallback", system-ui,/);
   }
   expect(outside).toEqual([]);
 });

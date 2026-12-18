@@ -48,15 +48,22 @@ test.describe("Business card at its own URL with the registered information and 
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(
       "Plomería Los Fontaneros Ficticios",
     );
-    await expect(main.getByRole("heading")).toHaveCount(1);
+    // Under the name: what it offers, where and when, and how to contact it.
+    await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+      "Qué ofrece",
+      "Dónde y cuándo",
+      "Contáctalo",
+    ]);
+    await expect(main.getByRole("heading")).toHaveCount(4);
     // The seal's check mark is decorative.
     await expect(main.getByText("Negocio verificado")).toBeVisible();
+    await expect(main.getByText("Huicalco").first()).toBeVisible();
     for (const text of [
       "A domicilio",
-      "Huicalco",
       "Plomería, destape de drenajes y bombas de agua",
       "Calle Inventada 123, junto a la tiendita de la esquina (referencia de mentira)",
-      "Horario: Lunes a sábado de 9 de la mañana a 7 de la tarde",
+      "Horario",
+      "Lunes a sábado de 9 de la mañana a 7 de la tarde",
     ]) {
       await expect(main.getByText(text, { exact: true }), text).toBeVisible();
     }
@@ -77,13 +84,15 @@ test.describe("Business card at its own URL with the registered information and 
       "Cocina Doña Chela de Mentiras",
     );
     await expect(main.getByText("Negocio verificado")).toBeVisible();
-    await expect(main.getByText("Tizayuca Centro", { exact: true })).toBeVisible();
+    await expect(main.getByText("Tizayuca Centro").first()).toBeVisible();
     // Besides its trade, the only contact is WhatsApp; reporting and "Perdí
     // mi enlace" come after it (report.spec.ts).
+    // The last two are the phone's bar: WhatsApp and the call to the landline, if any.
     await expect(main.locator("a:not(nav a)")).toHaveText([
-      "Enviar WhatsApp",
+      "Escribir por WhatsApp",
       "Reportar este negocio",
       "Perdí mi enlace",
+      "Escribir por WhatsApp",
     ]);
     await expect(main).not.toContainText(/Horario|Teléfono|A domicilio|No disponible/);
   });
@@ -166,14 +175,20 @@ test.describe("Contact buttons on the card with WhatsApp as the main action", ()
     await page.goto(COMPLETE);
 
     const whatsapp = page.getByRole("link", {
-      name: "Enviar WhatsApp a Plomería Los Fontaneros Ficticios",
+      name: "Escribir por WhatsApp a Plomería Los Fontaneros Ficticios",
     });
-    await expect(whatsapp).toHaveText("Enviar WhatsApp");
-    const href = new URL((await whatsapp.getAttribute("href")) ?? "");
+    // The contact block's button and the phone's bar share the message.
+    await expect(whatsapp).toHaveCount(2);
+    await expect(whatsapp.first()).toHaveText("Escribir por WhatsApp");
+    await expect(whatsapp.last()).toHaveAttribute(
+      "href",
+      (await whatsapp.first().getAttribute("href")) ?? "",
+    );
+    const href = new URL((await whatsapp.first().getAttribute("href")) ?? "");
     expect(`${href.origin}${href.pathname}`).toBe("https://wa.me/527719990101");
     expect(href.searchParams.get("text")).toBe(WHATSAPP_MESSAGE);
-    await expect(whatsapp).toHaveAttribute("target", "_blank");
-    await expect(whatsapp).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(whatsapp.first()).toHaveAttribute("target", "_blank");
+    await expect(whatsapp.first()).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   test("the main action is the most prominent control: the widest and the only green one", async ({
@@ -182,10 +197,20 @@ test.describe("Contact buttons on the card with WhatsApp as the main action", ()
     await page.goto(COMPLETE);
 
     const main = page.getByRole("main");
-    const whatsapp = main.getByRole("link", { name: /^Enviar WhatsApp/ });
-    const width = (await whatsapp.boundingBox())?.width ?? 0;
-    for (const other of await main.getByRole("link").all()) {
-      if ((await other.innerText()) === "Enviar WhatsApp") continue;
+    const whatsapp = main.getByRole("link", { name: /^Escribir por WhatsApp/ }).first();
+    // The widest WhatsApp button: the phone's bar spans the screen.
+    const widths = await Promise.all(
+      (await main.getByRole("link", { name: /^Escribir por WhatsApp/ }).all()).map(
+        async (link) => (await link.boundingBox())?.width ?? 0,
+      ),
+    );
+    const width = Math.max(...widths);
+    // Among the buttons and links of the contact block.
+    const contact = main.locator("section", {
+      has: page.getByRole("heading", { name: "Contáctalo" }),
+    });
+    for (const other of await contact.getByRole("link").all()) {
+      if ((await other.innerText()) === "Escribir por WhatsApp") continue;
       expect((await other.boundingBox())?.width ?? 0).toBeLessThanOrEqual(width);
       const background = await other.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
@@ -206,14 +231,16 @@ test.describe("Contact buttons on the card with WhatsApp as the main action", ()
     // The contact buttons, apart from the links of its trades, and then
     // reporting and "Perdí mi enlace" (report.spec.ts).
     await expect(main.locator("a:not(nav a)")).toHaveText([
-      "Enviar WhatsApp",
-      "Llamar",
+      "Escribir por WhatsApp",
+      "Llamar al fijo · 771 999 0151",
       "Cómo llegar",
       "Ver su página (facebook.example)",
       "Reportar este negocio",
       "Perdí mi enlace",
+      "Escribir por WhatsApp",
+      "",
     ]);
-    const call = main.getByRole("link", { name: "Llamar" });
+    const call = main.getByRole("link", { name: /^Llamar al fijo · / });
     await expect(call).toHaveAttribute("href", "tel:+527719990151");
     expect(await call.getAttribute("target")).toBeNull();
     const directions = main.getByRole("link", { name: "Cómo llegar" });
@@ -386,7 +413,11 @@ test.describe("Directory in Server Components, mobile-first and usable without J
     expect(page.viewportSize()?.width).toBe(390);
     for (const path of [COMPLETE, MINIMAL]) {
       await page.goto(path);
-      for (const link of await page.getByRole("main").getByRole("link").all()) {
+      // The breadcrumb's links are text links of the page's head.
+      for (const link of await page
+        .getByRole("main")
+        .locator("a:not(nav[aria-label='Ruta'] a)")
+        .all()) {
         const box = await link.boundingBox();
         expect(
           Math.min(box?.width ?? 0, box?.height ?? 0),
@@ -411,10 +442,9 @@ test.describe("Directory in Server Components, mobile-first and usable without J
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
         "Plomería Los Fontaneros Ficticios",
       );
-      await expect(page.getByRole("link", { name: /^Enviar WhatsApp/ })).toHaveAttribute(
-        "href",
-        /^https:\/\/wa\.me\/527719990101\?text=/,
-      );
+      await expect(
+        page.getByRole("link", { name: /^Escribir por WhatsApp/ }).first(),
+      ).toHaveAttribute("href", /^https:\/\/wa\.me\/527719990101\?text=/);
     });
   });
 });

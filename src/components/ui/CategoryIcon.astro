@@ -1,0 +1,38 @@
+---
+// The icon of a category on its own background (the category tiles, the
+// category options of the forms). Decorative: the category's name is always
+// written next to it.
+import { categoryLook, STROKE_ICON, symbolHref } from "./icons.ts";
+
+interface Props {
+  /** The slug of the category; an unknown one looks like "Otro". */
+  slug: string | null | undefined;
+  /** sm 44px, md 56px (the default), xl 72px (the head of a results page), lg 88px. */
+  size?: "sm" | "md" | "lg" | "xl";
+  class?: string | undefined;
+}
+
+const SIZES = {
+  sm: "size-11 rounded-xl",
+  md: "size-14 rounded-card",
+  xl: "size-18 rounded-3xl",
+  lg: "size-22 rounded-3xl",
+} as const;
+
+const { slug, size = "md", class: extra } = Astro.props;
+const look = categoryLook(slug);
+---
+
+<span
+  class:list={[
+    "flex shrink-0 items-center justify-center text-brand-strong",
+    look.background,
+    SIZES[size],
+    extra,
+  ]}
+  aria-hidden="true"
+>
+  <svg class:list={[STROKE_ICON, "size-1/2"]} focusable="false">
+    <use href={symbolHref(look.symbol)}></use>
+  </svg>
+</span>

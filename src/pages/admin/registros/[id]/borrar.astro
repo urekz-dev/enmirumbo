@@ -34,6 +34,8 @@ import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import DecisionScreen from "../../../../components/admin/DecisionScreen.astro";
 import DeleteConfirmation from "../../../../components/admin/DeleteConfirmation.astro";
+import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../../core/access/home.ts";
 import { withDb } from "../../../../core/db/client.ts";
 import { deletionScreen } from "../../../../core/review/deletion.ts";
 import { deletedPath, queuePath, registrationPath } from "../../../../core/review/paths.ts";
@@ -77,11 +79,12 @@ const outcome: { heading: string; detail: string | null } | null =
 
 const found = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
   const opensQueue = queueLocalities(await panelScope(db, admin.email)).length > 0;
-  if (outcome !== null) return { opensQueue, screen: null };
-  return {
-    opensQueue,
-    screen: await deletionScreen(db, { email: admin.email, businessId }),
-  };
+  const screen =
+    outcome !== null ? null : await deletionScreen(db, { email: admin.email, businessId });
+  // The header only for an answer that shows the screen.
+  if (screen?.kind === "not-found" || screen?.kind === "forbidden")
+    return { opensQueue, screen, header: null };
+  return { opensQueue, screen, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
 });
 if (found.screen?.kind === "not-found") return notFound();
 if (found.screen?.kind === "forbidden") return forbiddenResponse();
@@ -89,19 +92,22 @@ const queueHref = found.opensQueue ? queuePath() : null;
 const { heading, detail } = outcome ?? { heading: DELETE_HEADING, detail: null };
 ---
 
-{found.screen?.kind === "card" ? (
-  <BaseLayout title={DELETE_HEADING}>
+<BaseLayout title={found.screen?.kind === "card" ? DELETE_HEADING : heading}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={found.header?.links ?? []}
+    pendingCount={found.header?.pendingCount}
+  />
+  {found.screen?.kind === "card" ? (
     <DeleteConfirmation
       name={found.screen.name}
       action={actions.admin.deleteCard.queryString}
       detailHref={registrationPath(businessId)}
       wrongWord={failure?.kind === "word"}
     />
-  </BaseLayout>
-) : (
-  <BaseLayout title={heading}>
-    <DecisionScreen heading={heading} queueHref={queueHref}>
-      {detail && <p class="max-w-sm text-ink">{detail}</p>}
+  ) : (
+    <DecisionScreen heading={heading} queueHref={queueHref} mark="alert">
+      {detail && <p class="text-body text-ink">{detail}</p>}
     </DecisionScreen>
-  </BaseLayout>
-)}
+  )}
+</BaseLayout>

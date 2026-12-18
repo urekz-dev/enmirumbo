@@ -29,6 +29,33 @@ export const REPORT_REASON_LABELS: Readonly<Record<ReportReason, string>> = {
   inappropriate: "Contenido ofensivo o inapropiado",
 };
 
+/**
+ * The help under each reason's option card (public-directory, "The report
+ * page shows its reasons as option cards, and its counter is an enhancement
+ * (v2)").
+ */
+export const REPORT_REASON_HELPS: Readonly<Record<ReportReason, string>> = {
+  closed: "El negocio ya no existe o no atiende.",
+  not_real: "Crees que la ficha es falsa.",
+  incorrect_data: "Número, horario o dirección equivocados.",
+  inappropriate: "El texto o la foto no deberían estar aquí.",
+};
+
+/** The heading of the report's error summary. */
+export const REPORT_SUMMARY_HEADING = "Revisa tu reporte";
+
+/** The help under the comment, which says its limit without JavaScript. */
+export const COMMENT_HELP = "Máximo 300 caracteres.";
+
+/** The live count of the comment, which only the page's script writes. */
+export function commentCount(count: number): string {
+  return `${count} de ${COMMENT_MAX_LENGTH} caracteres`;
+}
+
+/** The thank-you page of a report: its `h1`, the same as its title, and its text. */
+export const REPORT_THANKS_HEADING = "Gracias por avisarnos";
+export const REPORT_THANKS_TEXT = "Vamos a revisar este negocio.";
+
 /** Why the form comes back instead of being received. */
 export type ReportFormError = "reason" | "comment" | "quota" | "server";
 

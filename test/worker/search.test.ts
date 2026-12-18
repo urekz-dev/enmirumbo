@@ -482,11 +482,15 @@ describe("Results page with the same cards as the listing", () => {
       id: catalogue,
       name: "Sastrería Fina",
       categorySlug: category!.slug,
+      categoryName: `Categoría de prueba ${STATE}`,
       zoneName: "Centro",
       zoneSlug: "centro",
       homeDelivery: true,
       whatsapp: expect.stringMatching(/^771999\d{4}$/),
       photoKey: `searchphoto${STATE}`,
+      tradeName: null,
+      whatYouOffer: "ajustes y composturas",
+      openingHours: null,
     } satisfies SearchResult);
     expect(byId.get(other)).toMatchObject({
       zoneName: "Rinconada del Venado",

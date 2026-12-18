@@ -4,7 +4,12 @@
 // of assignments and the permissions a user ends up with.
 import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { PERMISSIONS } from "../../src/core/access/permissions.ts";
+import {
+  GLOBAL_ONLY_PERMISSIONS,
+  IRREVERSIBLE_PERMISSIONS,
+  PERMISSION_GROUPS,
+  PERMISSIONS,
+} from "../../src/core/access/permissions.ts";
 import { can, permissionsOf } from "../../src/core/access/queries.ts";
 import {
   permissions,
@@ -60,6 +65,24 @@ describe("Panel users, roles and permissions live in the database (v2)", () => {
   it("the permission catalogue of the database is the one the code checks", async () => {
     const rows = await db((tx) => tx.select().from(permissions));
     expect(Object.fromEntries(rows.map((row) => [row.key, row.description]))).toEqual(PERMISSIONS);
+  });
+
+  it("every permission belongs to exactly one group of the role form", () => {
+    const grouped = PERMISSION_GROUPS.flatMap((group) => [...group.permissions]);
+    expect([...grouped].sort()).toEqual(Object.keys(PERMISSIONS).sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(PERMISSION_GROUPS.map((group) => group.title)).toEqual([
+      "Registros y fichas",
+      "Colonias y ciudades",
+      "Equipo y sistema",
+    ]);
+    expect([...GLOBAL_ONLY_PERMISSIONS].sort()).toEqual([
+      "localities.manage",
+      "roles.manage",
+      "tasks.run",
+      "users.manage",
+    ]);
+    expect([...IRREVERSIBLE_PERMISSIONS]).toEqual(["businesses.delete"]);
   });
 
   it("the base roles come from the migrations", async () => {

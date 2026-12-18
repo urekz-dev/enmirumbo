@@ -1,9 +1,16 @@
 ---
-// The site's 404 (docs/specs/base-layout.md, "404 page in Spanish inside the
-// layout"), for any unknown URL and for whatever a route marks as nonexistent.
-// It renders inside the layout, so a 404 under a locality keeps that
-// locality's footer, and "Ir al inicio" leads to that locality's home.
+// The site's 404 (docs/specs/base-layout.md, "One not-found screen, with the
+// search box of its locality (v2)"), for any unknown URL and for whatever a
+// route marks as nonexistent. One screen inside the layout: the route with
+// its pin crossed out (decorative, hidden from screen readers), the heading
+// "No encontramos esta página" and the explanation. Under an active locality
+// it adds "Búscalo de nuevo:", the search box of that locality and "O ve al
+// inicio y elige una categoría", to its home; outside one (the root, an
+// unknown state or municipality, the panel) it names no locality and offers
+// "Ir al inicio" to the root. Its headers stay those of the place it answers
+// in.
 import { env, waitUntil } from "cloudflare:workers";
+import SearchBox from "../components/SearchBox.astro";
 import { withDb } from "../core/db/client.ts";
 import { activeLocalities } from "../core/locality/served.ts";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -27,21 +34,44 @@ const showLegalLinks =
       async (db) => (await activeLocalities(db)).length > 0,
     )));
 const home = homePath(locality);
+const explanation = "A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.";
 ---
 
 <BaseLayout noindex showLegalLinks={showLegalLinks}>
-  <section class="flex flex-1 flex-col items-center justify-center gap-6 py-12 text-center">
-    <h1 class="max-w-md text-2xl font-bold tracking-tight sm:text-3xl">
-      No encontramos esta página
-    </h1>
-    <p class="max-w-md text-ink-muted">
-      A lo mejor el negocio ya no está publicado o la dirección quedó mal escrita.
-    </p>
+  <section class="flex flex-1 flex-col items-center justify-center gap-6 py-10 text-center sm:py-16">
+    <svg class="h-30 w-50" viewBox="0 0 200 120" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M14 100C54 100 62 62 100 62S150 92 168 66"
+        class="stroke-brand"
+        stroke-width="5"
+        stroke-linecap="round"
+        stroke-dasharray="0.1 14"
+      ></path>
+      <circle cx="14" cy="100" r="11" class="fill-brand"></circle>
+      <circle cx="14" cy="100" r="4.5" class="fill-yellow"></circle>
+      <path
+        d="M176 58s-22-20.5-22-37.5a22 22 0 0 1 44 0c0 17-22 37.5-22 37.5z"
+        class="fill-brand"
+      ></path>
+      <path
+        d="M169 13.5l14 14M183 13.5l-14 14"
+        class="stroke-yellow"
+        stroke-width="4"
+        stroke-linecap="round"
+      ></path>
+    </svg>
+    <div class="flex max-w-xl flex-col gap-3">
+      <h1 class="font-display text-screen font-extrabold text-ink">No encontramos esta página</h1>
+      <p class="text-large text-ink-muted">
+        {locality ? `${explanation} Búscalo de nuevo:` : explanation}
+      </p>
+    </div>
+    {locality && <SearchBox locality={locality} class="w-full max-w-xl text-left" />}
     <a
       href={home}
-      class="inline-flex min-h-11 items-center justify-center px-4 text-base font-semibold text-action-strong underline underline-offset-4"
+      class="inline-flex min-h-11 items-center justify-center px-4 text-body font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
     >
-      Ir al inicio
+      {locality ? "O ve al inicio y elige una categoría" : "Ir al inicio"}
     </a>
   </section>
 </BaseLayout>

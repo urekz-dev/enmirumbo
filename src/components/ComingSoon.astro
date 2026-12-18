@@ -5,6 +5,7 @@
 // root belongs to no locality, so the notice names none. It must never be
 // indexed, including after a rollback that deactivates every locality.
 import BaseLayout from "../layouts/BaseLayout.astro";
+import Logo from "./ui/Logo.astro";
 
 interface Props {
   /** The page's own description; without it, the layout's. */
@@ -17,10 +18,13 @@ const { description, showLegalLinks } = Astro.props;
 ---
 
 <BaseLayout noindex description={description} showLegalLinks={showLegalLinks}>
-  <section class="flex flex-1 flex-col justify-center gap-4">
-    <h1 class="text-3xl font-bold">enmirumbo</h1>
-    <p class="text-lg">Estamos armando el directorio de negocios de tu colonia.</p>
-    <p class="text-ink-muted">
+  <section class="my-auto flex flex-col items-start gap-4 rounded-block bg-yellow px-6 py-10 sm:px-10 sm:py-14">
+    <Logo variant="symbol" class="size-12" />
+    <h1 class="m-0 font-display text-hero font-extrabold text-ink">enmirumbo</h1>
+    <p class="m-0 text-large font-semibold text-ink">
+      Estamos armando el directorio de negocios de tu colonia.
+    </p>
+    <p class="m-0 text-body text-ink">
       Muy pronto vas a poder encontrar negocios cerca de ti y escribirles directo por WhatsApp.
     </p>
   </section>

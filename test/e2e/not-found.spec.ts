@@ -10,7 +10,9 @@ for (const path of ["/no-existe", "/una/ruta/que/no/existe", "/admin/no-existe"]
 
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("banner").getByRole("link", { name: "enmirumbo" })).toBeVisible();
-    await expect(page.getByRole("contentinfo")).toBeVisible();
+    // base-layout: the panel, its 404 included, carries no footer.
+    if (path.startsWith("/admin/")) await expect(page.getByRole("contentinfo")).toHaveCount(0);
+    else await expect(page.getByRole("contentinfo")).toBeVisible();
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { level: 1 })).toHaveText("No encontramos esta página");
     await expect(

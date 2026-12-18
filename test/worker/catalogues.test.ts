@@ -149,6 +149,47 @@ describe("Catalogues of categories, zones and trades with stable slug (v2)", () 
   });
 });
 
+describe("Each trade belongs to one category (v2)", () => {
+  /** The trades of each category, by slug, as the database groups them. */
+  async function tradesByCategory(): Promise<Map<string | null, string[]>> {
+    const rows = await db((tx) =>
+      tx
+        .select({ trade: trades.slug, category: categories.slug })
+        .from(trades)
+        .leftJoin(categories, eq(categories.id, trades.categoryId))
+        .orderBy(asc(trades.id)),
+    );
+    const grouped = new Map<string | null, string[]>();
+    for (const { trade, category } of rows) {
+      if (isFixtureSlug(trade)) continue;
+      grouped.set(category, [...(grouped.get(category) ?? []), trade]);
+    }
+    return grouped;
+  }
+
+  it("the trades of a category: Belleza's are Estética, Barbería, Uñas and Maquillaje, and every trade has one", async () => {
+    const grouped = await tradesByCategory();
+    expect(grouped.get("belleza")).toEqual(["estetica", "barberia", "unas", "maquillaje"]);
+    expect(grouped.has(null)).toBe(false);
+    // The PRD's grouping (Appendix B), as drizzle/0007_categories_trades.sql
+    // keeps it in its comments: the trades in their order, category by category.
+    expect([...grouped.entries()].map(([category, slugs]) => [category, slugs.length])).toEqual([
+      ["servicios-del-hogar", 11],
+      ["restaurantes-y-fondas", 8],
+      ["belleza", 4],
+      ["salud", 5],
+      ["abarrotes-y-comercio", 6],
+      ["talleres", 6],
+      ["clubes-y-escuelas-deportivas", 9],
+    ]);
+    expect([...grouped.values()].flat()).toEqual(TRADES.map(([, slug]) => slug));
+  });
+
+  it('"Otro" has none', async () => {
+    expect((await tradesByCategory()).get("otro")).toBeUndefined();
+  });
+});
+
 describe("Reproducible migrations that carry the reference data (v2)", () => {
   it("database from scratch: the migrations alone bring the reference data", async () => {
     const total = async (run: Promise<{ n: number }[]>) => (await run)[0]?.n;

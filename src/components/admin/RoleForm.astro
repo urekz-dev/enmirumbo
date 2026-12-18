@@ -1,101 +1,150 @@
 ---
-import { PERMISSIONS } from "../../core/access/permissions.ts";
+// The form of a role, to create it ("Crear un rol") or to edit it
+// (docs/specs/admin-review.md, "Users and role bundles are managed inside the
+// panel (v2)" and "'Equipo y ajustes' groups the users, the roles and the
+// tasks as tabs over their own addresses (v2)"): "Nombre del rol",
+// "Descripción (opcional)", "Alcance" as two option cards, and the
+// permissions as checkboxes in the three groups of PERMISSION_GROUPS, each by
+// its description, with "Solo global" or "Irreversible" where it applies. A
+// role already assigned says it cannot change its scope. The system role has
+// no form: it lists its permissions. The server checks everything; no client
+// JavaScript.
+import {
+  GLOBAL_ONLY_PERMISSIONS,
+  IRREVERSIBLE_PERMISSIONS,
+  PERMISSION_GROUPS,
+  PERMISSIONS,
+} from "../../core/access/permissions.ts";
 import type { RoleInput } from "../../core/access/manage.ts";
 import type { ManagementFailure } from "../../lib/panel-management.ts";
-import ManagementField from "./ManagementField.astro";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import Icon from "../ui/Icon.astro";
+import Notice from "../ui/Notice.astro";
+import OptionCard from "../ui/OptionCard.astro";
+import TextField from "../ui/TextField.astro";
 interface Props {
   action: string;
   values: RoleInput;
   failure: ManagementFailure;
   system?: boolean;
   editing?: boolean;
+  /** The role is assigned to someone, so its scope cannot change. */
+  assigned?: boolean;
 }
-const { action, values, failure, system = false, editing = false } = Astro.props;
-const fieldClass = "min-h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 py-2";
+const { action, values, failure, system = false, editing = false, assigned = false } = Astro.props;
+const scopeHelp = assigned ? "Ya asignado, un rol no puede cambiar de alcance." : undefined;
+const scopeDescribed =
+  [scopeHelp ? "scope-help" : null, failure.errors.scope ? "scope-error" : null]
+    .filter(Boolean)
+    .join(" ") || undefined;
+const fieldError = "flex items-center gap-1.5 text-help font-semibold text-error";
 ---
 
 {system ? (
   <section class="flex flex-col gap-3">
+    <p class="text-ink-muted">Global · rol del sistema, no se puede cambiar</p>
     <p>
       El rol Super admin es del sistema y no se puede cambiar. Tiene todos los permisos, incluidos
       los que se agreguen después.
     </p>
-    <ul class="flex flex-col gap-2">
+    <ul class="flex list-disc flex-col gap-1.5 pl-5">
       {Object.values(PERMISSIONS).map((description) => (
         <li>{description}</li>
       ))}
     </ul>
   </section>
 ) : (
-  <form
-    method="post"
-    action={action}
-    novalidate
-    class="flex flex-col gap-4 rounded-xl border border-line p-4"
-  >
-    {failure.message && <p role="alert">{failure.message}</p>}
-    <ManagementField
-      name="name"
-      label="Nombre del rol"
-      value={values.name}
-      error={failure.errors.name}
-    />
-    <ManagementField
-      name="description"
-      label="Descripción"
-      value={values.description}
-      error={failure.errors.description}
-    />
-    <label for="scope" class="font-semibold">
-      Alcance
-    </label>
-    <select
-      id="scope"
-      name="scope"
-      class={fieldClass}
-      aria-invalid={failure.errors.scope ? "true" : undefined}
-      aria-describedby="scope-help scope-error"
-    >
-      <option value="">Elige el alcance</option>
-      <option value="global" selected={values.scope === "global"}>
-        Global: todos los municipios
-      </option>
-      <option value="locality" selected={values.scope === "locality"}>
-        Por municipio
-      </option>
-    </select>
-    <p id="scope-help" class="text-sm text-ink-muted">
-      Un rol ya asignado no puede cambiar de alcance. Usuarios, roles y configuración de ciudades
-      necesitan un rol global.
-    </p>
-    <p id="scope-error" role={failure.errors.scope ? "alert" : undefined}>
-      {failure.errors.scope}
-    </p>
-    <fieldset
-      class="flex min-w-0 flex-col gap-2"
-      aria-describedby={failure.errors.permissions ? "permissions-error" : undefined}
-    >
-      <legend class="mb-2 font-semibold">Permisos</legend>
-      {Object.entries(PERMISSIONS).map(([key, description]) => (
-        <label class="flex min-h-11 items-center gap-3">
-          <input
-            type="checkbox"
-            name="permissions"
-            value={key}
-            checked={values.permissions.includes(key)}
-            class="size-5 shrink-0 accent-action"
-          />
-          <span>{description}</span>
-        </label>
-      ))}
-      {failure.errors.permissions && (
-        <p id="permissions-error" role="alert">
-          {failure.errors.permissions}
+  <form method="post" action={action} novalidate class="flex flex-col gap-5">
+    {failure.message && <Notice variant="error" title={failure.message} />}
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <TextField
+        id="name"
+        name="name"
+        label="Nombre del rol"
+        value={values.name}
+        error={failure.errors.name}
+        placeholder="ej. Revisor de negocios"
+      />
+      <TextField
+        id="description"
+        name="description"
+        label="Descripción"
+        optional
+        value={values.description}
+        error={failure.errors.description}
+      />
+    </div>
+    <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+      <legend class="mb-2 text-label font-semibold text-ink">Alcance</legend>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <OptionCard
+          id="scope-locality"
+          name="scope"
+          value="locality"
+          title="Por municipio"
+          help="Solo ve y cambia lo de su ciudad."
+          checked={values.scope === "locality"}
+          describedBy={scopeDescribed}
+        />
+        <OptionCard
+          id="scope-global"
+          name="scope"
+          value="global"
+          title="Global"
+          help="Todas las ciudades y el equipo."
+          checked={values.scope === "global"}
+          describedBy={scopeDescribed}
+        />
+      </div>
+      {scopeHelp && (
+        <p id="scope-help" class="text-help text-ink-muted">
+          {scopeHelp}
+        </p>
+      )}
+      {failure.errors.scope && (
+        <p id="scope-error" class={fieldError}>
+          <Icon name="alert" size="sm" />
+          {failure.errors.scope}
         </p>
       )}
     </fieldset>
-    <button class="min-h-11 w-fit rounded-lg bg-action px-4 py-2 font-semibold text-ink">
-      {editing ? "Guardar rol" : "Crear rol"}
-    </button>
+    {PERMISSION_GROUPS.map((group) => (
+      <fieldset
+        class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
+        aria-describedby={failure.errors.permissions ? "permissions-error" : undefined}
+      >
+        <legend class="mb-2 text-label font-semibold text-ink">{group.title}</legend>
+        {group.permissions.map((key) => (
+          <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-line bg-white px-4 py-2 text-ink has-checked:border-brand has-checked:bg-cream">
+            <input
+              type="checkbox"
+              name="permissions"
+              value={key}
+              checked={values.permissions.includes(key)}
+              class="m-0 size-5.5 shrink-0 accent-brand"
+            />
+            <span class="min-w-0 flex-1">{PERMISSIONS[key]}</span>
+            {GLOBAL_ONLY_PERMISSIONS.has(key) && (
+              <Badge variant="delivery" icon={false}>
+                Solo global
+              </Badge>
+            )}
+            {IRREVERSIBLE_PERMISSIONS.has(key) && (
+              <Badge variant="rejected" icon={false}>
+                Irreversible
+              </Badge>
+            )}
+          </label>
+        ))}
+      </fieldset>
+    ))}
+    {failure.errors.permissions && (
+      <p id="permissions-error" class={fieldError}>
+        <Icon name="alert" size="sm" />
+        {failure.errors.permissions}
+      </p>
+    )}
+    <Button fullWidth>{editing ? "Guardar rol" : "Crear rol"}</Button>
   </form>
 )}

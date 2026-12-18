@@ -3,43 +3,56 @@
 // "Review queue with the pending registrations, oldest first", "Visible
 // indicator for registrations waiting more than 48 hours", "The queue tells
 // which businesses have unattended reports", "The queue has a visible entry
-// to the listing, and the listing returns to the queue" and "The panel
-// filters by locality, and the filter is hidden while there is one (v2)").
+// to the listing, and the listing returns to the queue", "The panel filters
+// by locality, and the filter is hidden while there is one (v2)" and "The
+// queue opens with a summary of what waits and how much is late (v2)").
 //
-// "Registros por revisar", oldest first: each row says in words what it is
+// In this order: the heading "Por revisar", its line on the goal and "Ver
+// todos los negocios"; the locality filter, while there are several; a
+// summary of three cards, each only for who sees its section ("Registros
+// nuevos", "Cambios de dueños", "Reportes de vecinos"), with its number and
+// "Al día" or how many wait past 48 hours, the late ones with a wine border
+// besides the text; "Pendientes", oldest first: each row its initials
+// (decorative), its name, "<categoría> · <colonia> · <espera>", what it is
 // ("Alta nueva", "Reenvío" for a rejected card sent again, or "Edición"),
-// its name, its zone, how long it has waited, "Ya estaba publicada, la
-// despublicaste" and "Lleva más de 48 horas" when they apply, and
-// "Revisar", to the detail of the card or of the edit. Above
-// the rows, how many wait past the goal. Below, "Negocios reportados", only
-// while a card has unattended reports. The page decides what the user may
-// see (src/core/review/scope.ts) and passes only that. Each row is one link
-// stretched over it, at least 44px tall. Next to "Ver todos los negocios",
-// "Administrar colonias" leads to the zones screen, for a user who manages
-// them. No client JavaScript.
+// "Ya estaba publicada, la despublicaste" and "Lleva más de 48 horas" when
+// they apply, and "Revisar", a link stretched over the row, to the detail
+// of the card or of the edit; then "Negocios reportados", only while a card
+// has unattended reports. When nothing waits, the summary and the lists give
+// way to "Todo al día". The page decides what the user may see
+// (src/core/review/scope.ts) and passes only that. No client JavaScript.
 import type { QueueRow, ReportedBusiness } from "../../core/review/queue.ts";
 import { editPath, registrationPath } from "../../core/review/paths.ts";
-import { waitText } from "../../core/review/time.ts";
-import { MANAGE_ZONES } from "../../core/zones/texts.ts";
+import { isOverdue, waitText } from "../../core/review/time.ts";
 import {
   EDIT_TAG,
+  lateCountText,
   NEW_REGISTRATION_TAG,
   OVERDUE_TAG,
-  overdueCountText,
+  PENDING_HEADING,
   pendingReportsText,
   QUEUE_EMPTY,
+  QUEUE_EMPTY_HEADING,
   QUEUE_HEADING,
+  QUEUE_INTRO,
   REPORTED_HEADING,
   reportedCountText,
   RESUBMISSION_TAG,
   REVIEW_LINK,
   SEE_ALL_BUSINESSES,
-  SEE_AUDIT_LOG,
   SEE_REPORTS,
+  SUMMARY_EDITS,
+  SUMMARY_ON_TIME,
+  SUMMARY_REGISTRATIONS,
+  SUMMARY_REPORTS,
   UNPUBLISHED_TAG,
 } from "../../core/review/texts.ts";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import EmptyState from "../ui/EmptyState.astro";
+import Icon from "../ui/Icon.astro";
+import Initials from "../ui/Initials.astro";
 import FilterLinks from "./FilterLinks.astro";
-import PanelTag from "./PanelTag.astro";
 
 interface FilterOption {
   text: string;
@@ -47,13 +60,22 @@ interface FilterOption {
   current: boolean;
 }
 
+/** The sections of the queue the user sees, each a card of the summary. */
+interface QueueSections {
+  registrations: boolean;
+  edits: boolean;
+  reports: boolean;
+}
+
 interface Props {
-  /** "Registros por revisar", oldest first, each zone with its display name. */
+  /** "Pendientes", oldest first, each zone with its display name. */
   rows: readonly QueueRow[];
   /** "Negocios reportados", the oldest unattended report first. */
   reported: readonly ReportedBusiness[];
   /** The moment the queue is read at, the clock of every wait. */
   now: Date;
+  /** Which cards of the summary the user sees, by the sections they may open. */
+  sections: QueueSections;
   /** The options of the locality filter; none hides it. */
   localityFilter: readonly FilterOption[];
   /** The label of the filter. */
@@ -62,131 +84,196 @@ interface Props {
   localityNames: ReadonlyMap<string, string> | null;
   /** "Ver todos los negocios", when the user may open the list. */
   listHref: string | null;
-  /** "Administrar colonias", when the user manages the zones of a locality. */
-  zonesHref?: string | null;
-  /** "Ver la bitácora", when the user may read the audit log. */
-  auditLogHref?: string | null;
 }
 
-const { rows, reported, now, localityFilter, localityFilterLabel, localityNames, listHref } =
-  Astro.props;
-const zonesHref = Astro.props.zonesHref ?? null;
-const auditLogHref = Astro.props.auditLogHref ?? null;
-const overdue = rows.filter((row) => row.overdue).length;
-const rowClass = "relative flex flex-col gap-1.5 rounded-xl border border-line bg-background p-4";
-const entryClass =
-  "inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4 after:absolute after:inset-0";
+const {
+  rows,
+  reported,
+  now,
+  sections,
+  localityFilter,
+  localityFilterLabel,
+  localityNames,
+  listHref,
+} = Astro.props;
+
+const registrations = rows.filter((row) => row.kind === "registration");
+const edits = rows.filter((row) => row.kind === "edit");
+const summary = [
+  sections.registrations && {
+    key: "registrations",
+    title: SUMMARY_REGISTRATIONS,
+    count: registrations.length,
+    late: registrations.filter((row) => row.overdue).length,
+  },
+  sections.edits && {
+    key: "edits",
+    title: SUMMARY_EDITS,
+    count: edits.length,
+    late: edits.filter((row) => row.overdue).length,
+  },
+  sections.reports && {
+    key: "reports",
+    title: SUMMARY_REPORTS,
+    count: reported.length,
+    late: reported.filter((business) => isOverdue(business.oldest, now)).length,
+  },
+].filter((card) => card !== false);
+const nothingWaits = rows.length === 0 && reported.length === 0;
+
+/** The row's line: "<categoría> · <colonia> · <municipio> · <espera>", what it has. */
+function rowLine(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter((part) => part).join(" · ");
+}
+
+const ROW =
+  "relative flex flex-wrap items-center gap-4 rounded-card border border-line bg-white p-4 sm:p-5";
+const STRETCHED = "after:absolute after:inset-0 after:rounded-card";
 ---
 
-<section class="flex flex-col gap-6">
-  <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{QUEUE_HEADING}</h1>
-
-  {listHref && (
-    <a
-      href={listHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
-    >
-      {SEE_ALL_BUSINESSES}
-    </a>
-  )}
-
-  {zonesHref && (
-    <a
-      href={zonesHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
-    >
-      {MANAGE_ZONES}
-    </a>
-  )}
-
-  {auditLogHref && (
-    <a
-      href={auditLogHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
-    >
-      {SEE_AUDIT_LOG}
-    </a>
-  )}
+<section class="flex flex-col gap-8">
+  <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <div class="flex min-w-0 flex-col gap-1">
+      <h1 class="font-display text-screen font-extrabold text-ink">{QUEUE_HEADING}</h1>
+      <p class="text-body text-ink-muted">{QUEUE_INTRO}</p>
+    </div>
+    {listHref && (
+      <a
+        href={listHref}
+        class="inline-flex min-h-11 items-center gap-1 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+      >
+        {SEE_ALL_BUSINESSES}
+        <Icon name="next" size="sm" />
+      </a>
+    )}
+  </div>
 
   {localityFilter.length > 0 && (
     <FilterLinks label={localityFilterLabel} options={localityFilter} />
   )}
 
-  {overdue > 0 && (
-    <p class="font-semibold text-ink" data-testid="overdue-count">
-      {overdueCountText(overdue)}
-    </p>
-  )}
-
-  {rows.length === 0 ? (
-    <p class="text-ink-muted">{QUEUE_EMPTY}</p>
+  {nothingWaits ? (
+    <EmptyState title={QUEUE_EMPTY_HEADING} text={QUEUE_EMPTY} icon="done" level={2} />
   ) : (
-    <ul class="flex flex-col gap-3" data-testid="queue">
-      {rows.map((row) => (
-        <li>
-          <article class={rowClass}>
-            <h2 class="font-semibold break-words text-ink">{row.name}</h2>
-            {row.zoneName && <p class="text-sm break-words text-ink-muted">{row.zoneName}</p>}
-            {localityNames && (
-              <p class="text-sm text-ink-muted">{localityNames.get(row.localityCode)}</p>
-            )}
-            <p class="text-sm text-ink-muted">{waitText(row.since, now)}</p>
-            <div class="flex flex-wrap gap-2">
-              <PanelTag
-                text={
-                  row.kind === "edit"
-                    ? EDIT_TAG
-                    : row.resubmitted
-                      ? RESUBMISSION_TAG
-                      : NEW_REGISTRATION_TAG
-                }
-              />
-              {row.unpublished && <PanelTag text={UNPUBLISHED_TAG} />}
-              {row.overdue && <PanelTag text={OVERDUE_TAG} strong icon="⏰" />}
-            </div>
-            <a
-              href={
-                row.kind === "edit" && row.editId !== null
-                  ? editPath(row.editId)
-                  : registrationPath(row.businessId)
-              }
-              aria-label={`${REVIEW_LINK}: ${row.name}`}
-              class={entryClass}
+    <>
+      {summary.length > 0 && (
+        <ul
+          class="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-3"
+          data-testid="queue-summary"
+        >
+          {summary.map((card) => (
+            <li
+              class:list={[
+                "flex flex-col gap-1 rounded-card bg-white px-5 py-4",
+                card.late > 0 ? "border-2 border-brand" : "border border-line",
+              ]}
+              data-testid={`summary-${card.key}`}
+              data-late={card.late > 0 ? "true" : undefined}
             >
-              {REVIEW_LINK}
-            </a>
-          </article>
-        </li>
-      ))}
-    </ul>
-  )}
-
-  {reported.length > 0 && (
-    <section class="flex flex-col gap-3" aria-labelledby="reported-heading">
-      <h2 id="reported-heading" class="text-lg font-bold tracking-tight text-ink">
-        {REPORTED_HEADING}
-      </h2>
-      <p class="font-semibold text-ink">{reportedCountText(reported.length)}</p>
-      <ul class="flex flex-col gap-3" data-testid="reported">
-        {reported.map((business) => (
-          <li>
-            <article class={rowClass}>
-              <h3 class="font-semibold break-words text-ink">{business.name}</h3>
-              {localityNames && (
-                <p class="text-sm text-ink-muted">{localityNames.get(business.localityCode)}</p>
+              <h2 class="text-help font-semibold text-ink-muted">{card.title}</h2>
+              <p class="font-display text-section font-extrabold text-ink">{card.count}</p>
+              {card.late > 0 ? (
+                <p class="flex items-center gap-1.5 text-help font-bold text-brand-strong">
+                  <Icon name="hours" size="sm" />
+                  {lateCountText(card.late)}
+                </p>
+              ) : (
+                <p class="text-help text-ink-muted">{SUMMARY_ON_TIME}</p>
               )}
-              <p class="text-sm text-ink-muted">{pendingReportsText(business.pending)}</p>
-              <a
-                href={registrationPath(business.businessId)}
-                aria-label={`${SEE_REPORTS}: ${business.name}`}
-                class={entryClass}
-              >
-                {SEE_REPORTS}
-              </a>
-            </article>
-          </li>
-        ))}
-      </ul>
-    </section>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {rows.length > 0 && (
+        <section class="flex flex-col gap-4" aria-labelledby="pending-heading">
+          <h2 id="pending-heading" class="font-display text-subsection font-bold text-ink">
+            {PENDING_HEADING}
+          </h2>
+          <ul class="m-0 flex list-none flex-col gap-3 p-0" data-testid="queue">
+            {rows.map((row) => (
+              <li class={ROW}>
+                <Initials name={row.name} category={row.categorySlug} />
+                <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <h3 class="text-large font-bold break-words text-ink">{row.name}</h3>
+                  <p class="text-help break-words text-ink-muted">
+                    {rowLine([
+                      row.categoryName,
+                      row.zoneName,
+                      localityNames?.get(row.localityCode),
+                      waitText(row.since, now),
+                    ])}
+                  </p>
+                  <div class="flex flex-wrap gap-2">
+                    <Badge variant="trade">
+                      {row.kind === "edit"
+                        ? EDIT_TAG
+                        : row.resubmitted
+                          ? RESUBMISSION_TAG
+                          : NEW_REGISTRATION_TAG}
+                    </Badge>
+                    {row.unpublished && <Badge variant="trade">{UNPUBLISHED_TAG}</Badge>}
+                    {row.overdue && <Badge variant="overdue">{OVERDUE_TAG}</Badge>}
+                  </div>
+                </div>
+                <Button
+                  href={
+                    row.kind === "edit" && row.editId !== null
+                      ? editPath(row.editId)
+                      : registrationPath(row.businessId)
+                  }
+                  size="sm"
+                  aria-label={`${REVIEW_LINK}: ${row.name}`}
+                  class={`w-full sm:w-auto ${STRETCHED}`}
+                >
+                  {REVIEW_LINK}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {reported.length > 0 && (
+        <section class="flex flex-col gap-4" aria-labelledby="reported-heading">
+          <div class="flex flex-col gap-1">
+            <h2 id="reported-heading" class="font-display text-subsection font-bold text-ink">
+              {REPORTED_HEADING}
+            </h2>
+            <p class="font-semibold text-ink">{reportedCountText(reported.length)}</p>
+          </div>
+          <ul class="m-0 flex list-none flex-col gap-3 p-0" data-testid="reported">
+            {reported.map((business) => (
+              <li class={ROW}>
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                  <h3 class="text-large font-bold break-words text-ink">{business.name}</h3>
+                  <p class="text-help break-words text-ink-muted">
+                    {rowLine([
+                      localityNames?.get(business.localityCode),
+                      pendingReportsText(business.pending),
+                      waitText(business.oldest, now),
+                    ])}
+                  </p>
+                  {isOverdue(business.oldest, now) && (
+                    <div class="flex flex-wrap gap-2">
+                      <Badge variant="overdue">{OVERDUE_TAG}</Badge>
+                    </div>
+                  )}
+                </div>
+                <Button
+                  href={registrationPath(business.businessId)}
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`${SEE_REPORTS}: ${business.name}`}
+                  class={`w-full sm:w-auto ${STRETCHED}`}
+                >
+                  {SEE_REPORTS}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   )}
 </section>

@@ -38,6 +38,8 @@ export interface CardToDecide {
   status: BusinessStatus;
   /** Null while its zone is the free text of "Otra", pending normalization. */
   zoneId: number | null;
+  /** Its category, which decides the trades its approval offers. */
+  categoryId: number;
 }
 
 export type CardAccess =
@@ -61,6 +63,7 @@ export async function cardToDecide(
       localityCode: businesses.localityCode,
       status: businesses.status,
       zoneId: businesses.zoneId,
+      categoryId: businesses.categoryId,
     })
     .from(businesses)
     .where(eq(businesses.id, target.businessId));

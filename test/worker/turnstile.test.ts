@@ -582,9 +582,13 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
       general: "turnstile",
       keepsDraft: true,
     });
-    expect(GENERAL_ERROR_MESSAGES.turnstile).toBe(
+    // business-registration, "A submission Turnstile refused keeps what was
+    // written, under a notice that takes the focus (v2)": the notice's title;
+    // its text names the form's button (test/astro/registration.test.ts).
+    expect(GENERAL_ERROR_MESSAGES.turnstile).toBe("No pudimos comprobar que eres una persona");
+    // The widget's own failure, which no submission answers, keeps its words.
+    expect(TURNSTILE_FAILED_MESSAGE).toBe(
       "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
     );
-    expect(TURNSTILE_FAILED_MESSAGE).toBe(GENERAL_ERROR_MESSAGES.turnstile);
   });
 });

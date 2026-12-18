@@ -23,6 +23,8 @@ export interface ListingBusiness {
   name: string;
   /** The business's own category, for the placeholder and the analytics event. */
   categorySlug: string;
+  /** The category's name: what the card's line shows when the business has no trade. */
+  categoryName?: string | undefined;
   /** The catalogue zone, or the free text of "Otra"; null when there is neither. */
   zoneName: string | null;
   /** Null when the zone is "Otra" pending normalization. */
@@ -35,16 +37,26 @@ export interface ListingBusiness {
    * the server generated (ADR 0011).
    */
   photoKey: string | null;
+  /**
+   * What the redesigned listing card also shows when the listing brings it:
+   * the business's first trade in catalogue order (the lowest trade id), what
+   * it offers and its hours, each null when there is none. The listings and
+   * the search read them in the same query as the rest of the card.
+   */
+  tradeName?: string | null | undefined;
+  whatYouOffer?: string | null | undefined;
+  openingHours?: string | null | undefined;
 }
 
 /**
  * The published cards a listing lists, in one locality: those of a category
  * or those the admin gave a trade, whatever their category.
  */
-export type ListingScope = { localityCode: string } & (
-  | { categoryId: number }
-  | { tradeId: number }
-);
+export type ListingScope = {
+  localityCode: string;
+  /** Keep only the cards that registered home delivery (`domicilio=si`). */
+  homeDelivery?: boolean | undefined;
+} & ({ categoryId: number } | { tradeId: number });
 
 /** What narrows a listing: the cards of its scope in one zone of the locality. */
 export type ZonedScope = ListingScope & { zoneId: number | null };
@@ -58,14 +70,56 @@ function inScope(scope: ListingScope): SQL | undefined {
   return and(
     eq(businesses.localityCode, scope.localityCode),
     eq(businesses.status, "published"),
+    scope.homeDelivery === true ? eq(businesses.homeDelivery, true) : undefined,
     scoped,
   );
+}
+
+/**
+ * What a listing card reads, for the listings and the search alike: one row
+ * per business, with its first trade, what it offers and its hours in the
+ * same query (no query per card), and `total`, the size of the whole list the
+ * page belongs to, from a window count, so the page's count needs no second
+ * query. A text the business left blank is null.
+ */
+export const listingColumns = {
+  id: businesses.id,
+  name: businesses.name,
+  categorySlug: categories.slug,
+  categoryName: categories.name,
+  zoneName: sql<string | null>`coalesce(${zones.name}, nullif(btrim(${businesses.zoneOther}), ''))`,
+  zoneSlug: zones.slug,
+  homeDelivery: businesses.homeDelivery,
+  whatsapp: businesses.whatsapp,
+  photoKey: businesses.photoKey,
+  tradeName: sql<
+    string | null
+  >`(select ${trades.name} from ${businessTrades} inner join ${trades} on ${trades.id} = ${businessTrades.tradeId} where ${businessTrades.businessId} = ${businesses.id} order by ${trades.id} limit 1)`,
+  whatYouOffer: sql<string | null>`nullif(btrim(${businesses.whatYouOffer}), '')`,
+  openingHours: sql<string | null>`nullif(btrim(${businesses.openingHours}), '')`,
+  total: sql<number>`(count(*) over ())::int`,
+};
+
+/** A row of the listing query: the card and the size of the list. */
+export type ListingRow = ListingBusiness & { total: number };
+
+/** The cards of a page of rows (one row past the page dropped), and the size of the whole list. */
+export function listingRows(rows: readonly ListingRow[]): {
+  businesses: ListingBusiness[];
+  total: number;
+} {
+  return {
+    businesses: rows.slice(0, PAGE_SIZE).map(({ total: _total, ...business }) => business),
+    total: rows[0]?.total ?? 0,
+  };
 }
 
 /** One page of a listing, and whether another page follows it. */
 export interface ListingRows {
   businesses: ListingBusiness[];
   hasNext: boolean;
+  /** The size of the whole list (every page, filters applied); 0 when the page is empty. */
+  total: number;
 }
 
 /**
@@ -81,18 +135,7 @@ export async function listedBusinesses(
 ): Promise<ListingRows> {
   const { limit, offset } = pageSlice(page);
   const rows = await db
-    .select({
-      id: businesses.id,
-      name: businesses.name,
-      categorySlug: categories.slug,
-      zoneName: sql<
-        string | null
-      >`coalesce(${zones.name}, nullif(btrim(${businesses.zoneOther}), ''))`,
-      zoneSlug: zones.slug,
-      homeDelivery: businesses.homeDelivery,
-      whatsapp: businesses.whatsapp,
-      photoKey: businesses.photoKey,
-    })
+    .select(listingColumns)
     .from(businesses)
     .innerJoin(categories, eq(categories.id, businesses.categoryId))
     .leftJoin(zones, eq(zones.id, businesses.zoneId))
@@ -106,15 +149,20 @@ export async function listedBusinesses(
     )
     .limit(limit)
     .offset(offset);
-  return { businesses: rows.slice(0, PAGE_SIZE), hasNext: rows.length > PAGE_SIZE };
+  return { ...listingRows(rows), hasNext: rows.length > PAGE_SIZE };
 }
 
 /** Whether the scope has any published card: one query, which reads one row at most. */
-export async function hasListedBusinesses(db: Db, scope: ListingScope): Promise<boolean> {
+export async function hasListedBusinesses(
+  db: Db,
+  scope: ListingScope & { zoneId?: number | null | undefined },
+): Promise<boolean> {
   const rows = await db
     .select({ one: sql`1` })
     .from(businesses)
-    .where(inScope(scope))
+    .where(
+      and(inScope(scope), scope.zoneId == null ? undefined : eq(businesses.zoneId, scope.zoneId)),
+    )
     .limit(1);
   return rows.length > 0;
 }

@@ -1,82 +1,140 @@
 ---
-// A legal page (docs/specs/legal-pages.md): the single h1, the draft mark while
-// placeholders are left, the last-update line, the introduction and every
-// section as an h2 with its paragraphs, lists and links. It only renders the
-// data of src/core/legal/, which is what the notice's version identifies, so
-// it adds no text of its own. Only the notice passes `version`, which it
-// prepends to the last-update line; the terms are not versioned. A comfortable
-// reading width, no fixed widths, and every link with a 44px touch area. No
-// client JavaScript.
-import { isExternal, lastUpdatedLine, type LegalDocument } from "../core/legal/document.ts";
+// The one template of the two legal pages (docs/specs/legal-pages.md, "The two
+// legal pages share one template, with tabs between them and an index of
+// their sections (v2)"), in this order: the tabs between the two documents,
+// the single h1, the draft mark while placeholders are left, the
+// last-update line (with the notice's version), the index "En esta página",
+// an ordered list with one link for each h2, and the text: the introduction
+// and every section as an h2 with its paragraphs, lists and links.
+//
+// It only renders the data of src/core/legal/, which is what the notice's
+// version identifies: the numbers of the index come from the list itself and
+// each h2's anchor from its text (the catalogues' slug rule), so neither is
+// part of the text and the fingerprint does not change. From a desktop width
+// the index is a column beside the text; on a phone it comes before the text.
+// The text is ink, 17px with a line height of 1.65, at most 720px wide. Every
+// link has a 44px touch area. No client JavaScript.
+import { slugOf } from "../core/catalogue/slug.ts";
+import {
+  isExternal,
+  lastUpdatedLine,
+  type LegalDocument,
+  PRIVACY_NOTICE_PATH,
+  TERMS_PATH,
+} from "../core/legal/document.ts";
 import { PUBLISHED_DRAFT_MARK } from "../core/legal/placeholders.ts";
 import { versionPrefix } from "../core/legal/version.ts";
+import Icon from "./ui/Icon.astro";
+import Tabs from "./ui/Tabs.astro";
 
 interface Props {
   document: LegalDocument;
   /** The current notice version; only the privacy notice has one. */
   version?: string;
+  /** The address of this document, whose tab is the current one. */
+  path: string;
 }
 
-const { document, version } = Astro.props;
+const { document, version, path } = Astro.props;
 const updated = `${version === undefined ? "" : versionPrefix(version)}${lastUpdatedLine(document)}`;
+const tabs = [
+  { label: "Aviso de privacidad", href: PRIVACY_NOTICE_PATH },
+  { label: "Términos y condiciones", href: TERMS_PATH },
+].map((tab) => ({ ...tab, current: path === tab.href }));
+
+/** Each section with the stable anchor of its h2, unique in the document. */
+const used = new Set<string>();
+const sections = document.sections.map((section, index) => {
+  let anchor = slugOf(section.heading) ?? `seccion-${index + 1}`;
+  if (used.has(anchor)) anchor = `${anchor}-${index + 1}`;
+  used.add(anchor);
+  return { ...section, anchor };
+});
+
+const LINK =
+  "inline-flex min-h-11 w-fit items-center font-semibold text-brand underline underline-offset-4";
 ---
 
-<article class="mx-auto flex w-full max-w-2xl flex-col gap-6 py-4 break-words">
-  <div class="flex flex-col gap-3">
-    <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{document.title}</h1>
-    {PUBLISHED_DRAFT_MARK && (
-      <p
-        class="rounded-lg border-2 border-ink bg-surface p-3 text-sm font-semibold text-ink"
-        data-testid="draft-mark"
-      >
-        {PUBLISHED_DRAFT_MARK}
+<div class="mx-auto flex w-full max-w-content min-w-0 flex-col gap-6 py-2">
+  <Tabs label="Documentos legales" items={tabs} />
+  <article class="grid grid-cols-1 min-w-0 gap-6 break-words lg:grid-cols-[15rem_minmax(0,45rem)] lg:gap-x-12">
+    <div class="flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1">
+      <h1 class="font-display text-screen font-extrabold tracking-tight text-ink">
+        {document.title}
+      </h1>
+      {PUBLISHED_DRAFT_MARK && (
+        <div class="flex gap-3 rounded-control border-[1.5px] border-dashed border-control bg-surface px-4 py-3 text-ink">
+          <Icon name="document" class="mt-0.5" />
+          <p class="text-help font-semibold" data-testid="draft-mark">
+            {PUBLISHED_DRAFT_MARK}
+          </p>
+        </div>
+      )}
+      <p class="text-help text-ink-muted" data-testid="last-updated">
+        {updated}
       </p>
-    )}
-    <p class="text-sm text-ink-muted" data-testid="last-updated">
-      {updated}
-    </p>
-    <p class="text-ink-muted">{document.introduction}</p>
-  </div>
-  {document.sections.map((section) => (
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-bold tracking-tight text-ink">{section.heading}</h2>
-      {section.blocks.map((block) => {
-        if (block.kind === "paragraph") return <p class="text-ink-muted">{block.text}</p>;
-        if (block.kind === "list") {
-          return (
-            <ul class="flex list-disc flex-col gap-2 pl-5 text-ink-muted">
-              {block.items.map((item) => (
-                <li>{item}</li>
-              ))}
-            </ul>
-          );
-        }
-        return isExternal(block.href) ? (
-          <a
-            href={block.href}
-            class="inline-flex min-h-11 w-fit items-center text-base font-semibold text-action-strong underline underline-offset-4"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {block.text}
-          </a>
-        ) : (
-          <a
-            href={block.href}
-            class="inline-flex min-h-11 w-fit items-center text-base font-semibold text-action-strong underline underline-offset-4"
-          >
-            {block.text}
-          </a>
-        );
-      })}
-    </section>
-  ))}
-  {document.closingLink && (
-    <a
-      href={document.closingLink.href}
-      class="inline-flex min-h-11 w-fit items-center text-base font-semibold text-action-strong underline underline-offset-4"
+    </div>
+    <nav
+      aria-labelledby="legal-index-heading"
+      class="min-w-0 self-start rounded-card bg-surface px-4 py-4 lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-1"
     >
-      {document.closingLink.text}
-    </a>
-  )}
-</article>
+      <p
+        id="legal-index-heading"
+        class="text-mini font-bold tracking-wide text-ink-muted uppercase"
+      >
+        En esta página
+      </p>
+      <ol class="m-0 mt-2 flex list-decimal flex-col pl-6 text-help marker:font-bold marker:text-brand">
+        {sections.map((section) => (
+          <li>
+            <a
+              href={`#${section.anchor}`}
+              class="inline-flex min-h-11 items-center py-1 text-ink no-underline hover:text-brand hover:underline"
+            >
+              {section.heading}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+    <div class="flex max-w-180 min-w-0 flex-col gap-8 text-large/[1.65] text-ink lg:col-start-2 lg:row-start-2">
+      <p>{document.introduction}</p>
+      {sections.map((section) => (
+        <section class="flex flex-col gap-3" aria-labelledby={section.anchor}>
+          <h2
+            id={section.anchor}
+            class="scroll-mt-4 font-display text-card font-bold tracking-tight text-ink"
+          >
+            {section.heading}
+          </h2>
+          {section.blocks.map((block) => {
+            if (block.kind === "paragraph") return <p>{block.text}</p>;
+            if (block.kind === "list") {
+              return (
+                <ul class="flex list-disc flex-col gap-2 pl-5">
+                  {block.items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              );
+            }
+            return isExternal(block.href) ? (
+              <a href={block.href} class={LINK} target="_blank" rel="noopener noreferrer">
+                {block.text}
+              </a>
+            ) : (
+              <a href={block.href} class={LINK}>
+                {block.text}
+              </a>
+            );
+          })}
+        </section>
+      ))}
+      {document.closingLink && (
+        <a href={document.closingLink.href} class={LINK}>
+          {document.closingLink.text}
+        </a>
+      )}
+    </div>
+  </article>
+</div>

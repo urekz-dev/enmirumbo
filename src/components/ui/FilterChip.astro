@@ -1,0 +1,70 @@
+---
+// A filter pill, at least 44px tall. As a link (`href`), a filter that is a
+// page of its own: the chosen one is `aria-current="page"`. As a button, a
+// filter submitted with its form: it says whether it is on with
+// `aria-pressed`. Either way the chosen one is filled with ink. `count`, when
+// given, follows the text.
+import Icon from "./Icon.astro";
+import type { IconName } from "./icons.ts";
+
+interface Props {
+  /** Whether this filter is the one applied. */
+  active?: boolean;
+  /** A link to the filtered page; without it, a submit button. */
+  href?: string | undefined;
+  /** The name and value a button submits. */
+  name?: string | undefined;
+  value?: string | undefined;
+  count?: number | undefined;
+  icon?: IconName | undefined;
+  /**
+   * What a chosen link says about itself: `page` (the default) for a filter
+   * that is a page of its own, `true` for a toggle that leads to the same page
+   * with the filter off ("Solo a domicilio").
+   */
+  current?: "page" | "true" | undefined;
+  /** `onYellow` is the pale chip with an ink outline of the home's hero. */
+  tone?: "default" | "onYellow";
+  class?: string | undefined;
+}
+
+const {
+  active = false,
+  href,
+  name,
+  value,
+  count,
+  icon,
+  current = "page",
+  tone = "default",
+  class: extra,
+} = Astro.props;
+
+const classes = [
+  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-[1.5px] px-4.5 text-label font-semibold text-ink no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-background aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-background aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-background",
+  tone === "onYellow"
+    ? "border-ink bg-background/70 hover:bg-background"
+    : "border-control bg-white hover:border-brand",
+  extra,
+];
+---
+
+{href !== undefined ? (
+  <a href={href} aria-current={active ? current : undefined} class:list={classes}>
+    {icon && <Icon name={icon} size="sm" />}
+    <slot />
+    {count !== undefined && <span class="text-mini font-bold opacity-75">{count}</span>}
+  </a>
+) : (
+  <button
+    type="submit"
+    name={name}
+    value={value}
+    aria-pressed={active ? "true" : "false"}
+    class:list={classes}
+  >
+    {icon && <Icon name={icon} size="sm" />}
+    <slot />
+    {count !== undefined && <span class="text-mini font-bold opacity-75">{count}</span>}
+  </button>
+)}

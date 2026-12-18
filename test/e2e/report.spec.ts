@@ -44,7 +44,9 @@ const GROCER_REPORT = reportOf(GROCER, "abarrotes-la-esperanza-inventada");
 const VET_REPORT = reportOf(VET, "veterinaria-patitas-ficticias");
 const THANKS = "/hidalgo/tizayuca/reportar/gracias";
 
-const CONFIRMATION = "¡Gracias por avisarnos! Vamos a revisar este negocio.";
+/** The h1 of the confirmation, and its text (public-directory, the thank-you page). */
+const CONFIRMATION = "Gracias por avisarnos";
+const CONFIRMATION_TEXT = "Vamos a revisar este negocio.";
 const LOST_LINK_MESSAGE =
   "Hola, soy de «Electricista Chispazo de Mentiras» en enmirumbo y perdí el enlace para " +
   "editar mi ficha. Les escribo desde el número que registré, ¿me lo pueden pasar?";
@@ -94,9 +96,16 @@ function post(request: APIRequestContext, path: string, form: Record<string, str
   return request.post(`${path}?_action=report`, { form, maxRedirects: 0 });
 }
 
+/**
+ * The option card of a reason, by its title: its help is part of its label,
+ * so its name starts with the title.
+ */
+const reasonOption = (page: Page, reason: string) =>
+  page.getByRole("radio", { name: new RegExp(`^${reason}(?:\\s|$)`) });
+
 /** Chooses a reason, writes a comment and sends the form of the page. */
 async function sendReport(page: Page, reason: string | null, comment = "") {
-  if (reason !== null) await page.getByRole("radio", { name: reason, exact: true }).check();
+  if (reason !== null) await reasonOption(page, reason).check();
   if (comment !== "") await page.getByLabel("¿Nos quieres contar más? (opcional)").fill(comment);
   await page.getByRole("button", { name: "Enviar reporte" }).click();
 }
@@ -107,12 +116,12 @@ test.afterAll(removeReports);
 test.describe('Discreet "Reportar este negocio" control on the card', () => {
   // Scenarios: the card offers reporting without stealing WhatsApp's place;
   // reporting stays outside the contact block
-  test("comes after the contact buttons, smaller than Enviar WhatsApp, and announces the business", async ({
+  test("comes after the contact buttons, smaller than Escribir por WhatsApp, and announces the business", async ({
     page,
   }) => {
     await page.goto(ELECTRICIAN_CARD);
     const main = page.getByRole("main");
-    const whatsapp = main.getByRole("link", { name: /^Enviar WhatsApp/ });
+    const whatsapp = main.getByRole("link", { name: /^Escribir por WhatsApp/ }).first();
     const report = main.getByRole("link", {
       name: `Reportar este negocio: ${ELECTRICIAN.name}`,
       exact: true,
@@ -144,8 +153,13 @@ test.describe('"Perdí mi enlace" button on the card, toward the admin\'s WhatsA
     expect(href.searchParams.get("text")).toBe(LOST_LINK_MESSAGE);
     await expect(lost).toHaveAttribute("target", "_blank");
     await expect(lost).toHaveAttribute("rel", "noopener noreferrer");
-    // The last control of the card.
-    await expect(main.getByRole("link").last()).toHaveText("Perdí mi enlace");
+    // The last control of the card, before the phone's bar.
+    const texts = await main.locator("a:not(nav a)").allInnerTexts();
+    expect(
+      texts
+        .slice(texts.indexOf("Perdí mi enlace") + 1)
+        .every((text) => ["Escribir por WhatsApp", ""].includes(text)),
+    ).toBe(true);
   });
 });
 
@@ -165,13 +179,14 @@ test.describe("Report mini-form without an account, with a closed-list reason an
     ).toBeVisible();
     const reasons = main.getByRole("group", { name: "¿Qué pasa?" }).getByRole("radio");
     await expect(reasons).toHaveCount(4);
-    for (const reason of [
-      "Ya cerró",
-      "No es real",
-      "Los datos están mal",
-      "Contenido ofensivo o inapropiado",
-    ]) {
-      await expect(main.getByRole("radio", { name: reason, exact: true })).not.toBeChecked();
+    for (const [reason, help] of [
+      ["Ya cerró", "El negocio ya no existe o no atiende."],
+      ["No es real", "Crees que la ficha es falsa."],
+      ["Los datos están mal", "Número, horario o dirección equivocados."],
+      ["Contenido ofensivo o inapropiado", "El texto o la foto no deberían estar aquí."],
+    ] as const) {
+      await expect(reasonOption(page, reason)).not.toBeChecked();
+      await expect(main.getByText(help, { exact: true })).toBeVisible();
     }
     await expect(main.getByLabel("¿Nos quieres contar más? (opcional)")).toHaveValue("");
     await expect(main.getByText("Máximo 300 caracteres.", { exact: true })).toBeVisible();
@@ -274,7 +289,15 @@ test.describe("Reporting without JavaScript, from the card to the thank-you page
     expect(rejected.status()).toBe(400);
     expect(rejected.headers()["set-cookie"]).toBeUndefined();
     expect(rejected.headers()["cache-control"]).toBe("no-store");
-    await expect(page.getByRole("alert")).toHaveText(/Dinos qué pasa con este negocio/);
+    // The summary takes the focus and leads to the first reason.
+    await expect(page.getByRole("alert")).toHaveText(
+      /Revisa tu reporte\s*Dinos qué pasa con este negocio/,
+    );
+    await expect(page.getByRole("alert")).toBeFocused();
+    await expect(page.getByRole("alert").getByRole("link")).toHaveAttribute(
+      "href",
+      "#report-reason-closed",
+    );
     await expect(page.getByLabel("¿Nos quieres contar más? (opcional)")).toHaveValue(comment);
     expect(page.url()).not.toContain("enero");
     expect(decodeURIComponent(page.url())).not.toContain(comment);
@@ -346,7 +369,12 @@ test.describe("Reporting without JavaScript, from the card to the thank-you page
     await page.goto(`${THANKS}?negocio=${VET.id}`);
     const main = page.getByRole("main");
 
-    await expect(main.locator("section > *")).toHaveText([CONFIRMATION, "Volver a la ficha"]);
+    await expect(main.getByRole("heading")).toHaveText([CONFIRMATION]);
+    await expect(main).toHaveText(
+      new RegExp(
+        `^\\s*${CONFIRMATION}\\s*${CONFIRMATION_TEXT.replace(".", "\\.")}\\s*Volver a la ficha\\s*$`,
+      ),
+    );
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
   });
@@ -430,7 +458,7 @@ test.describe("Report anti-abuse without captcha: honeypot, per-IP quota and pen
       /Ya recibimos varios reportes desde aquí\. Espera un rato y vuelve a intentar\./,
     );
     await expect(page.getByLabel("¿Nos quieres contar más? (opcional)")).toHaveValue("El cuarto");
-    await expect(page.getByRole("radio", { name: "Los datos están mal" })).toBeChecked();
+    await expect(reasonOption(page, "Los datos están mal")).toBeChecked();
     expect(await reportCount(VET.id)).toBe(before + 3);
 
     // The search of the same address is not held back.

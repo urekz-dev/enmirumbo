@@ -82,8 +82,9 @@ const formTag = (html: string) => html.match(/<form\b[^>]*>/)?.[0] ?? "";
 
 /** Every element a person taps measures at least 44px, and nothing blocks the collapse at 390px. */
 function expectPhoneReady(html: string): void {
-  for (const a of anchors(html)) expect(a.tag, a.text).toMatch(/\bmin-h-11\b/);
-  for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button).toMatch(/\bmin-h-11\b/);
+  for (const a of anchors(html)) expect(a.tag, a.text).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
+  for (const button of html.match(/<button\b[^>]*>/g) ?? [])
+    expect(button).toMatch(/\bmin-h-(?:1[1-9]|[2-9][0-9])\b/);
   expect(classesOf(html).flatMap(collapseProblems)).toEqual([]);
 }
 
@@ -105,9 +106,9 @@ describe("Unpublish a published card, with a mandatory reason and conditioned on
     expect(formTag(html)).toMatch(/\bnovalidate\b/);
     const [textarea = ""] = html.match(/<textarea\b[^>]*>/) ?? [];
     expect(attribute(textarea, "name")).toBe("motivo");
-    expect(attribute(textarea, "aria-describedby")).toBe("unpublish-reason-hint");
+    expect(attribute(textarea, "aria-describedby")).toBe("unpublish-reason-help");
     expect(textarea).not.toMatch(/maxlength|required/);
-    expect(html).toMatch(/<button\b[^>]*type="submit"[^>]*>\s*Despublicar\s*<\/button>/);
+    expect(html).toMatch(/<button\b[^>]*type="submit"[^>]*>\s*Despublicar ficha\s*<\/button>/);
     expect(html).not.toMatch(/<script\b/);
     expectPhoneReady(html);
   });
@@ -118,7 +119,7 @@ describe("Unpublish a published card, with a mandatory reason and conditioned on
     const [field = ""] = empty.match(/<textarea\b[^>]*>/) ?? [];
     expect(attribute(field, "aria-invalid")).toBe("true");
     expect(attribute(field, "aria-describedby")).toBe(
-      "unpublish-reason-hint unpublish-reason-error",
+      "unpublish-reason-help unpublish-reason-error",
     );
 
     const long = `${"Motivo <b>largo</b> ".repeat(30)}fin`;
@@ -264,19 +265,22 @@ describe("Permanent deletion is confirmed in two steps, by typing a word", () =>
       },
     });
 
-  it("the confirmation, in its order: heading, warning, reminder, the word, the button and the way back", async () => {
+  // admin-review, "The permanent deletion names the card, and its button
+  // waits for the word only where JavaScript runs (v2)".
+  it("the confirmation, in its order: heading, what goes, the reminder, the word, the way back and the button", async () => {
     const html = await render();
     expect(visibleText(html)).toBe(
       [
-        "¿Seguro que quieres borrar esta ficha?",
-        "Esto borra para siempre el registro de «Tacos <del> Güero», sus giros y sus reportes. No hay papelera y no se puede deshacer.",
-        "Antes de borrar: confirma por WhatsApp, desde el número con el que se registró, que quien lo pide es el dueño del negocio. Tienes 20 días hábiles para contestarle.",
-        "Escribe BORRAR para confirmar",
-        "Sí, borrar para siempre",
+        "¿Borrar «Tacos <del> Güero» para siempre?",
+        "Se borran su registro, sus giros y sus reportes. No hay papelera y no se puede deshacer.",
+        "Antes de borrar",
+        "Confirma por WhatsApp, desde el número con el que se registró, que quien lo pide es el dueño. Tienes 20 días hábiles para contestarle.",
+        "Para confirmar, escribe BORRAR",
         "Mejor no, regresar",
+        "Sí, borrar para siempre",
       ].join("\n"),
     );
-    expect(html).toMatch(/<h1\b[^>]*>¿Seguro que quieres borrar esta ficha\?<\/h1>/);
+    expect(html).toMatch(/<h1\b[^>]*>\s*¿Borrar «Tacos &lt;del&gt; Güero» para siempre\?\s*<\/h1>/);
     expect(html).not.toContain("<del>");
     expect(attribute(formTag(html), "action")).toBe("?_action=admin.deleteCard");
     expect(attribute(formTag(html), "method")).toBe("post");
@@ -288,14 +292,19 @@ describe("Permanent deletion is confirmed in two steps, by typing a word", () =>
     expect(linksNamed(html, "Mejor no, regresar").map((a) => a.href)).toEqual([
       "/admin/registros/b5q68b2e72",
     ]);
-    expect(html).not.toMatch(/<script\b/);
+    // Sent enabled: only the page's own script disables it, so without
+    // JavaScript the server decides.
+    const [button = ""] = html.match(/<button\b[^>]*>/) ?? [];
+    expect(button).toMatch(/\bdata-delete-submit\b/);
+    expect(button).not.toMatch(/\sdisabled(?:[=\s>])/);
+    expect(button).toMatch(/\bbg-error\b/);
     expectPhoneReady(html);
   });
 
   it("the word does not match: the field comes back empty, with the error next to it", async () => {
     const html = await render(true);
     expect(visibleText(html)).toContain(
-      "Escribe BORRAR para confirmar\nPara borrar, escribe BORRAR en el campo.",
+      "Para confirmar, escribe BORRAR\nPara borrar, escribe BORRAR en el campo.",
     );
     const [input = ""] = html.match(/<input\b[^>]*>/) ?? [];
     expect(attribute(input, "aria-invalid")).toBe("true");
@@ -306,7 +315,7 @@ describe("Permanent deletion is confirmed in two steps, by typing a word", () =>
 
 describe("Permanent deletion takes everything and leaves no trace of personal data", () => {
   it("the screens of a deletion say what happened in the spec's words, and carry nothing of the card", async () => {
-    expect(TEXTS.DELETED).toBe("Ya se borró para siempre.");
+    expect(TEXTS.DELETED).toBe("Listo, se borró para siempre");
     expect(TEXTS.ALREADY_GONE).toBe("Esta ficha ya no existe.");
     expect(TEXTS.DELETE_STORAGE_UNREACHABLE).toBe(
       "La ficha no se borró: no pude alcanzar el almacén de fotos. Revisa la configuración y vuelve a intentar.",

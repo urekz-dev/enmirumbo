@@ -1,0 +1,33 @@
+---
+// Numbered steps ("así funciona"): an ordered list, each step a title and an
+// optional text, with its number drawn in a dark circle. The list already
+// numbers them for screen readers, so the drawn number is decoration.
+interface Step {
+  title: string;
+  text?: string | undefined;
+}
+
+interface Props {
+  items: readonly Step[];
+  class?: string | undefined;
+}
+
+const { items, class: extra } = Astro.props;
+---
+
+<ol class:list={["m-0 flex list-none flex-col gap-4.5 p-0", extra]}>
+  {items.map((step, index) => (
+    <li class="flex gap-3.5">
+      <span
+        class="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-help font-extrabold text-yellow"
+        aria-hidden="true"
+      >
+        {index + 1}
+      </span>
+      <span class="flex min-w-0 flex-col">
+        <strong>{step.title}</strong>
+        {step.text && <span>{step.text}</span>}
+      </span>
+    </li>
+  ))}
+</ol>

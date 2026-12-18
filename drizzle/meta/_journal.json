@@ -148,6 +148,13 @@
       "when": 1793307677095,
       "tag": "0020_daily_admin_email",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796945831737,
+      "tag": "0021_trade_categories",
+      "breakpoints": true
     }
   ]
 }

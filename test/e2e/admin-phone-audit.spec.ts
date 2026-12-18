@@ -405,6 +405,16 @@ async function auditPhoneScreen(
   if (step === "09-rectification") {
     await expect(ownScripts, `${step}: only the shared form's script is present`).toHaveCount(1);
     await expect(ownScripts).toHaveAttribute("src", /^\/_astro\/RegistrationForm\.[^/]*\.js$/);
+  } else if (step === "12-delete-confirmation") {
+    // base-layout, "Each page carries only the scripts it names, and each
+    // script only adds to what works without it (v2)".
+    await expect(ownScripts, `${step}: only the deletion's script is present`).toHaveCount(1);
+    await expect(ownScripts).toHaveAttribute("src", /^\/_astro\/DeleteConfirmation\.[^/]*\.js$/);
+  } else if (step === "17-zones" || step === "23-tasks") {
+    // Their optional processed enhancement: the live filter, the live UTC instant.
+    const own = step === "17-zones" ? "ZonesScreen" : "TasksScreen";
+    await expect(ownScripts, `${step}: only the screen's own script is present`).toHaveCount(1);
+    await expect(ownScripts).toHaveAttribute("src", new RegExp(`^/_astro/${own}\\.[^/]*\\.js$`));
   } else {
     await expect(ownScripts, `${step}: no panel client script`).toHaveCount(0);
   }
@@ -430,10 +440,11 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
 }, testInfo) => {
   const localAccess = await page.goto("/admin");
   expect(localAccess?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Registros por revisar");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Por revisar");
+  await expect(page.getByTestId("queue-summary")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Negocios reportados" })).toBeVisible();
   await expect(page.getByTestId("reported").getByRole("listitem")).toHaveCount(1);
-  await auditPhoneScreen(page, testInfo, "01-queue", "Registros por revisar");
+  await auditPhoneScreen(page, testInfo, "01-queue", "Por revisar");
 
   try {
     await withDatabase((db) => setLocalAdminRoles(db, [{ role: HOME_ROLE, locality: LOCALITY }]));
@@ -474,6 +485,7 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
 
   await page.goto(`/admin/registros/${ids.rejected}`);
   await expect(page.getByText("La foto no cumple las reglas de prueba.")).toBeVisible();
+  await expect(page.getByText(/sus datos se borran solos el /)).toBeVisible();
   await auditPhoneScreen(page, testInfo, "07-detail-rejected", "Negocio rechazado para auditoría");
 
   await page.goto(`/admin/registros/${ids.unpublished}`);
@@ -502,17 +514,14 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
   await auditPhoneScreen(page, testInfo, "11-unpublished-confirmation", "Ya la despublicaste.");
 
   await page.goto(`/admin/registros/${ids.review}/borrar`);
-  await expect(page.getByLabel("Escribe BORRAR para confirmar")).toBeVisible();
-  await auditPhoneScreen(
-    page,
-    testInfo,
-    "12-delete-confirmation",
-    "¿Seguro que quieres borrar esta ficha?",
-  );
+  await expect(page.getByLabel("Para confirmar, escribe BORRAR")).toBeVisible();
+  // Without JavaScript the button is sent enabled, and the server checks the word.
+  await expect(page.getByRole("button", { name: "Sí, borrar para siempre" })).toBeEnabled();
+  await auditPhoneScreen(page, testInfo, "12-delete-confirmation", "para siempre?");
 
   await page.goto("/admin/borrado");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ya se borró para siempre.");
-  await auditPhoneScreen(page, testInfo, "13-deleted-confirmation", "Ya se borró para siempre.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Listo, se borró para siempre");
+  await auditPhoneScreen(page, testInfo, "13-deleted-confirmation", "Listo, se borró para siempre");
 
   await page.goto(`/admin/ediciones/${editIds.pending}`);
   await expect(page.getByTestId("comparison")).toContainText("Lo que está publicado");
@@ -544,40 +553,43 @@ test("every panel screen is complete and usable at 390px without JavaScript", as
 
   await page.goto("/admin/colonias");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Colonias de Tizayuca");
-  await expect(page.getByTestId("zones").getByRole("listitem")).toHaveCount(105);
+  await expect(page.getByTestId("zones").locator("tbody tr")).toHaveCount(105);
   await auditPhoneScreen(page, testInfo, "17-zones", "Colonias de Tizayuca");
 
   await page.goto("/admin/usuarios");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Usuarios del panel");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Equipo y ajustes");
   await expect(page.getByText(AUDIT_USER_EMAIL)).toBeVisible();
-  await auditPhoneScreen(page, testInfo, "18-users", "Usuarios del panel");
+  await auditPhoneScreen(page, testInfo, "18-users", "Quiénes entran al panel");
 
   await page.goto(`/admin/usuarios/${identity.userId}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Persona de prueba con nombre largo para el panel",
-  );
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: "Persona de prueba con nombre largo para el panel",
+    }),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Roles asignados" })).toBeVisible();
   await auditPhoneScreen(page, testInfo, "19-user-detail", AUDIT_USER_EMAIL);
 
   await page.goto("/admin/roles");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Roles");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Equipo y ajustes");
   await expect(
-    page.getByRole("link", { name: "Rol de teléfono para revisar detalles" }),
+    page.getByRole("link", { name: "Editar: Rol de teléfono para revisar detalles" }),
   ).toBeVisible();
   await auditPhoneScreen(page, testInfo, "20-roles", "Roles");
 
   await page.goto(`/admin/roles/${identity.roleId}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Rol de teléfono para revisar detalles",
-  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Rol de teléfono para revisar detalles" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Nombre del rol")).toHaveValue(
     "Rol de teléfono para revisar detalles",
   );
   await auditPhoneScreen(page, testInfo, "21-role-detail", "Rol de teléfono para revisar detalles");
 
   await page.goto("/admin/tareas");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tareas programadas");
-  await auditPhoneScreen(page, testInfo, "23-tasks", "Tareas programadas");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Equipo y ajustes");
+  await auditPhoneScreen(page, testInfo, "23-tasks", "Correr una tarea a mano");
 
   await page.goto("/admin/bitacora");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Bitácora");

@@ -18,12 +18,25 @@ export function zonesHeading(localityName: string): string {
 }
 
 export const ZONES_INTRO =
-  "Una colonia oculta ya no se ofrece en el formulario de registro ni en el de cambios. Cambiarle el nombre no cambia sus URLs.";
+  "Son las que aparecen en el registro. Una colonia oculta deja de ofrecerse, pero sus negocios no cambian.";
+
+// The search (admin-review, "The zones are searched on the server and listed
+// as a table (v2)").
+export const SEARCH_LABEL = "Buscar colonia";
+export const SEARCH_BUTTON = "Buscar";
+export const NO_RESULTS = "No encontramos colonias con esa búsqueda.";
+export const CLEAR_SEARCH = "Quitar la búsqueda";
+
+// The table.
+export const ZONE_COLUMN = "Colonia";
+export const VISIBILITY_COLUMN = "En el registro";
+export const ACTIONS_COLUMN = "Acciones";
+export const VISIBLE_TAG = "Visible";
 
 // Adding.
-export const ADD_HEADING = "Agregar una colonia";
+export const ADD_HEADING = "Agregar colonia";
 export const ADD_HELP =
-  "Para fraccionamientos nuevos que todavía no salen en el catálogo de SEPOMEX. Su URL sale del nombre y ya no cambia, aunque luego le cambies el nombre.";
+  "Escríbela como la conocen los vecinos. Si alguien registró «Mi colonia no aparece», aquí la das de alta.";
 export const NAME_LABEL = "Nombre";
 export const TYPE_LABEL = "Tipo";
 export const TYPE_PLACEHOLDER = "Elige el tipo";
@@ -38,7 +51,7 @@ export const ZONES_EMPTY = "Este municipio todavía no tiene colonias.";
 export const HIDDEN_TAG = "Oculta";
 export const HIDE_BUTTON = "Ocultar";
 export const SHOW_BUTTON = "Mostrar";
-export const RENAME_SUMMARY = "Cambiarle el nombre";
+export const RENAME_SUMMARY = "Renombrar";
 export const NEW_NAME_LABEL = "Nombre nuevo";
 export const RENAME_BUTTON = "Guardar el nombre";
 
@@ -57,12 +70,8 @@ export function slugText(slug: string): string {
   return `En la URL: ${slug}`;
 }
 
-/** "105 colonias, 2 ocultas" / "1 colonia". */
-export function zonesCountText(total: number, hidden: number): string {
-  const all = total === 1 ? "1 colonia" : `${total} colonias`;
-  if (hidden === 0) return all;
-  return `${all}, ${hidden === 1 ? "1 oculta" : `${hidden} ocultas`}`;
-}
+/** "105 colonias, 2 ocultas" / "1 colonia" (./search.ts, which the screen's script bundles). */
+export { zonesCountText } from "./search.ts";
 
 // The errors, next to their field.
 export const NAME_REQUIRED = "Escribe el nombre de la colonia.";

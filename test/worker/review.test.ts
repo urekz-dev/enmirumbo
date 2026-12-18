@@ -503,8 +503,21 @@ describe("The queue tells which businesses have unattended reports", () => {
     const rows = await db((tx) => reportedBusinesses(tx, [f.localityA]));
 
     expect(rows).toEqual([
-      { businessId: one, localityCode: f.localityA, name: "Un Reporte", pending: 1 },
-      { businessId: three, localityCode: f.localityA, name: "Tres Reportes", pending: 3 },
+      {
+        businessId: one,
+        localityCode: f.localityA,
+        name: "Un Reporte",
+        pending: 1,
+        // Its oldest unattended report, for the queue's 48-hour mark.
+        oldest: hoursAgo(10),
+      },
+      {
+        businessId: three,
+        localityCode: f.localityA,
+        name: "Tres Reportes",
+        pending: 3,
+        oldest: hoursAgo(5),
+      },
     ]);
     expect(await db((tx) => reportedBusinesses(tx, [f.localityB]))).toEqual([]);
     expect(await db((tx) => reportedBusinesses(tx, []))).toEqual([]);
@@ -604,6 +617,41 @@ describe("'Todos los negocios': its rows, its filter, its pages and its search",
     expect((await list({ status: "published" })).total).toBe(2);
     expect((await list({ status: "in_review" })).total).toBe(1);
     expect(await list({ status: "rejected" })).toMatchObject({ total: 0, rows: [], pages: 1 });
+  });
+
+  // admin-review, "'Todos los negocios' counts each status in its filters and
+  // shows its rows as a table (v2)": each filter counts within the search and
+  // the locality, whatever status is chosen.
+  it("each status filter carries its count, within the search and the locality", async () => {
+    await removeCards(f.localityB);
+    await inB({ name: "Tacos Uno" });
+    await inB({ name: "Tacos Dos", status: "published", publishedAt: daysAgo(1) });
+    await inB({ name: "Tortas", status: "published", publishedAt: daysAgo(1) });
+    await inB({
+      name: "Tacos Tres",
+      status: "rejected",
+      rejectedAt: daysAgo(2),
+      rejectionReason: "No pudimos confirmarla",
+    });
+
+    expect((await list({ status: "published" })).counts).toEqual({
+      all: 4,
+      in_review: 1,
+      published: 2,
+      rejected: 1,
+    });
+    expect((await list({ status: "rejected", query: "tacos" })).counts).toEqual({
+      all: 3,
+      in_review: 1,
+      published: 1,
+      rejected: 1,
+    });
+    expect((await list({ localityCodes: [] })).counts).toEqual({
+      all: 0,
+      in_review: 0,
+      published: 0,
+      rejected: 0,
+    });
   });
 
   it("25 rows a page, the next pages keep the filter, and a page past the last has no rows", async () => {

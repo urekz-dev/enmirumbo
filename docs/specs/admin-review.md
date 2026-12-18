@@ -1085,6 +1085,8 @@ Added in v2 — source: ADR 0010, PRD §2 (principle 1).
 
 One self-hosted Cloudflare Access application MUST protect `/admin` in every environment, with one destination per hostname. Login MUST be a one-time code sent by email, the policy MUST list the five team mailboxes explicitly and sessions MUST last 24 hours. The application MUST have no login form, password, session cookie or second factor of its own: the second factor is the mailbox. The panel MUST NOT count login attempts, because there is no login of its own. The former password-based screen "Panel de revisión" with its "Entrar" and "Salir" controls no longer exists. Amended on 2026-10-19 (EMR-53) by decision of the product owner: every screen with panel navigation, including the panel home, MUST show a link labelled "Salir" to the same-host Cloudflare Access logout path `/cdn-cgi/access/logout`. It MUST remain visible in `local`, even though Access is not in front there, and its tappable row MUST be at least 44px tall.
 
+Amended for the redesign (EMR-TBD): every page of the panel has the panel's header, the logo with a "PANEL" tag linked to `/admin`. Every screen of the panel, the panel home included, carries the panel's navigation ("Secciones del panel") in that header, with the entries, order, count and current-section rules of "The panel header names the sections a user may open, with the count of what waits (v2)": "Por revisar" with the number of what waits in the user's whole scope, read through the fresh connection on every screen, "Negocios", "Colonias", "Bitácora", "Equipo y ajustes", each only for who may open it, and "Salir". There is no "Inicio del panel" entry: the logo leads to `/admin`. Below 600px the navigation stays in one row that scrolls inside its own box, so the page never scrolls sideways; from 600px it wraps.
+
 #### Scenario: logging in
 
 - **WHEN** a person on the policy opens `/admin` without a session
@@ -1694,7 +1696,7 @@ The first-contact message MUST name the locality of the card, read from its reco
 
 ### Requirement: Approving and rejecting are forms of the detail, and their action checks everything again (v2)
 
-Added in v2 — source: backlog of epic F, story F2 (EMR-47); ADR 0010, ADR 0021; decisions of the product owner of 2026-10-18, the hidden zones among the approval's options included (EMR-52). It settles, for the Worker and Astro Actions, how "Approving assigns trades, normalizes the zone, marks the origin and publishes the card", "Rejecting requires a reason, stores it with its date and offers to notify by WhatsApp", "A transition is only applied to a registration that is still in review" and "The detail offers the actions that correspond to the status, with the context in sight" are posted and answered.
+Added in v2 — source: backlog of epic F, story F2 (EMR-47); ADR 0010, ADR 0021; decisions of the product owner of 2026-10-18, the hidden zones among the approval's options included (EMR-52). Amended on 2026-12-10 by decision of the product owner (redesign): the approval offers and accepts only the trades of the card's category (`data-model`, "Each trade belongs to one category (v2)"); until then it offered every trade of the catalogue, so a barber shop could be given trades of home services. It settles, for the Worker and Astro Actions, how "Approving assigns trades, normalizes the zone, marks the origin and publishes the card", "Rejecting requires a reason, stores it with its date and offers to notify by WhatsApp", "A transition is only applied to a registration that is still in review" and "The detail offers the actions that correspond to the status, with the context in sight" are posted and answered.
 
 The detail of a card in `in_review` MUST show, after its data, its reports and "Escribirle por WhatsApp", the approval form and the rejection form, and only to a user who holds `businesses.review` in the card's locality: a user who opens the detail with any other permission sees neither. Each form posts to the detail's own address with its action, `admin.approve` or `admin.reject`, and works without client JavaScript; every check is the server's, so neither relies on the browser's validation.
 
@@ -1702,9 +1704,11 @@ Approving and rejecting need `businesses.review` in the card's locality and noth
 
 The transition MUST be one conditional write that applies only while the card is still `in_review`, so that of two decisions at once exactly one applies and the other answers "Este registro ya lo habías resuelto.", with status `409`. A failed check MUST answer the detail again, status `400`, with each error next to its field and what the admin chose or wrote, read from the same submission: every trade as it was ticked, none included, the zone and the origin chosen, and the reason exactly as typed. A decision that cannot be saved answers the detail, status `500`, with the literal text "No se pudo guardar. Vuelve a intentarlo." above the forms, and nothing is decided. Any other request to the detail with a method but `GET` or `HEAD` gets a `405` with no body.
 
+An approval MUST validate the submitted trades against the current category and trade assignments while holding the card lock used for publication. If a rectification changed the category before the lock was taken, the action MUST answer `400` with "Cambió la categoría de este negocio. Revisa los giros y vuelve a aprobar." If another publication dropped a legacy trade from a different category and the card has since returned to review, a submission that still names that trade gets `400` with "Elige giros de la categoría de este negocio". In both cases the form shows the current options and keeps the submitted choices it still offers. The card stays in review and its trades and link do not change.
+
 A rejection MUST answer with a `303` to `/admin/registros/<id>/rechazado`, with `Cache-Control: no-store`, so reloading it never rejects again. That screen reads the stored reason, never one an address carries, and exists only for a rejected card with a reason that the user may review: for any other, it MUST send the admin back to the detail, with nothing of the card in that answer. An approval answers as "The management link is shown only in the answer to the approval (v2)" says.
 
-The approval form MUST offer every trade of the catalogue in the catalogue's order, as checkboxes inside labels at least 44px tall, in a list that scrolls by itself; it opens with the trades the card already has ticked and with its origin chosen, so publishing an unpublished card again changes neither unnoticed. Only when the card's zone is not a catalogue zone it MUST show the free text the business wrote, as "El negocio escribió su colonia como "Otra": <texto>", and a list of every zone of the card's locality by the names the public pages show them with ("A zone whose name repeats in its locality is shown with its settlement type (v2)" in `public-directory`), headed "Elige la colonia", in alphabetical order. The hidden zones are in that list too, each marked after its name as "<nombre> (oculta)": the registration no longer offers a hidden zone, so a business that typed its name arrived as "Otra", and the admin gives it the zone that really applies ("The admin can hide and rename the zones of a locality (v2)"). A trade that is not of the catalogue is refused like too many trades, with "Elige máximo 3 giros", and a zone that is not one of the locality's with "Elige la colonia de este negocio"; an origin that is not `seeded` is `organic`. The chosen zone replaces only the missing catalogue zone: the free text the business wrote is kept, as everything it captured is. Approving writes no entry of the audit log.
+The approval form MUST offer the trades of the card's category, in the catalogue's order, as checkboxes inside labels at least 44px tall; a category without trades ("Otro") offers none, and the form says "Esta categoría no tiene giros; se publica sin giros." It opens with the trades the card already has ticked and with its origin chosen, so publishing an unpublished card again changes neither unnoticed. A trade the card already has from another category, assigned before trades had a category or before its category changed, is listed after them, ticked and marked "(de otra categoría)", so the admin sees it and may keep it or untick it; it is the only trade of another category the form offers and the server accepts. Only when the card's zone is not a catalogue zone it MUST show the free text the business wrote, as "El negocio escribió su colonia como "Otra": <texto>", and a list of every zone of the card's locality by the names the public pages show them with ("A zone whose name repeats in its locality is shown with its settlement type (v2)" in `public-directory`), headed "Elige la colonia", in alphabetical order. The hidden zones are in that list too, each marked after its name as "<nombre> (oculta)": the registration no longer offers a hidden zone, so a business that typed its name arrived as "Otra", and the admin gives it the zone that really applies ("The admin can hide and rename the zones of a locality (v2)"). A trade that is not of the catalogue is refused like too many trades, with "Elige máximo 3 giros"; a trade of another category that the card did not already have is refused with "Elige giros de la categoría de este negocio", and nothing is published; and a zone that is not one of the locality's with "Elige la colonia de este negocio"; an origin that is not `seeded` is `organic`. The chosen zone replaces only the missing catalogue zone: the free text the business wrote is kept, as everything it captured is. Approving writes no entry of the audit log.
 
 The rejection form MUST have no `maxlength`: a browser cuts a pasted text at it without saying so, and the reason travels whole to the business. Its 500 characters are counted as a person sees them written (a letter with its accent, or an emoji, is one); the spaces around the reason are dropped, a line break counts as one character and a NUL is dropped. In the same transaction as the rejection, the audit log MUST get its entry ("The destructive actions of the admin write to the audit log with the Access identity (v2)"): the Access email in lowercase, the locality, the card's identifier, `reject` and `in_review`, and nothing of the card's data.
 
@@ -1752,6 +1756,8 @@ The transaction that publishes the card MUST issue its management link, after th
 The notice MUST carry the card's public address and its management link, both absolute from the environment's public origin, as the message of "Avisarle por WhatsApp", the only link of the panel that ever carries a token. Right before that button the screen MUST say, literally, "Mándale el mensaje ahora: este enlace solo se ve aquí.", so the admin does not leave without sending it; it also says "Listo. El cambio puede tardar hasta un minuto en verse en el sitio." and offers "Volver a la cola". A deployed environment without a public origin publishes the card all the same, and the screen MUST say, instead of the button and its line, "No se pudo armar el link de la ficha porque falta configurar la dirección pública del sitio. El negocio ya quedó publicado; avísale cuando esté configurada."; the admin then sends a new link once the origin is set.
 
 Approving an unpublished card publishes it again and MUST issue it a new link that replaces the one it had: the panel cannot show the earlier one, and a notice without a link would leave the owner without one. The earlier link opened nothing while the card was unpublished, and it opens nothing afterwards.
+
+After a successful approval or link regeneration, the response MUST render the confirmation and its link from the action result without reading panel navigation data. The header offers "Salir" and the approval confirmation also offers "Volver a la cola".
 
 #### Scenario: the link is shown once
 
@@ -1905,9 +1911,9 @@ Added in v2 — source: backlog of epic F, story F3 (EMR-48); ADR 0010, ADR 0021
 
 ### Requirement: Users and role bundles are managed inside the panel (v2)
 
-Added in v2 — source: ADR 0021; decision of the product owner, 2026-10-19 (EMR-72).
+Added in v2 — source: ADR 0021; decision of the product owner, 2026-10-19 (EMR-72). Amended on 2026-12-10 by decision of the product owner (redesign): adding a user also chooses its role, in the same step and the same transaction; until then the user was created without a role and the role was assigned from its own page.
 
-`/admin/usuarios` MUST require global `users.manage`, list panel users, active and inactive, and offer their creation by email and name. The email is trimmed, lowercased, unique and valid; the name is nonblank. The server refuses emails longer than 254 characters and names longer than 120, with Spanish errors next to the fields and the submitted values in that response. Adding a user MUST say "Además agrega su correo a la política de Access para que pueda entrar. Después de crearlo, asígnale un rol." Creating a database user does not change the Access policy or send an invitation.
+`/admin/usuarios` MUST require global `users.manage`, list panel users, active and inactive, and offer their creation by email, name and role. The email is trimmed, lowercased, unique and valid; the name is nonblank. The server refuses emails longer than 254 characters and names longer than 120, with Spanish errors next to the fields and the submitted values in that response. The role is a required select, "Rol", whose first option, "Elige un rol", is none. It offers each global role once, by its name, and each locality role once for each municipality of the catalogue, active or inactive, as "<rol> · <municipio>". It sends the role and, for a locality role, the municipality. No role chosen, a role that does not exist, or a municipality that is not of the catalogue is refused next to the select with "Elige un rol". The user and its first assignment MUST be written in one transaction, under the rules of the assignments below, so a refusal creates neither. Adding a user MUST say "Además agrega su correo a la política de Access para que pueda entrar." Creating a database user does not change the Access policy or send an invitation.
 
 `/admin/usuarios/<uuid>` MUST require the same global permission and offer deactivation, reactivation and role assignment. Deactivation takes away every permission immediately and preserves assignments for reactivation. A global role takes no municipality; a locality role needs a municipality from the catalogue, active or inactive, and grants permissions there alone. An assignment already held in that place is refused. Each assigned role links to `/admin/usuarios/<uuid>/roles/<assignment>` to confirm its removal; the removal MUST touch only that user's addressed assignment. The last active user assigned `super_admin` MUST NOT be deactivated or lose that assignment: both writes serialize in one transaction and condition the mutation on another active super admin remaining, including when two requests compete. The refusal is status `409` and says "Debe quedar al menos un super admin activo. Activa a otra persona con ese rol antes de hacer este cambio."
 
@@ -1940,3 +1946,356 @@ An active panel user with at least one role assignment whose permissions reach n
 
 - **WHEN** an active user assigned only `audit_log.view` in A opens `/admin`
 - **THEN** it answers `200` with the home and a link to "Ver la bitácora", whose rows are only those of A, with no queue, cards or users/roles links
+
+### Requirement: The panel header names the sections a user may open, with the count of what waits (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); ADR 0021. It amends three things:
+
+- "The panel home opens the sections a user may use (v2)": its "Usuarios", "Roles" and "Tareas" go into the navigation as "Equipo y ajustes".
+- "The admin can hide and rename the zones of a locality (v2)": the queue's link "Administrar colonias" is replaced by the navigation's "Colonias".
+- "The panel shows the audit log, read-only (v2)": the queue's link "Ver la bitácora" is replaced by the navigation's "Bitácora".
+
+The panel home keeps its own links for a user with no section of the queue. "Salir" keeps the rules of "The admin panel is protected by Cloudflare Access with one-time email codes (v2)".
+
+Every screen of the panel MUST show the panel's header: the logo with the word "Panel", linked to `/admin`, and a `nav` that offers, in this order, each entry only to a user who may open it, by the same rules its screen applies:
+
+- **"Por revisar"**, to `/admin`, for a user who holds `businesses.review`, `edits.review` or `reports.manage` in some locality. While something waits, the entry is followed by its count: the number of rows the queue shows that user, which are the cards in review, the pending edits and the businesses with unattended reports of the sections and localities they may see. It is written as the number, with " pendiente" or " pendientes" for screen readers, and absent at zero. The count is read through the fresh connection, by the queue's own queries and scope (`panelScope`), never a second copy of them.
+- **"Negocios"**, to `/admin/negocios`, for any card permission in some locality.
+- **"Colonias"**, to `/admin/colonias`, for `zones.manage` in some locality.
+- **"Bitácora"**, to `/admin/bitacora`, for `audit_log.view` in some locality.
+- **"Equipo y ajustes"**, to the first screen the user may open of `/admin/usuarios` (global `users.manage`), `/admin/roles` (global `roles.manage`) and `/admin/tareas` (global `tasks.run`, only where `ENVIRONMENT` is `local` or `dev`).
+- **"Salir"**, always.
+
+The entry of the current section MUST carry `aria-current="page"`:
+
+- "Por revisar" on `/admin`, on the details of pending edits and on the detail of a card in review (`/admin/registros/<id>`), which is reached from the queue (amended for the redesign, EMR-TBD);
+- "Negocios" on `/admin/negocios`, on the detail of a card that is published, rejected or unpublished, on the other screens under `/admin/registros`, and on `/admin/borrado`;
+- "Colonias", "Bitácora" and "Equipo y ajustes" on their screens and the screens under them.
+
+Every entry is a link of at least 44px. Below 600px wide, the navigation is one row that scrolls sideways inside itself, while the page never does. It needs no JavaScript.
+
+#### Scenario: a reviewer of one municipality
+
+- **WHEN** a user who only holds `businesses.review` in A opens `/admin` with two cards of A in review
+- **THEN** the navigation shows "Por revisar" with "2", "Negocios" and "Salir", and nothing else
+
+#### Scenario: a super admin on stage
+
+- **WHEN** a super admin opens the panel on `stage`
+- **THEN** the navigation shows every entry, and "Equipo y ajustes" leads to `/admin/usuarios`, while its tabs offer no "Tareas programadas"
+
+#### Scenario: nothing waits
+
+- **WHEN** nothing the user may review waits
+- **THEN** "Por revisar" shows no count
+
+#### Scenario: the current section
+
+- **WHEN** the admin opens the detail of a card in review from the queue
+- **THEN** "Por revisar" carries `aria-current="page"` and "Negocios" does not
+
+#### Scenario: the current section on a card already decided
+
+- **WHEN** the admin opens the detail of a published, rejected or unpublished card
+- **THEN** "Negocios" carries `aria-current="page"` and "Por revisar" does not
+
+### Requirement: "Equipo y ajustes" groups the users, the roles and the tasks as tabs over their own addresses (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends "Users and role bundles are managed inside the panel (v2)" and `deployment`, "Manual scheduled tasks exist only in the local and dev panel (v2)", on how their screens are headed and laid out. Their addresses, permissions, answers, forms and actions do not change.
+
+The screens `/admin/usuarios`, `/admin/usuarios/<uuid>` and the screens under it, `/admin/roles`, `/admin/roles/<id>` and `/admin/tareas` MUST be headed "Equipo y ajustes" as their only `h1`. Under it, a `nav` of tabs offers "Usuarios" (`/admin/usuarios`), "Roles y permisos" (`/admin/roles`) and "Tareas programadas" (`/admin/tareas`), each only to a user who may open its screen, by that screen's own rule. The tab of the current screen carries `aria-current="page"`, and a screen under a tab marks that tab. The tabs are links of at least 44px and need no JavaScript.
+
+**"Usuarios".** Under the `h2` "Quiénes entran al panel", each user is a row with:
+
+- their initials, which are decorative;
+- their name and their email;
+- the badge "Activo" or "Inactivo", in words;
+- the link "Administrar", to `/admin/usuarios/<uuid>`.
+
+The form "Agregar a alguien" follows it, with the email, the name and the role ("Users and role bundles are managed inside the panel (v2)").
+
+**"Roles y permisos".** Under the `h2` "Roles", each role is a row with its name, its scope ("Por municipio" or "Global") and the link "Editar". The system role has no "Editar". It reads "Global · rol del sistema, no se puede cambiar", and offers a disclosure, the browser's own `details`, "Ver sus <n> permisos", with the description of each permission and "Tiene todos los permisos, incluidos los que se agreguen después."
+
+The form "Crear un rol", and the form of `/admin/roles/<id>`, ask for:
+
+- "Nombre del rol" and "Descripción (opcional)";
+- "Alcance", as two option cards: "Por municipio", "Solo ve y cambia lo de su ciudad.", and "Global", "Todas las ciudades y el equipo.";
+- the permissions, as checkboxes in three groups:
+  - "Registros y fichas": `businesses.review`, `businesses.edit`, `edits.review`, `reports.manage`, `links.manage`, `businesses.unpublish` and `businesses.delete`;
+  - "Colonias y ciudades": `zones.manage` and `localities.manage`;
+  - "Equipo y sistema": `audit_log.view`, `users.manage`, `roles.manage` and `tasks.run`.
+
+Each permission is shown by its description. `localities.manage`, `users.manage`, `roles.manage` and `tasks.run` carry the badge "Solo global", because they act only through a global assignment. `businesses.delete` carries "Irreversible". The group of each permission is declared next to `PERMISSIONS`, in one place, and a test fails when a permission has no group. A role already assigned shows, by its scope, "Ya asignado, un rol no puede cambiar de alcance."
+
+**"Tareas programadas".** The screen of `deployment`, "Manual scheduled tasks exist only in the local and dev panel (v2)", under the `h2` "Correr una tarea a mano". It carries the badge "Solo en local y dev" and the line "Elige la fecha y hora que quieras probar; la tarea corre como si ya fuera ese momento."
+
+#### Scenario: the tabs of a user manager
+
+- **WHEN** a user who holds only global `users.manage` opens `/admin/usuarios`
+- **THEN** they see "Equipo y ajustes" with the one tab "Usuarios", marked as current, and the list and the form of the users
+
+#### Scenario: the system role
+
+- **WHEN** a super admin opens "Roles y permisos"
+- **THEN** "Super admin" has no "Editar", and its disclosure lists its 13 permissions and "Tiene todos los permisos, incluidos los que se agreguen después."
+
+#### Scenario: the groups of the permissions
+
+- **WHEN** the form "Crear un rol" is opened
+- **THEN** the 13 permissions are in the three groups, "Solo global" marks the four global ones and "Irreversible" marks "Borrar fichas de forma definitiva"
+
+#### Scenario: a user added with a role
+
+- **WHEN** a user manager adds "persona@ejemplo.test" with the role "Admin de ciudad · Tizayuca"
+- **THEN** the user is created with that assignment in one step, and the screen says "Listo. Se guardó el cambio."
+
+#### Scenario: a user added without a role
+
+- **WHEN** the form is sent with "Elige un rol"
+- **THEN** no user is created, and the select says "Elige un rol" with the email and the name still written
+
+### Requirement: The queue opens with a summary of what waits and how much is late (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends four requirements:
+
+- "Review queue with the pending registrations, oldest first": the queue's `h1` becomes "Por revisar", its list of pending items is headed "Pendientes", and its empty state is "Todo al día".
+- "Visible indicator for registrations waiting more than 48 hours": the overdue count is written on the summary's cards.
+- "The queue has a visible entry to the listing, and the listing returns to the queue": unchanged; the entry stays.
+- "The queue tells which businesses have unattended reports": its section stays, under the list.
+
+The order of the queue, its clocks, its labels ("Alta nueva", "Edición", "Reenvío", "Ya estaba publicada, la despublicaste", "Lleva más de 48 horas") and its permissions do not change.
+
+The queue MUST show, in this order:
+
+1. **Its heading**: the `h1` "Por revisar", the line "Lo más antiguo va primero. La meta es no pasar de 48 horas." and the link "Ver todos los negocios".
+2. **A summary of three cards**, each shown only to a user who may see its section:
+   - "Registros nuevos": the cards in review;
+   - "Cambios de dueños": the pending edits the queue lists;
+   - "Reportes de vecinos": the businesses with unattended reports.
+
+   Each card says its number and, below it, "Al día" when nothing of it has waited more than 48 hours, or "1 lleva más de 48 horas" or "<n> llevan más de 48 horas". A registration and an edit count by the clock of the queue. A reported business counts by its oldest unattended report. A card with something late has a wine border besides its text.
+
+3. **"Pendientes"**, an `h2` over the rows of the queue, oldest first. Each row shows:
+   - the business's initials, which are decorative;
+   - its name;
+   - its category, its zone and its wait, joined by " · ";
+   - its label, and "Lleva más de 48 horas" when it applies;
+   - the primary button "Revisar".
+4. **"Negocios reportados"**, as before.
+
+When nothing waits, the summary and the lists give way to an empty state headed "Todo al día", with "No hay registros esperando."
+
+#### Scenario: a late registration
+
+- **WHEN** a reviewer opens the queue with one registration of 50 hours and no edits or reports
+- **THEN** "Registros nuevos" says "1" and "1 lleva más de 48 horas" with a wine border, the other two cards say "0" and "Al día", and the row has "Alta nueva", "Lleva más de 48 horas" and "Revisar"
+
+#### Scenario: a user who only attends reports
+
+- **WHEN** a user who only holds `reports.manage` opens the queue
+- **THEN** the summary shows only "Reportes de vecinos"
+
+#### Scenario: nothing waits
+
+- **WHEN** the queue is empty for the user
+- **THEN** they see "Todo al día" and "No hay registros esperando."
+
+### Requirement: "Todos los negocios" counts each status in its filters and shows its rows as a table (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends four requirements:
+
+- "The listing is filtered by status without leaving the view": its options carry their counts.
+- "'Todos los negocios' view with the status in sight and an entry to the detail": its rows become the rows of a table, and "Ver detalle" becomes "Ver".
+- "The panel is operated from the phone and without unnecessary client JavaScript": on a phone the table scrolls inside its box, and its scenario "the listing is also operated on the phone" reads that way.
+- "The listing searches by name or WhatsApp (v2)": unchanged; its search box leads the screen.
+
+Its order, its pagination, its search and its query do not change.
+
+The screen MUST show, in this order:
+
+- the `h1` "Todos los negocios";
+- the search box "Buscar por nombre o WhatsApp";
+- the status filters "Todos", "En revisión", "Publicados" and "Rechazados", each followed by its count within the search and the locality filter applied;
+- the line "<n> negocios en esta lista", or "1 negocio en esta lista", inside `role="status"`;
+- a table with the columns:
+  - "Negocio": the name, and under it the zone;
+  - "Se registró": the day in full, in the locality's time zone;
+  - "Estado": the badge "En revisión", "Publicado" or "Rechazado", in words, with "Ya estaba publicada, la despublicaste" when it applies;
+  - "Acción": the link "Ver", whose accessible name is "Ver detalle de <nombre del negocio>", to the card's detail.
+
+On a phone, the table scrolls sideways inside its own box, the column "Negocio" stays readable, and the page itself never scrolls sideways.
+
+#### Scenario: the counts
+
+- **WHEN** the admin opens the list with 12 published, 1 in review and 1 rejected cards
+- **THEN** the filters read "Todos 14", "En revisión 1", "Publicados 12" and "Rechazados 1", and the line says "14 negocios en esta lista"
+
+#### Scenario: the table on a phone
+
+- **WHEN** the list is opened at 390px
+- **THEN** the table scrolls inside its box, the page has no horizontal scroll, and every "Ver" is at least 44px
+
+### Requirement: The detail separates what the public sees from what only the panel sees, and groups its actions by the card's status (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends several requirements on how the detail is laid out:
+
+- "Registration detail with all the captured data, only inside the panel";
+- "The detail offers the actions that correspond to the status, with the context in sight";
+- "Approving and rejecting are forms of the detail, and their action checks everything again (v2)";
+- "Unpublishing, a new link and the permanent deletion are forms of the detail, and their actions check everything again (v2)";
+- "The admin can edit any card to serve the rectification right (v2)";
+- "The admin can send the business a copy of its data by WhatsApp (v2)".
+
+What each action checks, posts and answers does not change, and neither do the permissions that show it.
+
+The detail of a card MUST show, in this order:
+
+1. **A way back.** "Volver a la cola" for a card in review, and "Volver a todos los negocios" for any other. The panel's referrer policy sends no path, so the status decides, not where the admin came from.
+2. **Its header.** The initials (decorative); the name as the only `h1`, with the status badge in words; and the line "<categoría> · <origen>", the origin as "Se registró solo" or "Lo sembramos nosotros".
+3. **"Lo que verá el público"**: every field the business captured, the postal code included, each by its label. A field left empty says "No capturado", in italics.
+4. **"Solo para el panel"**: the dates, the consent record, the previous rejection, the unpublishing trace, the reports and the audit log of the card, as their requirements give them. A wait of more than 48 hours, and a consent record without a version ("versión no registrada"), are shown in the error colour and say so in words, never by colour alone.
+5. **The actions of its status**, each a card with its heading, and each only for who holds its permission:
+   - **In review**: "Aprobar y publicar", with its trades as option rows of 1 to 3, its zone when it has to be chosen, its origin as two option rows, and its primary button; then "Rechazar", with its reason and the danger button "Rechazar registro".
+   - **Published**: "Enlace de gestión", with its line and "Generar un enlace nuevo"; then "Despublicar", with its reason and "Despublicar ficha".
+   - **Rejected**: a notice with "Si el dueño corrige y vuelve a enviar, regresa a la cola. Si no, sus datos se borran solos el <fecha>.". The date is the local day of the rejection plus 90 days, written in full in the locality's time zone: the day whose 03:00 run purges it (`data-model`, "Rejected registrations are permanently deleted after 90 days").
+   - **Any status**: "Contacto y edición", with "Escribirle por WhatsApp", "Editar ficha" and "Mandarle copia de sus datos por WhatsApp"; then "Acción irreversible", set apart by a stronger border and its heading, with "Borrar definitivamente".
+
+From a desktop width the data and the actions are two columns. On a phone they stack in the order above.
+
+#### Scenario: a card in review
+
+- **WHEN** a reviewer opens the detail of a card of "Belleza" in review whose consent has no version
+- **THEN** they see "Volver a la cola", the name with "En revisión", "Belleza · Se registró solo", "Lo que verá el público" with "No capturado" in its empty fields, "Solo para el panel" with the consent marked in words, and "Aprobar y publicar", whose trades are "Estética", "Barbería", "Uñas" and "Maquillaje" alone
+
+#### Scenario: a trade of another category posted by hand
+
+- **WHEN** an approval of a card of "Belleza" is posted with "Plomería", which the card did not have
+- **THEN** nothing is published, and the form says "Elige giros de la categoría de este negocio"
+
+#### Scenario: a rejected card
+
+- **WHEN** the admin opens the detail of a card of Tizayuca rejected on 27 November 2026
+- **THEN** it says "Volver a todos los negocios" and "Si el dueño corrige y vuelve a enviar, regresa a la cola. Si no, sus datos se borran solos el 25 de febrero de 2027."
+
+### Requirement: The permanent deletion names the card, and its button waits for the word only where JavaScript runs (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `base-layout`, "Each page carries only the scripts it names, and each script only adds to what works without it (v2)". It amends two requirements on texts and on the button:
+
+- "Permanent deletion is confirmed in two steps, by typing a word";
+- "Unpublishing, a new link and the permanent deletion are forms of the detail, and their actions check everything again (v2)".
+
+The two steps, the server's check of the word and every answer of the deletion do not change.
+
+**The confirmation.** `/admin/registros/<id>/borrar` MUST show, in this order:
+
+- a warning icon in a light red circle, which is decorative;
+- the `h1` "¿Borrar «<nombre del negocio>» para siempre?";
+- "Se borran su registro, sus giros y sus reportes. No hay papelera y no se puede deshacer.";
+- a notice "Antes de borrar", with "Confirma por WhatsApp, desde el número con el que se registró, que quien lo pide es el dueño. Tienes 20 días hábiles para contestarle.";
+- the field "Para confirmar, escribe BORRAR";
+- two buttons of the same size: "Mejor no, regresar", secondary, back to the detail, and "Sí, borrar para siempre", in the danger colour.
+
+The page MUST send the button "Sí, borrar para siempre" enabled. The page's processed script disables it when it runs, and enables it only while the field, trimmed and ignoring case, says `BORRAR`, the rule the server applies. Without JavaScript the button stays enabled. Either way the server checks the word, and a word that is not `BORRAR` answers as before, with "Para borrar, escribe BORRAR en el campo." next to the field.
+
+**The screen it lands on.** `/admin/borrado` MUST show:
+
+- the `h1` "Listo, se borró para siempre";
+- "El cambio puede tardar hasta un minuto en verse en el sitio.";
+- "Volver a todos los negocios", to `/admin/negocios`;
+- "Ver la bitácora", only to a user who holds `audit_log.view` in some locality.
+
+These replace "Ya se borró para siempre." and "Volver a la cola". With `?foto=pendiente` its texts stay those of the photo that may still be cached. It still carries nothing of the deleted card.
+
+#### Scenario: the button without JavaScript
+
+- **WHEN** the admin opens the confirmation with JavaScript disabled, types "borra" and sends
+- **THEN** the button was enabled, nothing is deleted, and the answer says "Para borrar, escribe BORRAR en el campo."
+
+#### Scenario: the button with JavaScript
+
+- **WHEN** the admin opens the confirmation with JavaScript on
+- **THEN** "Sí, borrar para siempre" is disabled until the field says " borrar " or "BORRAR", and enabled then
+
+#### Scenario: after deleting
+
+- **WHEN** a user who holds `businesses.delete` but not `audit_log.view` deletes a card
+- **THEN** `/admin/borrado` shows "Listo, se borró para siempre", the line on the minute and "Volver a todos los negocios", without "Ver la bitácora" or anything of the card
+
+### Requirement: The zones are searched on the server and listed as a table (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `base-layout`, "Each page carries only the scripts it names, and each script only adds to what works without it (v2)". It amends "The admin can hide and rename the zones of a locality (v2)", on how the screen is laid out and on its query, which may also carry `q`. It also amends "The admin can add a zone to a locality (v2)", on where its form sits. Hiding, showing, renaming and adding do not change.
+
+**The screen.** `/admin/colonias` MUST show:
+
+- under its `h1` "Colonias de <municipio>", the line "Son las que aparecen en el registro. Una colonia oculta deja de ofrecerse, pero sus negocios no cambian.";
+- a search box "Buscar colonia", a GET form to the screen itself, which keeps `localidad`;
+- the count of the zones listed, inside `role="status"`;
+- a table with the columns:
+  - "Colonia": the name as shown, with its type, its postal code and its slug below it, as before;
+  - "En el registro": "Visible" or "Oculta", in words;
+  - "Acciones": the disclosure "Renombrar", which holds the rename form, and "Ocultar" or "Mostrar".
+
+Beside the table on a desktop, and after it on a phone, sits the card "Agregar colonia", with its form and the help "Escríbela como la conocen los vecinos. Si alguien registró «Mi colonia no aparece», aquí la das de alta."
+
+**The search.** It MUST narrow the zones on the server to those whose name as shown contains every word typed, ignoring case, accents and punctuation. It is read from the first `q` only, cut to 80 characters, with an empty `q` as no search. With a search applied, the count is of the zones found, with "No encontramos colonias con esa búsqueda." when there are none, and "Quitar la búsqueda" returns to the full list. The screen's processed script MAY narrow the rows as the admin types while the page has the full list. When the server has filtered the list, the admin submits the form again to replace or clear the query. A form of a row still answers with a `303` to the screen of its locality, as before, without the search.
+
+#### Scenario: a search without JavaScript
+
+- **WHEN** the admin searches "heroes" with JavaScript disabled
+- **THEN** the screen answers `?localidad=<código>&q=heroes` with the zones whose names contain "Héroes", and the count of them
+
+#### Scenario: a search with JavaScript
+
+- **WHEN** the admin types in "Buscar colonia" with JavaScript on and no submitted search applied
+- **THEN** the rows narrow as they type, and the count follows them
+
+#### Scenario: changing a submitted search
+
+- **WHEN** the admin replaces or clears a submitted query and taps "Buscar"
+- **THEN** the server searches the full locality list with the new query, or shows all its zones for an empty query
+
+### Requirement: The audit log reads as a list of what happened, and still shows nothing of a card (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign). It amends "The panel shows the audit log, read-only (v2)" on how its rows are laid out, and adds its empty state. What a row may show does not change.
+
+`/admin/bitacora` MUST show, under its `h1` "Bitácora", the line "Quién hizo qué en el panel y cuándo. Lo más reciente va arriba." Its entries are a list, newest first. Each entry shows:
+
+- the icon of its action, which is decorative;
+- the actor and the action, as "<actor> · <acción>";
+- the card, by its identifier as a link or as text, by the existing rule, or "Ficha borrada";
+- the previous status;
+- the date and time.
+
+The redesign wrote each entry as "<quién> <acción> <negocio>", with the reason in quotes, and listed approvals. None of that is adopted: the log holds no name and no reason ("The audit log records the destructive actions of the admin (v2)" in `data-model`), and it records no approval.
+
+When the user may see no entry, the screen MUST show an empty state headed "Todavía no hay movimientos", with "Aquí aparecerá cada rechazo, despublicación, borrado definitivo, cambio de datos de contacto y purga." It adds the link "Ir a lo que está por revisar", to `/admin`, only for a user with a section of the queue.
+
+#### Scenario: an entry
+
+- **WHEN** the admin opens the log after rejecting a card
+- **THEN** the entry shows the icon, "admin@enmirumbo.test · Rechazo", the card's identifier, "En revisión" and the time, and neither the name nor the reason
+
+#### Scenario: no entry
+
+- **WHEN** a user opens the log with no entry in their localities
+- **THEN** they see "Todavía no hay movimientos" and its line, and the link only if they may open the queue
+
+### Requirement: The rectification form keeps the edit form's blocks and says what is logged (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `business-registration`, "The edit page shows the card's photo, and its form keeps the registration's fields in four blocks (v2)". It amends "The admin can edit any card to serve the rectification right (v2)" on how its page is laid out. Its fields, rules, permission and save do not change.
+
+`/admin/registros/<id>/editar` MUST show, in this order:
+
+- "Volver al detalle";
+- the `h1` "Editar ficha";
+- the note "Lo que guardes aquí cambia la ficha al momento. Los cambios de datos de contacto quedan en la bitácora.";
+- the warning of a waiting owner edit, when there is one;
+- the registration's form in the four blocks of the edit form, "Lo básico", "Dónde está", "Detalles" and "Foto", with the category as option cards;
+- "Guardar cambios", and the link "Cancelar" back to the detail.
+
+The block "Foto" shows the card's photo through `panelPhoto`, whatever its status, or its initials with "Ahora no tiene foto", then the photo field and its removal. An answer with field errors opens with the error summary of `base-layout`, headed "Revisa 1 dato para guardar los cambios" or "Revisa <n> datos para guardar los cambios".
+
+#### Scenario: the rectification page
+
+- **WHEN** an editor opens the rectification of a published card without a photo
+- **THEN** they see "Volver al detalle", "Editar ficha", the note on what is logged, the four blocks, the initials with "Ahora no tiene foto", "Guardar cambios" and "Cancelar"

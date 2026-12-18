@@ -36,6 +36,13 @@
 // "Referrer" in "The measurement carries no personal data or text typed by
 // people": the policy lives in the trunk of each group).
 //
+// The panel's pages get the panel's header (the logo with its "PANEL" tag);
+// a page that shows the panel's sections passes its
+// src/components/admin/PanelNavigation.astro in the `panel-navigation` slot,
+// which the header carries. The panel has no footer (redesign, decision of
+// the product owner, 2026-12-10), and its screens take the content width,
+// since its lists are tables and its detail two columns.
+//
 // Measurement: a page may tag its view with one of ANALYTICS_TAGS
 // (`analyticsTag`), which the Umami script carries as `data-tag`; with the
 // measurement off there is no script, so no tag either.
@@ -54,6 +61,10 @@ import { shareImage, type ShareImage } from "../lib/share-image.ts";
 import { documentTitle, SITE_NAME, siteDescription } from "../lib/site.ts";
 import { absoluteUrl } from "../lib/site-url.ts";
 import "../styles/global.css";
+// The text font, the same file global.css declares (Vite emits it once, under
+// /_astro/): preloaded so the browser asks for it with the stylesheet instead
+// of after reading it. The title font is used less, so it is not preloaded.
+import textFontUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 
 interface Props {
   /** The page's own title; the document shows it as "<title> — enmirumbo". */
@@ -76,7 +87,20 @@ interface Props {
    * locality's: a card's photo.
    */
   image?: ShareImage | undefined;
+  /**
+   * How wide the page's body is: `narrow` (the default, a reading column),
+   * `content` (the design's 1120px content width) or `bleed` (the whole width,
+   * for a page whose bands run edge to edge and which draws its own content
+   * container).
+   */
+  width?: "narrow" | "content" | "bleed" | undefined;
 }
+
+const MAIN_WIDTHS = {
+  narrow: "mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-8 sm:px-6",
+  content: "mx-auto flex w-full max-w-content flex-1 flex-col px-4 py-8 sm:px-6",
+  bleed: "flex w-full flex-1 flex-col",
+} as const;
 
 const {
   title,
@@ -86,11 +110,12 @@ const {
   analyticsTag,
   showLegalLinks: showLegalLinksProp = true,
   image: ownImage,
+  width = "narrow",
 } = Astro.props;
 // The panel and the edit mode: never indexed nor followed, and no path leaves
 // as a referrer.
-const closed =
-  isAdminRequest(Astro.url, Astro.routePattern) || isEditModeRequest(Astro.url, Astro.routePattern);
+const admin = isAdminRequest(Astro.url, Astro.routePattern);
+const closed = admin || isEditModeRequest(Astro.url, Astro.routePattern);
 const noindex = noindexProp || closed;
 const locality = Astro.locals.locality;
 const pageTitle = documentTitle(title, locality);
@@ -109,6 +134,7 @@ const deploy = readDeployInfo(env);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {/* Only the explicit tel: links call; numbers in the text stay text. */}
     <meta name="format-detection" content="telephone=no" />
+    <link rel="preload" href={textFontUrl} as="font" type="font/woff2" crossorigin="anonymous" />
     <title>{pageTitle}</title>
     {metaDescription && <meta name="description" content={metaDescription} />}
     {noindex && <meta name="robots" content={closed ? "noindex, nofollow" : "noindex, follow"} />}
@@ -142,10 +168,14 @@ const deploy = readDeployInfo(env);
     <slot name="head" />
   </head>
   <body class="flex min-h-dvh flex-col bg-background font-sans text-ink">
-    <SiteHeader locality={locality} />
-    <main class="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-8 sm:px-6">
+    <SiteHeader locality={locality} panel={admin}>
+      <slot name="panel-navigation" />
+    </SiteHeader>
+    <main class={MAIN_WIDTHS[admin ? "content" : width]}>
       <slot />
     </main>
-    <SiteFooter locality={locality} deploy={deploy} showLegalLinks={showLegalLinksProp} />
+    {!admin && (
+      <SiteFooter locality={locality} deploy={deploy} showLegalLinks={showLegalLinksProp} />
+    )}
   </body>
 </html>

@@ -15,8 +15,21 @@ import type { StatusFilter } from "./paths.ts";
 // The queue ("Review queue with the pending registrations, oldest first",
 // "Visible indicator for registrations waiting more than 48 hours", "The
 // queue tells which businesses have unattended reports").
-export const QUEUE_HEADING = "Registros por revisar";
-export const QUEUE_EMPTY = "No hay registros esperando. Todo al día.";
+export const QUEUE_HEADING = "Por revisar";
+export const QUEUE_INTRO = "Lo más antiguo va primero. La meta es no pasar de 48 horas.";
+export const QUEUE_EMPTY_HEADING = "Todo al día";
+export const QUEUE_EMPTY = "No hay registros esperando.";
+export const PENDING_HEADING = "Pendientes";
+/** The cards of the queue's summary (admin-review, "The queue opens with a summary of what waits and how much is late (v2)"). */
+export const SUMMARY_REGISTRATIONS = "Registros nuevos";
+export const SUMMARY_EDITS = "Cambios de dueños";
+export const SUMMARY_REPORTS = "Reportes de vecinos";
+export const SUMMARY_ON_TIME = "Al día";
+
+/** "1 lleva más de 48 horas" / "<n> llevan más de 48 horas", below a card of the summary. */
+export function lateCountText(count: number): string {
+  return count === 1 ? "1 lleva más de 48 horas" : `${count} llevan más de 48 horas`;
+}
 export const NEW_REGISTRATION_TAG = "Alta nueva";
 export const EDIT_TAG = "Edición";
 export const UNPUBLISHED_TAG = "Ya estaba publicada, la despublicaste";
@@ -25,13 +38,6 @@ export const REVIEW_LINK = "Revisar";
 export const SEE_ALL_BUSINESSES = "Ver todos los negocios";
 export const REPORTED_HEADING = "Negocios reportados";
 export const SEE_REPORTS = "Ver reportes";
-
-/** How many rows of the queue wait past the goal (the prototype's copy). */
-export function overdueCountText(count: number): string {
-  return count === 1
-    ? "1 registro lleva más de 48 horas esperando."
-    : `${count} registros llevan más de 48 horas esperando.`;
-}
 
 /** "1 negocio tiene reportes sin atender." / "<n> negocios tienen reportes sin atender." */
 export function reportedCountText(count: number): string {
@@ -52,8 +58,22 @@ export function pendingReportsText(count: number): string {
 // the listing returns to the queue", "The listing searches by name or
 // WhatsApp (v2)").
 export const BUSINESSES_HEADING = "Todos los negocios";
-export const SEE_DETAIL = "Ver detalle";
+export const SEE_DETAIL = "Ver";
 export const BACK_TO_QUEUE = "Volver a la cola";
+export const BACK_TO_LIST = "Volver a todos los negocios";
+
+/** The accessible name of a row's "Ver": "Ver detalle de <nombre del negocio>". */
+export function seeDetailLabel(name: string): string {
+  return `Ver detalle de ${name}`;
+}
+
+/** The columns of the table of "Todos los negocios". */
+export const LIST_COLUMNS = {
+  business: "Negocio",
+  registered: "Se registró",
+  status: "Estado",
+  action: "Acción",
+} as const;
 export const FILTER_BY_STATUS = "Filtrar por estado";
 export const LIST_EMPTY = "Todavía no hay negocios registrados.";
 export const FILTER_EMPTY = "No hay negocios con ese estado.";
@@ -74,11 +94,6 @@ export function listCountText(count: number): string {
 /** "Página 2 de 5". */
 export function pageOfText(page: number, pages: number): string {
   return `Página ${page} de ${pages}`;
-}
-
-/** "Se registró el 3 de septiembre de 2026", the date already in its locality's time zone. */
-export function registeredOnText(date: string): string {
-  return `Se registró el ${date}`;
 }
 
 /** The options of "Filtrar por estado". */
@@ -114,7 +129,23 @@ export const REGISTRATION_TITLE = "Detalle del registro";
 export const PHOTO_LABEL = "Foto del negocio";
 export const NO_PHOTO = "Sin foto";
 export const NOT_CAPTURED = "No capturado";
-export const INTERNAL_DATA_HEADING = "Datos internos del panel";
+export const PUBLIC_DATA_HEADING = "Lo que verá el público";
+export const INTERNAL_DATA_HEADING = "Solo para el panel";
+export const CONTACT_HEADING = "Contacto y edición";
+export const EDIT_CARD = "Editar ficha";
+export const COPY_DATA = "Mandarle copia de sus datos por WhatsApp";
+/** A wait past the goal, said in words next to the date it is counted from. */
+export const OVERDUE_NOTE = "lleva más de 48 horas";
+
+/** The line under the name of a card: "<categoría> · <origen>". */
+export function cardSubtitle(category: string, origin: string): string {
+  return `${category} · ${origin}`;
+}
+
+/** What a rejected card's detail says of its automatic deletion, the date already in full. */
+export function rejectedPurgeText(date: string): string {
+  return `Si el dueño corrige y vuelve a enviar, regresa a la cola. Si no, sus datos se borran solos el ${date}.`;
+}
 export const UNPUBLISHED_AT_LABEL = "Cuándo la despublicaste";
 export const UNPUBLISH_REASON_LABEL = "Por qué la despublicaste";
 export const PENDING_REPORTS_HEADING = "Reportes sin atender";
@@ -218,13 +249,22 @@ export function previousRejectedAtText(at: string): string {
 // Approving ("Approving assigns trades, normalizes the zone, marks the origin
 // and publishes the card", "On approving, an offer is made to notify the
 // business by WhatsApp with its card link and its management link").
-export const APPROVE_HEADING = "Aprobar";
+export const APPROVE_HEADING = "Aprobar y publicar";
 export const TRADES_LABEL = "Giros (de 1 a 3, o ninguno si no embona)";
 export const ZONE_LABEL = "¿En qué colonia está?";
 export const ZONE_PLACEHOLDER = "Elige la colonia";
 export const ORIGIN_LABEL = "¿De dónde salió?";
 export const APPROVE_BUTTON = "Aprobar y publicar";
 export const TOO_MANY_TRADES = "Elige máximo 3 giros";
+export const OTHER_CATEGORY_TRADES = "Elige giros de la categoría de este negocio";
+export const APPROVAL_CATEGORY_CHANGED =
+  "Cambió la categoría de este negocio. Revisa los giros y vuelve a aprobar.";
+export const NO_TRADES_IN_CATEGORY = "Esta categoría no tiene giros; se publica sin giros.";
+
+/** A trade the card already has from another category, as the approval offers it. */
+export function otherCategoryTrade(name: string): string {
+  return `${name} (de otra categoría)`;
+}
 export const ZONE_REQUIRED = "Elige la colonia de este negocio";
 export const APPROVED = "Ya quedó publicado.";
 export const NOTIFY_BUTTON = "Avisarle por WhatsApp";
@@ -260,7 +300,7 @@ export function otherZoneWrittenText(text: string): string {
 // to notify by WhatsApp", "A rejection reason is never silently trimmed (v2)").
 export const REJECT_HEADING = "Rechazar";
 export const REJECT_REASON_LABEL = "¿Por qué lo rechazas?";
-export const REJECT_BUTTON = "Rechazar";
+export const REJECT_BUTTON = "Rechazar registro";
 export const REJECT_REASON_REQUIRED = "Escribe por qué lo rechazas";
 export const REJECTED = "Registro rechazado.";
 
@@ -316,7 +356,7 @@ export const UNPUBLISH_HEADING = "Despublicar";
 export const UNPUBLISH_QUESTION = "¿Por qué la despublicas?";
 /** Next to the label: an internal note must not reach a third party by accident. */
 export const UNPUBLISH_REASON_HINT = "Este motivo se le enviará al negocio por WhatsApp.";
-export const UNPUBLISH_BUTTON = "Despublicar";
+export const UNPUBLISH_BUTTON = "Despublicar ficha";
 export const UNPUBLISH_REASON_REQUIRED = "Escribe por qué la despublicas";
 export const UNPUBLISHED = "Ya la despublicaste.";
 export const NOT_PUBLISHED = "Esta ficha ya no estaba publicada.";
@@ -352,16 +392,21 @@ export const REGENERATE_NO_SITE_URL =
 export const DELETE_CONTROL = "Borrar definitivamente";
 /** Marks the control as the irreversible action, as text and not only by its border. */
 export const IRREVERSIBLE_TAG = "Acción irreversible";
+/** The title of the confirmation's document, which names no card. */
 export const DELETE_HEADING = "¿Seguro que quieres borrar esta ficha?";
+export const DELETE_EXPLANATION =
+  "Se borran su registro, sus giros y sus reportes. No hay papelera y no se puede deshacer.";
+export const ARCO_TITLE = "Antes de borrar";
 export const ARCO_REMINDER =
-  "Antes de borrar: confirma por WhatsApp, desde el número con el que se registró, que quien lo pide es el dueño del negocio. Tienes 20 días hábiles para contestarle.";
+  "Confirma por WhatsApp, desde el número con el que se registró, que quien lo pide es el dueño. Tienes 20 días hábiles para contestarle.";
 /** The word that confirms a deletion, whatever its case and the spaces around it. */
 export const DELETE_WORD = "BORRAR";
-export const DELETE_WORD_LABEL = `Escribe ${DELETE_WORD} para confirmar`;
+export const DELETE_WORD_LABEL = `Para confirmar, escribe ${DELETE_WORD}`;
 export const DELETE_CONFIRM_BUTTON = "Sí, borrar para siempre";
 export const DELETE_CANCEL = "Mejor no, regresar";
 export const DELETE_WORD_MISMATCH = `Para borrar, escribe ${DELETE_WORD} en el campo.`;
-export const DELETED = "Ya se borró para siempre.";
+export const DELETED = "Listo, se borró para siempre";
+export const DELETED_DELAY = "El cambio puede tardar hasta un minuto en verse en el sitio.";
 export const ALREADY_GONE = "Esta ficha ya no existe.";
 export const DELETE_STORAGE_UNREACHABLE =
   "La ficha no se borró: no pude alcanzar el almacén de fotos. Revisa la configuración y vuelve a intentar.";
@@ -382,15 +427,19 @@ export const DELETED_PHOTO_CACHED =
 export const DELETED_PHOTO_CACHED_DETAIL =
   "Quien ya tenía el enlace de la foto todavía puede abrirla. La volvemos a quitar cada hora hasta lograrlo.";
 
-/** The warning of the deletion, with the business's name. */
-export function deleteWarningText(businessName: string): string {
-  return `Esto borra para siempre el registro de «${businessName}», sus giros y sus reportes. No hay papelera y no se puede deshacer.`;
+/** The heading of the confirmation of a deletion, with the business's name. */
+export function deleteHeadingText(businessName: string): string {
+  return `¿Borrar «${businessName}» para siempre?`;
 }
 
 /** Direct panel rectification (admin-review, F6). */
 export const RECTIFICATION_HEADING = "Editar ficha";
 export const RECTIFICATION_SUBMIT = "Guardar cambios";
 export const RECTIFICATION_SAVED = "Cambios guardados.";
+export const RECTIFICATION_NOTE =
+  "Lo que guardes aquí cambia la ficha al momento. Los cambios de datos de contacto quedan en la bitácora.";
+export const BACK_TO_DETAIL = "Volver al detalle";
+export const RECTIFICATION_CANCEL = "Cancelar";
 export const RECTIFICATION_WARNING =
   "Este negocio tiene cambios esperando revisión; si los aplicas después, reemplazan lo que cambies aquí.";
 

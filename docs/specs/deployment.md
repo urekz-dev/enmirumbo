@@ -487,20 +487,25 @@ Added in v2 — source: ADR 0013, PRD §4. Amended on 2026-10-18 by EMR-42, whic
 
 ### Requirement: Manual scheduled tasks exist only in the local and dev panel (v2)
 
-Added in v2 — source: ADR 0013, decision of the product owner on 2026-10-19 (EMR-54); ADR 0021.
+Added in v2 — source: ADR 0013, decision of the product owner on 2026-10-19 (EMR-54); ADR 0021. Amended on 2026-12-10 by decision of the product owner (redesign): the UTC instant is shown without a button, computed by the server and updated live by a processed script where JavaScript runs (`base-layout`, "Each page carries only the scripts it names, and each script only adds to what works without it (v2)"); "Ver hora UTC" remains only for a browser without JavaScript. The screen sits under the tab "Tareas programadas" of "Equipo y ajustes" (`admin-review`).
 
 `/admin/tareas` and its `admin.runTask` form action MUST exist only when `ENVIRONMENT` is `local` or `dev`. On `stage` and `prod`, both MUST answer exactly like a missing page under `/admin`: the same status, body and headers, with no mark of their own. The environment gate MUST run before any database access or action execution, including direct action calls and submissions from other pages. Cloudflare Access still applies as it does to a missing panel page.
 
 The page and action MUST check global `tasks.run` with `can(..., null)`, never a role name. Without it they MUST return the panel's generic `403` before reading time zones or running anything. The permission description is "Correr tareas programadas a mano"; its migration grants it only through the system super admin's all-permissions flag, with no grant to another base role. Navigation and the panel home offer "Tareas" only where the page exists and to users holding that permission.
 
-The screen MUST offer every task of `SCHEDULED_TASKS` by name, a date and time defaulting to now, and a choice of distinct IANA time zones of all database localities, ordered by time-zone name and defaulting to the first. "Ver hora UTC" MUST validate and show the resulting UTC instant without running a task; "Correr tarea" MUST run exactly the chosen task's existing `run` function once with that instant. A nonexistent or ambiguous wall time MUST be refused next to the field with "Elige otra fecha y hora. Debe existir una sola vez en esa zona horaria."; the server never silently picks an offset. Invalid task names and time zones are refused by the server. No localities means no run form and an explanation.
+The screen MUST offer every task of `SCHEDULED_TASKS` by name, a date and time defaulting to now, and a choice of distinct IANA time zones of all database localities, ordered by time-zone name and defaulting to the first. Below them, inside `role="status"`, it MUST show "En UTC:" and the UTC instant of the values the screen shows, which the server computes when it renders the page. With JavaScript, the screen's processed script recomputes that instant whenever the task's date, time or time zone change, without a request; for a wall time that does not exist or exists twice it shows no instant, since the server refuses it. Without JavaScript, a button "Ver hora UTC", inside a `noscript`, MUST validate and show the resulting UTC instant without running a task. "Correr tarea" MUST run exactly the chosen task's existing `run` function once with that instant. A nonexistent or ambiguous wall time MUST be refused next to the field with "Elige otra fecha y hora. Debe existir una sola vez en esa zona horaria."; the server never silently picks an offset. Invalid task names and time zones are refused by the server. No localities means no run form and an explanation.
 
 A completed attempt, including an incomplete task, MUST answer `303` with `no-store` to `/admin/tareas` carrying only its task name, UTC instant and counts or counts-only failure in `tarea`, `utc`, `resultado` and `conteos`. It uses no cookie or new table. The GET is display-only, never executes a task, and an unreadable query shows the plain form. A successful attempt says "Listo, la tarea terminó."; a failed attempt says "La tarea falló." and shows its counts-only failure, never an unexpected error's data. The page and its logs carry no card data, and it writes no audit entry of its own; a task keeps its existing audit behavior. Its form works without JavaScript, inside the panel layout, with 44px targets at 390px width.
 
 #### Scenario: the page on dev
 
 - **WHEN** a user holding global `tasks.run` opens `/admin/tareas` on `dev`
-- **THEN** it shows every scheduled task, the locality time zones and the current time, with a UTC preview
+- **THEN** it shows every scheduled task, the locality time zones and the current time, with "En UTC:" and the instant of that time, and no "Ver hora UTC" while JavaScript runs
+
+#### Scenario: the UTC instant without JavaScript
+
+- **WHEN** the admin changes the date with JavaScript disabled and taps "Ver hora UTC"
+- **THEN** the screen shows the UTC instant of the new date and runs no task
 
 #### Scenario: indistinguishable missing page on stage and prod
 

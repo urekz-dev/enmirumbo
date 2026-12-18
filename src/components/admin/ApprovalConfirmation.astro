@@ -27,7 +27,7 @@ const { notice, queueHref } = Astro.props;
 const { cardUrl, managementUrl } = notice;
 ---
 
-<DecisionScreen heading={APPROVED} queueHref={queueHref}>
+<DecisionScreen heading={APPROVED} queueHref={queueHref} mark="done">
   <p class="text-ink-muted">{PUBLIC_DELAY}</p>
   {cardUrl !== null && managementUrl !== null ? (
     <>

@@ -29,6 +29,7 @@ import {
   zones,
 } from "../../src/core/db/schema/index.ts";
 import { editForm } from "../../src/core/edit/card.ts";
+import { issueManagementLink, resolveManagementLink } from "../../src/core/management-link/link.ts";
 import { registrationCatalogue } from "../../src/core/registration/catalogue.ts";
 import { chooseZone } from "../../src/core/registration/zone.ts";
 import type { PanelLocality } from "../../src/core/review/localities.ts";
@@ -201,12 +202,19 @@ describe("The admin can hide and rename the zones of a locality (v2)", () => {
       publishedAt: new Date(),
     });
     const elsewhere = await insertBusiness(f, { status: "published", publishedAt: new Date() });
+    const ownerForm = (id: string) =>
+      db(async (tx) => {
+        const token = await issueManagementLink(tx, id);
+        const link = token === null ? null : await resolveManagementLink(tx, f.localityA, token);
+        if (link === null) throw new Error("the link did not open");
+        return editForm(tx, localityA(), link);
+      });
     await db((tx) => setZoneVisibility(tx, f.localityA, zone["huertas"]!, false));
     try {
-      const other = await db((tx) => editForm(tx, localityA(), elsewhere));
+      const other = await ownerForm(elsewhere);
       expect(other?.catalogue.zones.map(({ id }) => id)).not.toContain(zone["huertas"]);
       // The card's own zone is still offered, so a field left as it was keeps it.
-      const own = await db((tx) => editForm(tx, localityA(), inHuertas));
+      const own = await ownerForm(inHuertas);
       expect(own?.catalogue.zones.map(({ id }) => id)).toContain(zone["huertas"]);
       const [card] = await db((tx) =>
         tx.select().from(businesses).where(eq(businesses.id, inHuertas)),

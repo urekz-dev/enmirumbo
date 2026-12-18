@@ -20,5 +20,9 @@ export const prerender = true;
   description={PRIVACY_NOTICE_PAGE.description}
   canonicalPath={PRIVACY_NOTICE_PAGE.path}
 >
-  <LegalDocument document={PRIVACY_NOTICE} version={NOTICE_VERSION} />
+  <LegalDocument
+    document={PRIVACY_NOTICE}
+    version={NOTICE_VERSION}
+    path={PRIVACY_NOTICE_PAGE.path}
+  />
 </BaseLayout>
