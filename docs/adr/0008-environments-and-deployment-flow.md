@@ -21,3 +21,5 @@ Two always-on Workers plus one that changes on demand; the Cron Trigger count st
 Amended on 2026-10-29 (EMR-63) by decision of the product owner: `enmirumbo.com` is active on Cloudflare. `dev` and `stage` use their Custom Domains with `workers_dev: false`; EMR-61 later amended production's hostname and route as described below.
 
 Amended on 2026-10-31 (EMR-61) by decision of the product owner: production now uses `https://enmirumbo.com` as its Custom Domain with `workers_dev: false`, before the directory launches. `www.enmirumbo.com` permanently redirects to the apex through a Cloudflare Redirect Rule managed outside the repository. The production monitor checks the apex, and all deployed environments use one Custom Domain route matching `SITE_URL`; production remains `noindex` until the cut-over.
+
+Amended at the cut-over (EMR-61) by decision of the product owner: production is open to search engines from the launch. Its Worker and static builds add no global noindex rule, and its open robots file announces the sitemap. Dev, stage and unknown environments stay closed; page-specific exclusions and the coming-soon home remain noindex everywhere.

@@ -1,6 +1,6 @@
 // Worker entry: Astro serves every request, and the scheduled handler runs
 // the hourly jobs (ADR 0013). Every response carries the security headers
-// (src/lib/security-headers.ts) and, in a deployed environment, asks not to be
+// (src/lib/security-headers.ts) and, in dev, stage or an unknown environment, asks not to be
 // indexed (src/lib/robots.ts, ADR 0008); every response of the edit mode of
 // the management link also asks not to be indexed nor followed nor stored
 // (src/lib/edit-mode.ts). The static assets never reach this

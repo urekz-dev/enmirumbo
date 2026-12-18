@@ -1,5 +1,5 @@
-// docs/specs/base-layout.md, "Deployed environments stay out of search engines
-// until the cut-over (v2)", scenario "a prerendered page of a deployed
+// docs/specs/base-layout.md, "Dev, stage and unknown environments stay out of search engines
+// (v2)", scenario "a prerendered page of a deployed
 // environment", and docs/specs/deployment.md, "Every response carries the
 // security headers and the content security policy (v2)", scenario "a static
 // asset": Cloudflare serves the static assets without the Worker, so the build
@@ -57,12 +57,12 @@ function deployed(environment: string, extra: Record<string, string> = {}) {
   };
 }
 
-describe("Deployed environments stay out of search engines until the cut-over (v2): static assets", () => {
+describe("Dev, stage and unknown environments stay out of search engines (v2): static assets", () => {
   it("the rule gives every static asset X-Robots-Tag: noindex", () => {
     expect(STATIC_NOINDEX_RULE).toBe("/*\n  X-Robots-Tag: noindex\n");
   });
 
-  it.for(["dev", "stage", "prod"])(
+  it.for(["dev", "stage"])(
     "a build for %s adds the rules after the adapter's, keeping them",
     async (environment) => {
       writeConfig({ vars: deployed(environment) });
@@ -78,22 +78,25 @@ describe("Deployed environments stay out of search engines until the cut-over (v
   );
 
   it("adding them twice leaves a single copy of each rule", async () => {
-    await addStaticHeaders(client, deployed("prod"));
-    await addStaticHeaders(client, deployed("prod"));
+    await addStaticHeaders(client, deployed("stage"));
+    await addStaticHeaders(client, deployed("stage"));
 
     expect(headers().split(STATIC_NOINDEX_RULE)).toHaveLength(2);
-    expect(headers().split(staticSecurityRule(deployed("prod")))).toHaveLength(2);
+    expect(headers().split(staticSecurityRule(deployed("stage")))).toHaveLength(2);
   });
 
   // Scenario: local
-  it("a local build adds no noindex: the static pages stay indexable", async () => {
-    writeConfig({ vars: { ENVIRONMENT: "local", MEDIA_URL: "", UMAMI_WEBSITE_ID: "" } });
-    writeFileSync(join(build, "client/_headers"), ADAPTER_RULES);
+  it.for(["local", "prod"])(
+    "a %s build adds no noindex: the static pages stay indexable",
+    async (environment) => {
+      writeConfig({ vars: deployed(environment) });
+      writeFileSync(join(build, "client/_headers"), ADAPTER_RULES);
 
-    const vars = await builtVars(server);
-    expect(await addStaticHeaders(client, vars)).toEqual({ security: true, noindex: false });
-    expect(headers()).not.toContain("X-Robots-Tag");
-  });
+      const vars = await builtVars(server);
+      expect(await addStaticHeaders(client, vars)).toEqual({ security: true, noindex: false });
+      expect(headers()).not.toContain("X-Robots-Tag");
+    },
+  );
 
   // Scenario: an unknown environment
   it.for([

@@ -1,5 +1,5 @@
-// docs/specs/base-layout.md: "Deployed environments stay out of search engines
-// until the cut-over (v2)", scenario "local", "The open robots.txt allows the
+// docs/specs/base-layout.md: "Dev, stage and unknown environments stay out of search engines
+// (v2)", scenario "local", "The open robots.txt allows the
 // public site and excludes what is not relevant (v2)", and
 // docs/specs/deployment.md: "The dev footer names the branch and commit
 // deployed (v2)". `astro preview` runs the build through src/worker.ts with

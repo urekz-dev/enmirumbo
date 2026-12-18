@@ -55,6 +55,10 @@ test.use({ extraHTTPHeaders: NOWHERE });
 
 /** The entries of the list, as [accessible name, href]. */
 async function entries(page: Page): Promise<[string, string][]> {
+  // innerText follows the rendered layout, which separates the municipality
+  // from its state only once the stylesheet applies; after a click the URL
+  // can change before the page has loaded it.
+  await page.waitForLoadState("load");
   return page
     .getByTestId("localities")
     .getByRole("link")

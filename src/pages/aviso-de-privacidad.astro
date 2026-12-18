@@ -3,9 +3,8 @@
 // page at `/aviso-de-privacidad`"). It belongs to no locality and names none,
 // so it is prerendered at build time, without reading the database, and
 // Cloudflare serves it as a static asset (ADR 0003). Indexable: it asks
-// search engines nothing of its own; until the cut-over the deployed
-// environments add their noindex header through the `_headers` file of the
-// build (src/integrations/static-headers.ts). Its canonical URL comes from the
+// search engines nothing of its own; dev and stage add their global
+// noindex header through the `_headers` file of the build (src/integrations/static-headers.ts). Its canonical URL comes from the
 // SITE_URL of the environment the build targets. The version comes from
 // src/core/legal/version.ts, never written here.
 import LegalDocument from "../components/LegalDocument.astro";

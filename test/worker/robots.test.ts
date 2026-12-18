@@ -1,5 +1,5 @@
-// Scenarios of docs/specs/base-layout.md, requirements "Deployed environments
-// stay out of search engines until the cut-over (v2)" and "The open
+// Scenarios of docs/specs/base-layout.md, requirements "Dev, stage and unknown environments
+// stay out of search engines (v2)" and "The open
 // robots.txt allows the public site and excludes what is not relevant (v2)".
 // src/worker.ts applies withRobotsPolicy to every response and
 // src/pages/robots.txt.ts serves CLOSED_ROBOTS_TXT where indexing is blocked
@@ -15,7 +15,7 @@ import {
   withRobotsPolicy,
 } from "../../src/lib/robots.ts";
 
-const DEPLOYED = ["dev", "stage", "prod"] as const;
+const CLOSED = ["dev", "stage"] as const;
 
 function page(headers: Record<string, string> = {}): Response {
   return new Response("<!doctype html><title>enmirumbo</title>", {
@@ -23,8 +23,8 @@ function page(headers: Record<string, string> = {}): Response {
   });
 }
 
-describe("Deployed environments stay out of search engines until the cut-over (v2)", () => {
-  it.for(DEPLOYED)("any response of %s carries X-Robots-Tag: noindex", (environment) => {
+describe("Dev, stage and unknown environments stay out of search engines (v2)", () => {
+  it.for(CLOSED)("any response of %s carries X-Robots-Tag: noindex", (environment) => {
     expect(blocksIndexing(environment)).toBe(true);
     for (const response of [
       page(),
@@ -44,18 +44,21 @@ describe("Deployed environments stay out of search engines until the cut-over (v
     const redirect = Response.redirect("https://enmirumbo.com/", 302);
     expect(() => redirect.headers.set("X-Test", "1")).toThrow();
 
-    const result = withRobotsPolicy(redirect, "prod");
+    const result = withRobotsPolicy(redirect, "stage");
 
     expect(result.headers.get("X-Robots-Tag")).toBe("noindex");
     expect(result.status).toBe(302);
     expect(result.headers.get("Location")).toBe("https://enmirumbo.com/");
   });
 
-  it.for(DEPLOYED)("the panel keeps its stricter value in %s", (environment) => {
-    const response = withRobotsPolicy(forbiddenResponse(), environment);
-    expect(response.headers.get("X-Robots-Tag")).toBe(ADMIN_HEADERS["X-Robots-Tag"]);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-  });
+  it.for(["local", "dev", "stage", "prod"])(
+    "the panel keeps its stricter value in %s",
+    (environment) => {
+      const response = withRobotsPolicy(forbiddenResponse(), environment);
+      expect(response.headers.get("X-Robots-Tag")).toBe(ADMIN_HEADERS["X-Robots-Tag"]);
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    },
+  );
 
   it("robots.txt closes the whole site where indexing is blocked", () => {
     expect(CLOSED_ROBOTS_TXT).toBe("User-agent: *\nDisallow: /\n");
@@ -69,11 +72,18 @@ describe("Deployed environments stay out of search engines until the cut-over (v
     },
   );
 
-  it("local: no header", () => {
-    expect(blocksIndexing("local")).toBe(false);
-    const response = page();
-    expect(withRobotsPolicy(response, "local")).toBe(response);
-    expect(response.headers.has("X-Robots-Tag")).toBe(false);
+  it.for(["local", "prod"])("%s: no global header on any response", (environment) => {
+    expect(blocksIndexing(environment)).toBe(false);
+    for (const response of [
+      page(),
+      new Response(null, { status: 404 }),
+      Response.redirect("https://enmirumbo.com/"),
+      Response.json({ ok: true }),
+      new Response(null, { status: 500 }),
+    ]) {
+      expect(withRobotsPolicy(response, environment)).toBe(response);
+      expect(response.headers.has("X-Robots-Tag")).toBe(false);
+    }
   });
 });
 

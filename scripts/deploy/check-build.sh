@@ -30,7 +30,8 @@
 #   - the _headers file of the static assets gives every one of them the
 #     security headers (a Content-Security-Policy that forbids framing,
 #     plugins and posting to other sites, nosniff, X-Frame-Options: DENY and a
-#     strict-origin referrer policy) and X-Robots-Tag: noindex, because
+#     strict-origin referrer policy), with X-Robots-Tag: noindex on dev and
+#     stage and no noindex rule on prod, because
 #     Cloudflare serves them (the prerendered legal pages, the CSS, the share
 #     images) without the Worker that adds them to the rest
 #     (src/integrations/static-headers.ts).
@@ -194,7 +195,11 @@ if [ -z "${assets}" ]; then
   error "the build declares no static assets directory (assets.directory)"
 else
   headers="$(dirname "${config}")/${assets}/_headers"
-  if [ ! -f "${headers}" ] ||
+  if [ "${env_name}" = "prod" ]; then
+    if [ -f "${headers}" ] && grep -iqE '^[[:space:]]+x-robots-tag:.*noindex' "${headers}"; then
+      error "${headers} carries an X-Robots-Tag: noindex rule in prod, so the prerendered pages would not be indexable (src/integrations/static-headers.ts)"
+    fi
+  elif [ ! -f "${headers}" ] ||
     ! has_every_asset_header "${headers}" '^[[:space:]]+x-robots-tag:[[:space:]]*noindex[[:space:]]*$'; then
     error "${headers} does not give every static asset X-Robots-Tag: noindex, so the prerendered pages would be indexable (src/integrations/static-headers.ts)"
   fi

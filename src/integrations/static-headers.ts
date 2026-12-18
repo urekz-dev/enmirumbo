@@ -1,8 +1,8 @@
 // The headers of the static assets: the security headers of every response
 // (docs/specs/deployment.md, "Every response carries the security headers and
-// the content security policy (v2)") and, until the cut-over, noindex
-// (docs/specs/base-layout.md, "Deployed environments stay out of search
-// engines until the cut-over (v2)").
+// the content security policy (v2)") and noindex where indexing is blocked
+// (docs/specs/base-layout.md, "Dev, stage and unknown environments stay out
+// of search engines (v2)").
 //
 // Cloudflare serves the static assets of the build (the prerendered legal
 // pages, the hashed CSS and the share images under /_astro/) without invoking
@@ -17,9 +17,8 @@
 //   same content security policy included, in every environment;
 // - when that environment blocks indexing (`blocksIndexing`, the same rule
 //   the Worker follows), `X-Robots-Tag: noindex` for every static asset. A
-//   local build gets none, and when the cut-over lets production be indexed,
-//   its builds stop getting it with no other change.
-// scripts/deploy/check-build.sh refuses a deployed build without both rules.
+//   local or production build gets none.
+// scripts/deploy/check-build.sh checks both policies for each environment.
 import { readFile, writeFile } from "node:fs/promises";
 import type { AstroIntegration } from "astro";
 import { blocksIndexing, NOINDEX, ROBOTS_HEADER } from "../lib/robots.ts";
@@ -29,7 +28,7 @@ import { securityHeaders, type SecurityVars } from "../lib/security-headers.ts";
 export const STATIC_NOINDEX_RULE = `/*\n  ${ROBOTS_HEADER}: ${NOINDEX}\n`;
 
 const NOINDEX_COMMENT =
-  "# Deployed environments stay out of search engines until the cut-over (ADR 0008).\n";
+  "# Dev, stage and unknown environments stay out of search engines (ADR 0008).\n";
 
 const SECURITY_COMMENT =
   "# The security headers of every response, also on the static assets (docs/specs/deployment.md).\n";
