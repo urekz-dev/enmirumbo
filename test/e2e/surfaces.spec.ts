@@ -201,16 +201,26 @@ test("every page is an es-MX document inside the layout, with its base metadata"
 test("every tappable element of the header and the footer measures at least 44px", async ({
   page,
 }) => {
+  // It loads every crawled page; on CI's runners it came near the default
+  // 30 s timeout and once passed it (pull request #75).
+  test.slow();
   for (const path of pages) {
     await page.goto(path);
     const tappable = page.locator(
       "header :is(a, button, input, select, textarea, summary), footer :is(a, button, input, select, textarea, summary)",
     );
-    for (const element of await tappable.all()) {
-      const box = await element.boundingBox();
-      const label = `${path} "${await element.innerText()}"`;
-      expect.soft(box, label).not.toBeNull();
-      if (box) expect.soft(Math.min(box.width, box.height), label).toBeGreaterThanOrEqual(44);
+    // One round trip a page: measuring element by element made this the
+    // slowest test of the crawl and let it outlast its timeout on CI.
+    const targets = await tappable.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return { text: (element as HTMLElement).innerText, width, height };
+      }),
+    );
+    for (const { text, width, height } of targets) {
+      const label = `${path} "${text}"`;
+      // A hidden element measures 0 and fails, as a missing bounding box did.
+      expect.soft(Math.min(width, height), label).toBeGreaterThanOrEqual(44);
     }
   }
 });
