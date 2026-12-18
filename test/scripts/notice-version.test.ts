@@ -17,7 +17,11 @@ import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import type { LegalDocument } from "../../src/core/legal/document.ts";
-import { DRAFT_MARK } from "../../src/core/legal/placeholders.ts";
+import {
+  DRAFT_MARK,
+  PUBLICATION_DATE,
+  RESPONSIBLE_ADDRESS,
+} from "../../src/core/legal/placeholders.ts";
 import {
   CONSENT_CHECKBOX,
   PRIVACY_NOTICE,
@@ -43,6 +47,7 @@ import { filesUnder, ROOT } from "./source-files.ts";
  */
 const FINGERPRINTS: readonly (readonly [version: string, sha256: string])[] = [
   ["2", "36dcdc6ff214da52cf04268581936490a3fe27780e10ad03f61e5cfcdf096b69"],
+  ["3", "893ee85f9aeecb25e03506fc54bdbdeaa07587662076422200cce630e734591f"],
 ];
 
 /**
@@ -94,8 +99,8 @@ function mutated(change: Partial<NoticePieces>): string[] {
 
 describe("The privacy notice has a stable version declared in a single place", () => {
   // Scenario: the current version
-  it("the current version is 2, a whole number written as a string", () => {
-    expect(NOTICE_VERSION).toBe("2");
+  it("the current version is 3, a whole number written as a string", () => {
+    expect(NOTICE_VERSION).toBe("3");
     expect(NOTICE_VERSION).toMatch(/^[1-9]\d*$/);
   });
 
@@ -179,31 +184,28 @@ describe("Changing the notice text without bumping the version breaks the verifi
     expect(problem).toMatch(/Raise NOTICE_VERSION in src\/core\/legal\/version\.ts/);
   });
 
-  // Scenario: the guard does not get in the way of the placeholders
-  it("filling in a placeholder fails until a new version is released", () => {
+  // Scenario: changing published project contact data
+  it("changing the responsible address fails until a new version is released", () => {
     const filled = JSON.parse(
-      JSON.stringify(PRIVACY_NOTICE).replaceAll(
-        "[DOMICILIO DEL RESPONSABLE — completar antes del lanzamiento]",
-        "Calle Ficticia 123",
-      ),
+      JSON.stringify(PRIVACY_NOTICE).replaceAll(RESPONSIBLE_ADDRESS, "Calle Ficticia 123"),
     ) as LegalDocument;
     expect(checkVersionAndText(NOTICE_VERSION, mutated({ fullNotice: filled }))).toMatch(
       /changed without a new version/,
     );
   });
 
-  // Scenario: removing the draft mark also releases a new version
-  it("removing the draft mark fails until a new version is released", () => {
-    expect(CURRENT_NOTICE_PIECES.draftMark).toBe(DRAFT_MARK);
-    expect(checkVersionAndText(NOTICE_VERSION, mutated({ draftMark: null }))).toMatch(
+  // Scenario: adding a draft mark changes the published content
+  it("adding a draft mark fails until a new version is released", () => {
+    expect(CURRENT_NOTICE_PIECES.draftMark).toBeNull();
+    expect(checkVersionAndText(NOTICE_VERSION, mutated({ draftMark: DRAFT_MARK }))).toMatch(
       /changed without a new version/,
     );
   });
 
   // Scenario: version without a fingerprint
   it("raising the version without anchoring its fingerprint fails", () => {
-    expect(checkVersionAndText("3", versionedNoticeContent())).toMatch(
-      /current notice version is "3" and the last anchored one is "2"/,
+    expect(checkVersionAndText("4", versionedNoticeContent())).toMatch(
+      /current notice version is "4" and the last anchored one is "3"/,
     );
     expect(checkVersionAndText(NOTICE_VERSION, versionedNoticeContent(), [])).toMatch(/empty/);
   });
@@ -211,8 +213,8 @@ describe("Changing the notice text without bumping the version breaks the verifi
   // Scenario: a new version is released together with the text
   it("a new version with its fingerprint passes, and the earlier rows stay as they were", () => {
     const content = mutated({ consentCheckbox: `${CONSENT_CHECKBOX} Y ya.` });
-    const table = [...FINGERPRINTS, ["3", fingerprint(content)] as const];
-    expect(checkVersionAndText("3", content, table)).toBeNull();
+    const table = [...FINGERPRINTS, ["4", fingerprint(content)] as const];
+    expect(checkVersionAndText("4", content, table)).toBeNull();
     expect(table.slice(0, -1)).toEqual(FINGERPRINTS);
   });
 
@@ -225,16 +227,16 @@ describe("Changing the notice text without bumping the version breaks the verifi
     expect(fingerprint(reflowed)).toBe(fingerprint(versionedNoticeContent()));
   });
 
-  it("covers the three pieces in reading order, the draft mark included, and never the version line", () => {
+  it("covers the reviewed pieces in reading order without a draft mark or the version line", () => {
     const content = versionedNoticeContent();
     const text = content.join("\n");
-    expect(content.slice(0, 4)).toEqual([
+    expect(content.slice(0, 3)).toEqual([
       `simplified ${SIMPLIFIED_NOTICE_TEMPLATE}`,
       `checkbox ${CONSENT_CHECKBOX}`,
       "h1 Aviso de privacidad",
-      `draft ${DRAFT_MARK}`,
     ]);
-    expect(content).toContain("updated Última actualización: [FECHA DE PUBLICACIÓN]");
+    expect(content).toContain(`updated Última actualización: ${PUBLICATION_DATE}`);
+    expect(content.some((piece) => piece.startsWith("draft "))).toBe(false);
     expect(content).toContain(`intro ${PRIVACY_NOTICE.introduction}`);
     expect(content).toContain("h2 Tus derechos ARCO");
     expect(content).toContain(
