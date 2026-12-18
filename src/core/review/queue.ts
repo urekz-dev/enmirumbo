@@ -36,7 +36,14 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { ShowsZone } from "../catalogue/zone-names.ts";
 import type { Db } from "../db/client.ts";
-import { businesses, localities, pendingEdits, reports, zones } from "../db/schema/index.ts";
+import {
+  businesses,
+  categories,
+  localities,
+  pendingEdits,
+  reports,
+  zones,
+} from "../db/schema/index.ts";
 import { isOverdue } from "./time.ts";
 
 export type QueueRowKind = "registration" | "edit";
@@ -50,6 +57,9 @@ export interface QueueRow extends ShowsZone {
   timeZone: string;
   /** The card's name, as it is now. */
   name: string;
+  /** Its category, by name and slug (the slug picks the background of its initials). */
+  categoryName: string;
+  categorySlug: string;
   /** When it entered the queue: the clock of its order, its wait and its marker. */
   since: Date;
   /** Waiting for more than 48 hours. */
@@ -69,8 +79,10 @@ export interface QueueScope {
   edits: readonly string[];
 }
 
-/** The catalogue zone of the card, or the free text of "Otra". */
+/** The catalogue zone of the card, or the free text of "Otra", and its category. */
 const zoneColumns = {
+  categoryName: categories.name,
+  categorySlug: categories.slug,
   zoneSlug: zones.slug,
   zoneName: sql<string | null>`coalesce(${zones.name}, nullif(btrim(${businesses.zoneOther}), ''))`,
 };
@@ -123,6 +135,7 @@ export async function reviewQueue(db: Db, scope: QueueScope, now: Date): Promise
           })
           .from(businesses)
           .innerJoin(localities, eq(localities.code, businesses.localityCode))
+          .innerJoin(categories, eq(categories.id, businesses.categoryId))
           .leftJoin(zones, eq(zones.id, businesses.zoneId))
           .where(
             and(
@@ -146,6 +159,7 @@ export async function reviewQueue(db: Db, scope: QueueScope, now: Date): Promise
           .from(pendingEdits)
           .innerJoin(businesses, eq(businesses.id, pendingEdits.businessId))
           .innerJoin(localities, eq(localities.code, businesses.localityCode))
+          .innerJoin(categories, eq(categories.id, businesses.categoryId))
           .leftJoin(zones, eq(zones.id, businesses.zoneId))
           .where(
             and(
@@ -199,6 +213,8 @@ export interface ReportedBusiness {
   name: string;
   /** Its pending reports. */
   pending: number;
+  /** When its oldest pending report arrived: the clock of its wait. */
+  oldest: Date;
 }
 
 /**
@@ -216,6 +232,9 @@ export async function reportedBusinesses(
       localityCode: businesses.localityCode,
       name: businesses.name,
       pending: sql<number>`count(*)::int`.mapWith(Number),
+      oldest: sql<Date>`min(${reports.createdAt})`.mapWith(
+        (value: string | Date) => new Date(value),
+      ),
     })
     .from(reports)
     .innerJoin(businesses, eq(businesses.id, reports.businessId))

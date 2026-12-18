@@ -10,6 +10,7 @@
 // layout around it names none. No client JavaScript.
 import { choicePath, type LocalityRef } from "../core/locality/paths.ts";
 import type { ServedLocality } from "../core/locality/served.ts";
+import Icon from "./ui/Icon.astro";
 
 interface Props {
   localities: readonly ServedLocality[];
@@ -25,13 +26,13 @@ const isSuggested = (locality: LocalityRef) =>
 ---
 
 <div class="flex flex-col gap-8">
-  <section class="flex flex-col gap-3 text-center">
-    <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">¿En qué municipio buscas?</h1>
-    <p class="text-lg text-ink-muted">
+  <section class="flex flex-col gap-3 rounded-block bg-yellow px-6 py-10 sm:px-10 sm:py-12">
+    <h1 class="m-0 font-display text-screen font-extrabold text-ink">¿En qué municipio buscas?</h1>
+    <p class="m-0 text-large text-ink">
       Elige tu municipio y te enseñamos los negocios de ahí. La próxima vez te llevamos directo.
     </p>
   </section>
-  <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="localities">
+  <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2" data-testid="localities">
     {localities.map((locality) => {
       const highlighted = isSuggested(locality);
       return (
@@ -39,18 +40,19 @@ const isSuggested = (locality: LocalityRef) =>
           <a
             href={choicePath(locality)}
             class:list={[
-              "flex h-full min-h-16 flex-col items-start justify-center gap-1 rounded-xl bg-surface px-4 py-4 text-ink transition-colors hover:bg-line",
-              highlighted ? "border-2 border-control" : "border border-line",
+              "flex h-full min-h-16 flex-col items-start justify-center gap-1 rounded-card bg-white px-5 py-4 text-ink no-underline transition-colors hover:bg-cream focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand",
+              highlighted ? "border-2 border-brand" : "border border-line",
             ]}
             data-suggested={highlighted ? "true" : undefined}
           >
             {highlighted && (
-              <span class="rounded-full bg-background px-3 py-1 text-sm font-semibold">
+              <span class="inline-flex items-center gap-1 rounded-full bg-yellow px-3 py-1 text-mini font-bold text-ink">
+                <Icon name="zone" size="sm" />
                 Te queda más cerca
               </span>
             )}
-            <span class="text-lg font-semibold">{locality.name}</span>
-            <span class="text-ink-muted">{locality.state.name}</span>
+            <span class="font-display text-card font-bold">{locality.name}</span>
+            <span class="text-body text-ink-muted">{locality.state.name}</span>
           </a>
         </li>
       );

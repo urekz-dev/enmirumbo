@@ -1,8 +1,18 @@
 ---
+// One panel user, under the tab "Usuarios" of "Equipo y ajustes"
+// (docs/specs/admin-review.md, "Users and role bundles are managed inside the
+// panel (v2)"): their name and email, their state in words, deactivation or
+// reactivation, their roles with the link to confirm each removal, and the
+// form to assign another role. Every form works without JavaScript.
 import type { PanelRole, PanelUser, assignedRoles } from "../../core/access/manage.ts";
 import { assignmentPath } from "../../core/access/paths.ts";
 import type { PanelLocality } from "../../core/review/localities.ts";
 import type { ManagementFailure } from "../../lib/panel-management.ts";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import Notice from "../ui/Notice.astro";
+import TextField from "../ui/TextField.astro";
+import { initialsOf } from "../ui/initials.ts";
 interface Props {
   user: PanelUser;
   roles: readonly PanelRole[];
@@ -16,85 +26,91 @@ interface Props {
 }
 const { user, roles, assignments, localities, failure, done, statusAction, assignAction, values } =
   Astro.props;
-const selectClass = "min-h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 py-2";
 const localityName = (code: string | null) =>
   code === null ? "Todos los municipios" : (localities.find((l) => l.code === code)?.name ?? code);
+const card = "flex min-w-0 flex-col gap-4 rounded-block border border-line bg-white p-5 sm:p-6";
 ---
 
-<section class="flex flex-col gap-6">
-  <h1 class="text-2xl font-bold break-words">{user.name}</h1>
-  <p class="break-words">{user.email}</p>
-  <p>{user.active ? "Activo" : "Inactivo"}</p>
-  {done && <p role="status">Listo. Se guardó el cambio.</p>}
-  {failure.message && <p role="alert">{failure.message}</p>}
-  <form method="post" action={statusAction}>
-    <p class="mb-3 text-ink-muted">
-      Al desactivarlo pierde el acceso al panel. Sus roles se conservan para cuando lo reactives.
-      También quita su correo de la política de Access si ya no debe entrar.
-    </p>
-    <button class="min-h-11 rounded-lg border border-line px-4 py-2 font-semibold">
-      {user.active ? "Desactivar usuario" : "Reactivar usuario"}
-    </button>
-  </form>
-  <section class="flex flex-col gap-4">
-    <h2 class="text-xl font-bold">Roles asignados</h2>
-    {assignments.length === 0 && <p>Sin roles. Este usuario todavía no puede entrar al panel.</p>}
-    <ul class="flex flex-col gap-3">
-      {assignments.map((assignment) => (
-        <li class="rounded-xl border border-line p-4">
-          <p class="font-semibold break-words">{assignment.name}</p>
-          <p>{localityName(assignment.localityCode)}</p>
-          <a
-            href={assignmentPath(user.id, assignment.id)}
-            class="inline-flex min-h-11 items-center font-semibold text-action-strong underline underline-offset-4"
-          >
-            Quitar rol
-            <span class="sr-only">
-              : {assignment.name}, {localityName(assignment.localityCode)}
+<div class="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+  <div class="flex min-w-0 flex-col gap-6">
+    <section class="flex flex-wrap items-center gap-x-4 gap-y-2" aria-labelledby="user-heading">
+      <span
+        class="flex size-14 shrink-0 items-center justify-center rounded-full bg-yellow text-large font-bold text-ink"
+        aria-hidden="true"
+      >
+        {initialsOf(user.name)}
+      </span>
+      <span class="flex min-w-0 flex-1 basis-48 flex-col">
+        <h2 id="user-heading" class="font-display text-subsection font-bold break-words text-ink">
+          {user.name}
+        </h2>
+        <span class="break-words text-ink-muted">{user.email}</span>
+      </span>
+      {user.active ? (
+        <Badge variant="published">Activo</Badge>
+      ) : (
+        <Badge variant="trade">Inactivo</Badge>
+      )}
+    </section>
+    {done && <Notice variant="success" title="Listo. Se guardó el cambio." />}
+    {failure.message && <Notice variant="error" title={failure.message} />}
+
+    <section class={card} aria-labelledby="assigned-heading">
+      <h3 id="assigned-heading" class="font-display text-card font-bold text-ink">
+        Roles asignados
+      </h3>
+      {assignments.length === 0 && (
+        <p class="text-ink-muted">Sin roles. Este usuario todavía no puede entrar al panel.</p>
+      )}
+      <ul class="m-0 flex list-none flex-col p-0">
+        {assignments.map((assignment) => (
+          <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line py-2 first:border-t-0">
+            <span class="flex min-w-0 flex-col">
+              <span class="font-bold break-words text-ink">{assignment.name}</span>
+              <span class="text-help text-ink-muted">{localityName(assignment.localityCode)}</span>
             </span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  </section>
-  <form
-    method="post"
-    action={assignAction}
-    novalidate
-    class="flex flex-col gap-3 rounded-xl border border-line p-4"
-  >
-    <h2 class="text-xl font-bold">Asignar un rol</h2>
-    <label for="role" class="font-semibold">
-      Rol
-    </label>
-    <select
-      id="role"
-      name="role"
-      class={selectClass}
-      aria-invalid={failure.errors.role ? "true" : undefined}
-      aria-describedby={failure.errors.role ? "role-error" : undefined}
-    >
+            <a
+              href={assignmentPath(user.id, assignment.id)}
+              class="inline-flex min-h-11 items-center font-bold text-brand underline underline-offset-4"
+            >
+              Quitar rol
+              <span class="sr-only">
+                : {assignment.name}, {localityName(assignment.localityCode)}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <form method="post" action={statusAction} class={card}>
+      <p class="text-ink-muted">
+        Al desactivarlo pierde el acceso al panel. Sus roles se conservan para cuando lo reactives.
+        También quita su correo de la política de Access si ya no debe entrar.
+      </p>
+      <Button variant={user.active ? "danger" : "secondary"} class="w-fit">
+        {user.active ? "Desactivar usuario" : "Reactivar usuario"}
+      </Button>
+    </form>
+  </div>
+
+  <form method="post" action={assignAction} novalidate class={card}>
+    <h3 class="font-display text-card font-bold text-ink">Asignar un rol</h3>
+    <TextField id="role" name="role" label="Rol" kind="select" error={failure.errors.role}>
       <option value="">Elige un rol</option>
       {roles.map((role) => (
         <option value={role.id} selected={values.role === String(role.id)}>
           {role.name} ({role.scope === "global" ? "global" : "por municipio"})
         </option>
       ))}
-    </select>
-    {failure.errors.role && (
-      <p id="role-error" role="alert">
-        {failure.errors.role}
-      </p>
-    )}
-    <label for="locality" class="font-semibold">
-      Municipio
-    </label>
-    <select
+    </TextField>
+    <TextField
       id="locality"
       name="locality"
-      class={selectClass}
-      aria-invalid={failure.errors.locality ? "true" : undefined}
-      aria-describedby="locality-help locality-error"
+      label="Municipio"
+      kind="select"
+      help="Para un rol global, déjalo sin municipio. Para uno por municipio, elige dónde podrá actuar."
+      error={failure.errors.locality}
     >
       <option value="">Sin municipio (rol global)</option>
       {localities.map((locality) => (
@@ -103,15 +119,7 @@ const localityName = (code: string | null) =>
           {locality.active ? "" : " (inactivo)"}
         </option>
       ))}
-    </select>
-    <p id="locality-help" class="text-sm text-ink-muted">
-      Para un rol global, déjalo sin municipio. Para uno por municipio, elige dónde podrá actuar.
-    </p>
-    <p id="locality-error" role={failure.errors.locality ? "alert" : undefined}>
-      {failure.errors.locality}
-    </p>
-    <button class="min-h-11 w-fit rounded-lg bg-action px-4 py-2 font-semibold text-ink">
-      Asignar rol
-    </button>
+    </TextField>
+    <Button fullWidth>Asignar rol</Button>
   </form>
-</section>
+</div>

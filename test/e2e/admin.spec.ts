@@ -333,16 +333,31 @@ test.beforeAll(async () => {
 
 test.afterAll(removeData);
 
-/** The row of the queue, the list or the reported section that names `name`. */
+/**
+ * The row of the queue, the list or the reported section that names `name`.
+ * The list's rows are a table's ("'Todos los negocios' counts each status in
+ * its filters and shows its rows as a table (v2)"), named in their row header.
+ */
 const rowOf = (page: Page, testId: string, name: string) =>
-  page
-    .getByTestId(testId)
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name, exact: true }) });
+  testId === "businesses"
+    ? page
+        .getByTestId(testId)
+        .locator("tbody tr")
+        .filter({ has: page.getByText(name, { exact: true }) })
+    : page
+        .getByTestId(testId)
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("heading", { name, exact: true }) });
 
 /** The names of the rows of a list of the panel, in order. */
 const rowNames = (page: Page, testId: string) =>
-  page.getByTestId(testId).getByRole("listitem").getByRole("heading").allInnerTexts();
+  testId === "businesses"
+    ? page.getByTestId(testId).locator('tbody th[scope="row"] > span:first-child').allInnerTexts()
+    : page.getByTestId(testId).getByRole("listitem").getByRole("heading").allInnerTexts();
+
+/** A status filter of the list, named by its text and its count. */
+const statusFilter = (page: Page, text: string) =>
+  page.getByRole("link", { name: new RegExp(`^${text} \\d+$`) });
 
 /** Whether every image of the page loaded. */
 async function expectImagesLoaded(page: Page, count: number): Promise<void> {
@@ -381,6 +396,12 @@ async function expectPhoneReady(page: Page): Promise<void> {
   }
 }
 
+/** An entry of the panel's navigation, by its name. */
+const sectionLink = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Secciones del panel" })
+    .getByRole("link", { name: new RegExp(`^${name}\\b`) });
+
 test.describe("the panel's trunk", () => {
   test("/admin opens the queue for the local identity, not indexed, not cached and not measured", async ({
     page,
@@ -399,9 +420,7 @@ test.describe("the panel's trunk", () => {
     await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "strict-origin");
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
     await expect(page.locator("script")).toHaveCount(0);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Registros por revisar" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Por revisar" })).toBeVisible();
   });
 
   test("no links from the public side: the home page does not link to /admin", async ({ page }) => {
@@ -437,9 +456,13 @@ test.describe("the review queue", () => {
       "Ya estaba publicada, la despublicaste",
     );
     await expect(rowOf(page, "queue", NAMES.unpublished)).not.toContainText("48 horas");
-    await expect(page.getByTestId("overdue-count")).toHaveText(
-      /^\d+ registros llevan más de 48 horas esperando\.$/,
+    // The summary counts them: registrations and edits, each by the queue's clock.
+    await expect(page.getByTestId("summary-registrations")).toContainText(
+      /\d+ llevan? más de 48 horas/,
     );
+    await expect(page.getByTestId("summary-registrations")).toHaveAttribute("data-late", "true");
+    await expect(page.getByTestId("summary-edits")).toContainText(/\d+ llevan? más de 48 horas/);
+    await expect(page.getByRole("heading", { level: 2, name: "Pendientes" })).toBeVisible();
     // One active locality: no locality filter.
     await expect(page.getByText("Filtrar por municipio")).toHaveCount(0);
     await expectPhoneReady(page);
@@ -455,6 +478,11 @@ test.describe("the review queue", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Cambios por revisar" }),
     ).toBeVisible();
+    // The details of a pending edit belong to "Por revisar" (admin-review,
+    // "The panel header names the sections a user may open, with the count of
+    // what waits (v2)").
+    await expect(sectionLink(page, "Por revisar")).toHaveAttribute("aria-current", "page");
+    await expect(sectionLink(page, "Negocios")).not.toHaveAttribute("aria-current");
     const hours = page.locator('[data-field="openingHours"]');
     await expect(hours).toContainText("Cambió");
     await expect(hours).toContainText("De 9 a 5");
@@ -483,6 +511,12 @@ test.describe("the review queue", () => {
 
     await expect(page).toHaveURL(`/admin/registros/${ids.old}`);
     await expect(page.getByRole("heading", { level: 1, name: NAMES.old })).toBeVisible();
+    // Opened from the queue, the detail of a card in review is "Por revisar";
+    // the navigation keeps what waits and "Salir".
+    await expect(sectionLink(page, "Por revisar")).toHaveAttribute("aria-current", "page");
+    await expect(sectionLink(page, "Negocios")).not.toHaveAttribute("aria-current");
+    await expect(sectionLink(page, "Por revisar")).toContainText(/\d+\s*pendientes?/);
+    await expect(sectionLink(page, "Salir")).toHaveAttribute("href", "/cdn-cgi/access/logout");
     const main = page.getByRole("main");
     for (const text of [
       "Foto del negocio",
@@ -548,6 +582,7 @@ test.describe("the review queue", () => {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(404);
       expect(response?.headers()["x-robots-tag"], path).toBe("noindex, nofollow");
+      await expect(page.getByRole("navigation", { name: "Secciones del panel" })).toHaveCount(0);
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
         "content",
         "noindex, nofollow",
@@ -569,14 +604,15 @@ test.describe("Todos los negocios, without JavaScript", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Todos los negocios" })).toBeVisible();
     await expect(page.getByTestId("list-count")).toHaveText(/^\d+ negocios en esta lista$/);
     await expect(page.getByText("Página 1 de 2")).toBeVisible();
-    await expect(page.getByTestId("businesses").getByRole("listitem")).toHaveCount(25);
+    await expect(page.getByTestId("businesses").locator("tbody tr")).toHaveCount(25);
     await expect(page.getByRole("link", { name: "Ver más nuevos" })).toHaveCount(0);
     const fresh = rowOf(page, "businesses", NAMES.elsewhere);
     await expect(fresh).toContainText("En revisión");
-    await expect(fresh).toContainText(/Se registró el \d{1,2} de [a-z]+ de \d{4}/);
+    await expect(fresh).toContainText(/\d{1,2} de [a-z]+ de \d{4}/);
     await expect(
-      fresh.getByRole("link", { name: `Ver detalle: ${NAMES.elsewhere}` }),
+      fresh.getByRole("link", { name: `Ver detalle de ${NAMES.elsewhere}`, exact: true }),
     ).toHaveAttribute("href", `/admin/registros/${ids.elsewhere}`);
+    await expect(fresh.getByRole("link")).toHaveText("Ver");
     await expect(rowOf(page, "businesses", NAMES.unpublished)).toHaveCount(0);
 
     await page.getByRole("link", { name: "Ver más antiguos" }).click();
@@ -587,17 +623,21 @@ test.describe("Todos los negocios, without JavaScript", () => {
     );
     await expect(page.getByRole("link", { name: "Ver más antiguos" })).toHaveCount(0);
 
-    await page.getByRole("link", { name: "Rechazados", exact: true }).click();
-    await expect(page).toHaveURL("/admin/negocios?estado=rechazados");
-    await expect(page.getByRole("link", { name: "Rechazados", exact: true })).toHaveAttribute(
-      "aria-current",
-      "true",
+    // Each filter carries its count; the chosen one's is the list's.
+    const rejected = Number(
+      (await statusFilter(page, "Rechazados").innerText()).match(/\d+/)?.[0] ?? "-1",
     );
-    for (const row of await page.getByTestId("businesses").getByRole("listitem").all()) {
+    await statusFilter(page, "Rechazados").click();
+    await expect(page).toHaveURL("/admin/negocios?estado=rechazados");
+    await expect(statusFilter(page, "Rechazados")).toHaveAttribute("aria-current", "true");
+    await expect(page.getByTestId("list-count")).toHaveText(
+      rejected === 1 ? "1 negocio en esta lista" : `${rejected} negocios en esta lista`,
+    );
+    for (const row of await page.getByTestId("businesses").locator("tbody tr").all()) {
       await expect(row).toContainText("Rechazado");
     }
 
-    await page.getByRole("link", { name: "Publicados", exact: true }).click();
+    await statusFilter(page, "Publicados").click();
     await expect(page).toHaveURL("/admin/negocios?estado=publicados");
     await expect(rowOf(page, "businesses", NAMES.edited)).toContainText("Publicado");
     await expect(rowOf(page, "businesses", NAMES.old)).toHaveCount(0);
@@ -613,10 +653,7 @@ test.describe("Todos los negocios, without JavaScript", () => {
     const response = await page.goto("/admin/negocios?estado=inventado&estado=otro&pagina=dos");
     expect(response?.status()).toBe(200);
     await expect(page.getByText("Página 1 de 2")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Todos", exact: true })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    await expect(statusFilter(page, "Todos")).toHaveAttribute("aria-current", "true");
 
     await page.goto("/admin/negocios?pagina=99");
     await expect(page.getByTestId("businesses")).toHaveCount(0);
@@ -703,6 +740,11 @@ test.describe("deciding on a registration in review", () => {
     await page.goto(`/admin/registros/${ids.toApprove}`);
     const approveForm = page.getByTestId("approve-form");
     await expect(approveForm.getByText("Giros (de 1 a 3, o ninguno si no embona)")).toBeVisible();
+    // Only the trades of its category, "Servicios del hogar" (data-model, "Each
+    // trade belongs to one category (v2)").
+    await expect(approveForm.getByLabel("Plomería", { exact: true })).toBeVisible();
+    await expect(approveForm.getByLabel("Estética", { exact: true })).toHaveCount(0);
+    await expect(approveForm.getByLabel("Tacos", { exact: true })).toHaveCount(0);
     await expect(
       approveForm.getByText(
         'El negocio escribió su colonia como "Otra": Colonia Inventada del Panel',
@@ -972,7 +1014,7 @@ test.describe("each user sees only the localities and parts their roles allow", 
 
     // The audit log of that locality: nothing of Tizayuca, and this user sees it.
     await page.goto("/admin/bitacora");
-    await expect(page.getByText("Todavía no hay movimientos en la bitácora.")).toBeVisible();
+    await expect(page.getByText("Todavía no hay movimientos", { exact: true })).toBeVisible();
     expect(await page.content()).not.toContain(ids.old);
   });
 
@@ -1013,7 +1055,11 @@ test.describe("each user sees only the localities and parts their roles allow", 
     });
 
     await page.goto("/admin");
-    await expect(page.getByText("No hay registros esperando. Todo al día.")).toBeVisible();
+    // The summary shows only the section this user may see.
+    await expect(page.getByTestId("summary-reports")).toBeVisible();
+    await expect(page.getByTestId("summary-registrations")).toHaveCount(0);
+    await expect(page.getByTestId("summary-edits")).toHaveCount(0);
+    await expect(page.getByTestId("queue")).toHaveCount(0);
     await expect(rowOf(page, "reported", NAMES.reported)).toHaveCount(1);
     await page.getByRole("link", { name: `Ver reportes: ${NAMES.reported}` }).click();
     await expect(page.getByTestId("pending-reports").getByRole("listitem")).toHaveCount(2);

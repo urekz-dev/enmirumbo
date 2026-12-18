@@ -4,39 +4,54 @@
 // without leaving the view" and "The panel filters by locality, and the filter
 // is hidden while there is one (v2)"): no form, no client JavaScript. The
 // chosen option is marked in words for screen readers (`aria-current`) and
-// drawn with a thicker outline and in bold, never only by a colour. Each
-// option measures at least 44px.
+// drawn filled with ink, in bold and with a check, never only by a colour
+// (base-layout, "Touch targets, focus, the current place and changing counts
+// are explicit in the markup (v2)"). Each option measures at least 44px, and
+// an option may carry its count after its text.
+import Icon from "../ui/Icon.astro";
+
 interface Option {
   text: string;
   href: string;
   current: boolean;
+  /** How many the option would list, when the screen counts them. */
+  count?: number | undefined;
 }
 
 interface Props {
   /** The heading of the filter, which also names its navigation. */
   label: string;
   options: readonly Option[];
+  /** Shows the heading to screen readers only, when the screen already says what it filters. */
+  hideLabel?: boolean;
+  class?: string | undefined;
 }
 
-const { label, options } = Astro.props;
+const { label, options, hideLabel = false, class: extra } = Astro.props;
 ---
 
-<nav aria-label={label} class="flex flex-col gap-2">
-  <p class="text-sm font-semibold text-ink">{label}</p>
-  <ul class="flex flex-wrap gap-2">
+<nav aria-label={label} class:list={["flex min-w-0 flex-col gap-2", extra]}>
+  <p class:list={["text-help font-semibold text-ink", hideLabel && "sr-only"]}>{label}</p>
+  <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
     {options.map((option) => (
       <li>
         <a
           href={option.href}
           aria-current={option.current ? "true" : undefined}
           class:list={[
-            "inline-flex min-h-11 items-center rounded-full px-3.5 py-1.5 text-sm",
+            "inline-flex min-h-11 items-center gap-2 rounded-full border-[1.5px] px-4 text-label no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand",
             option.current
-              ? "border-2 border-ink font-bold text-ink underline underline-offset-4"
-              : "border border-control font-semibold text-ink-muted",
+              ? "border-ink bg-ink font-bold text-background"
+              : "border-control bg-white font-semibold text-ink hover:border-brand",
           ]}
         >
+          {option.current && <Icon name="done" size="sm" />}
           {option.text}
+          {option.count !== undefined && (
+            <span class="text-mini font-bold" data-testid="filter-count">
+              {option.count}
+            </span>
+          )}
         </a>
       </li>
     ))}

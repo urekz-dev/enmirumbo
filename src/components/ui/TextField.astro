@@ -1,0 +1,153 @@
+---
+// A form field of the redesign: label, control, help and error, always in
+// that order. "(opcional)" goes in the label. The label is tied to the control
+// by `for`; the control names its help and its error (and the prefix, when it
+// has one) in `aria-describedby`, and with an error it is `aria-invalid`. An
+// error is shown by a thicker border, an icon and a text, never by colour
+// alone.
+//
+// `kind` picks the control: an `input` (the default, of `type`), a `textarea`
+// or a `select`, whose options come from `options` or from the slot (for
+// `optgroup`s). `prefix` writes a fixed text before an input, such as "+52"
+// before a phone number. The field never validates in the browser: the server
+// checks every value and gives back `error`.
+import Icon from "./Icon.astro";
+
+interface Option {
+  value: string;
+  label: string;
+}
+
+type ControlAttributes = Record<string, string | number | boolean | undefined>;
+
+interface Props {
+  /** The id of the control; help and error derive theirs from it. */
+  id: string;
+  name: string;
+  label: string;
+  /** Adds "(opcional)" to the label. */
+  optional?: boolean;
+  help?: string | undefined;
+  /** The error from the server, in Spanish. */
+  error?: string | null | undefined;
+  kind?: "input" | "textarea" | "select";
+  /** The type of an input. */
+  type?: "text" | "tel" | "email" | "url" | "number" | "search" | "password";
+  value?: string | undefined;
+  placeholder?: string | undefined;
+  /** A fixed text before an input, such as "+52". */
+  prefix?: string | undefined;
+  /** The options of a select, unless the slot gives them. */
+  options?: readonly Option[] | undefined;
+  /** The rows of a textarea. */
+  rows?: number;
+  /** Any other attribute of the control (inputmode, autocomplete, maxlength…). */
+  attributes?: ControlAttributes | undefined;
+  class?: string | undefined;
+}
+
+const {
+  id,
+  name,
+  label,
+  optional = false,
+  help,
+  error,
+  kind = "input",
+  type = "text",
+  value,
+  placeholder,
+  prefix,
+  options,
+  rows = 3,
+  attributes = {},
+  class: extra,
+} = Astro.props;
+
+const prefixId = `${id}-prefix`;
+const helpId = `${id}-help`;
+const errorId = `${id}-error`;
+const withPrefix = kind === "input" && prefix !== undefined;
+const describedBy =
+  [withPrefix ? prefixId : null, help ? helpId : null, error ? errorId : null]
+    .filter(Boolean)
+    .join(" ") || undefined;
+
+const control = {
+  ...attributes,
+  id,
+  name,
+  "aria-invalid": error ? ("true" as const) : undefined,
+  "aria-describedby": describedBy,
+};
+
+const OUTLINE = error ? "border-2 border-error" : "border-[1.5px] border-control";
+const FOCUS = "focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none";
+const BOX = `w-full rounded-field bg-white text-body text-ink placeholder:text-ink-muted ${OUTLINE}`;
+---
+
+<div class:list={["flex min-w-0 flex-col gap-2", extra]}>
+  <label for={id} class="text-label font-semibold text-ink">
+    {label}
+    {optional && <span class="font-normal text-ink-muted">{" (opcional)"}</span>}
+  </label>
+  {kind === "textarea" ? (
+    <textarea
+      {...control}
+      rows={rows}
+      placeholder={placeholder}
+      class:list={[BOX, FOCUS, "resize-y px-4 py-3 leading-normal"]}
+      set:text={value ?? ""}
+    />
+  ) : kind === "select" ? (
+    <select {...control} class:list={[BOX, FOCUS, "min-h-13 px-4"]}>
+      {options?.map((option) => (
+        <option value={option.value} selected={option.value === value}>
+          {option.label}
+        </option>
+      ))}
+      <slot />
+    </select>
+  ) : withPrefix ? (
+    <div
+      class:list={[
+        "flex min-h-13 overflow-hidden",
+        BOX,
+        "focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20",
+      ]}
+    >
+      <span
+        id={prefixId}
+        class="flex items-center border-r border-line bg-cream px-3 font-semibold text-ink-muted"
+      >
+        {prefix}
+      </span>
+      <input
+        {...control}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        class="min-w-0 flex-1 border-0 bg-transparent px-3.5 text-body text-ink placeholder:text-ink-muted focus:outline-none"
+      />
+    </div>
+  ) : (
+    <input
+      {...control}
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      class:list={[BOX, FOCUS, "min-h-13 px-4"]}
+    />
+  )}
+  {help && (
+    <p id={helpId} class="text-help leading-snug text-ink-muted">
+      {help}
+    </p>
+  )}
+  {error && (
+    <p id={errorId} class="flex items-center gap-1.5 text-help font-semibold text-error">
+      <Icon name="alert" size="sm" />
+      {error}
+    </p>
+  )}
+</div>

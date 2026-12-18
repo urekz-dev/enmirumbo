@@ -1,0 +1,75 @@
+---
+// An option as a card: a radio or a checkbox inside a label, so the whole
+// card is the touch area (at least 60px tall). A title, an optional help, and
+// optionally the icon of a category. The card marks itself when its control is
+// checked, by CSS alone (`:has(:checked)`), so it needs no JavaScript.
+// `hideControl` hides the native control (the category options) while keeping
+// it focusable and announced; the card then shows its focus.
+import CategoryIcon from "./CategoryIcon.astro";
+
+interface Props {
+  type?: "radio" | "checkbox";
+  name: string;
+  value: string;
+  title: string;
+  help?: string | undefined;
+  checked?: boolean;
+  disabled?: boolean;
+  required?: boolean;
+  invalid?: boolean;
+  /** The slug of a category, to show its icon. */
+  category?: string | undefined;
+  hideControl?: boolean;
+  id?: string | undefined;
+  /** The ids of a help or an error of the whole group. */
+  describedBy?: string | undefined;
+  class?: string | undefined;
+}
+
+const {
+  type = "radio",
+  name,
+  value,
+  title,
+  help,
+  checked = false,
+  disabled = false,
+  required = false,
+  invalid = false,
+  category,
+  hideControl = false,
+  id,
+  describedBy,
+  class: extra,
+} = Astro.props;
+---
+
+<label
+  class:list={[
+    "relative flex min-h-15 cursor-pointer items-center gap-3 rounded-control bg-white px-4 py-2.5 text-ink transition-colors has-checked:bg-cream has-disabled:cursor-not-allowed has-disabled:text-ink-muted",
+    invalid
+      ? "border-2 border-error"
+      : "border-[1.5px] border-control hover:border-brand has-checked:border-brand has-checked:shadow-[inset_0_0_0_1px_var(--color-brand)]",
+    hideControl &&
+      "has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand",
+    extra,
+  ]}
+>
+  <input
+    type={type}
+    id={id}
+    name={name}
+    value={value}
+    checked={checked}
+    disabled={disabled}
+    required={required}
+    aria-invalid={invalid ? "true" : undefined}
+    aria-describedby={describedBy}
+    class={hideControl ? "sr-only" : "m-0 size-5.5 shrink-0 accent-brand"}
+  />
+  {category !== undefined && <CategoryIcon slug={category} size="sm" />}
+  <span class="flex min-w-0 flex-col">
+    <span class="font-bold">{title}</span>
+    {help && <span class="text-help text-ink-muted">{help}</span>}
+  </span>
+</label>

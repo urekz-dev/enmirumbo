@@ -14,8 +14,10 @@
 // applied to a registration that is still in review", "Unpublish a published
 // card, with a mandatory reason and conditioned on the status", "The admin
 // can generate a new link, and the previous one stops working" and
-// "Permanent deletion is confirmed in two steps, by typing a word" and
-// "Marking a report as attended, only once").
+// "Permanent deletion is confirmed in two steps, by typing a word",
+// "Marking a report as attended, only once" and "The detail separates what
+// the public sees from what only the panel sees, and groups its actions by
+// the card's status (v2)").
 //
 // Behind the same Access check, headers and layout rules as the rest of the
 // panel (see src/pages/admin/index.astro). The forms of a card in review
@@ -60,16 +62,18 @@
 //    is a 405.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
-import ApprovalConfirmation from "../../../components/admin/ApprovalConfirmation.astro";
 import ApproveForm from "../../../components/admin/ApproveForm.astro";
 import DecisionScreen from "../../../components/admin/DecisionScreen.astro";
 import DeleteControl from "../../../components/admin/DeleteControl.astro";
-import NewLinkConfirmation from "../../../components/admin/NewLinkConfirmation.astro";
+import LinkConfirmationPage from "../../../components/admin/LinkConfirmationPage.astro";
 import NewLinkForm from "../../../components/admin/NewLinkForm.astro";
+import PanelNavigation from "../../../components/admin/PanelNavigation.astro";
 import RegistrationDetail from "../../../components/admin/RegistrationDetail.astro";
 import RejectForm from "../../../components/admin/RejectForm.astro";
+import Notice from "../../../components/ui/Notice.astro";
 import UnpublishForm from "../../../components/admin/UnpublishForm.astro";
 import { dataCopyLink } from "../../../core/review/data-copy.ts";
+import { panelHeader } from "../../../core/access/home.ts";
 import { permissionsOf } from "../../../core/access/queries.ts";
 import { withDb } from "../../../core/db/client.ts";
 import { formText } from "../../../core/forms/text.ts";
@@ -78,22 +82,22 @@ import { cardAuditEntries } from "../../../core/review/audit-log.ts";
 import { panelLocalities, zoneNamesByLocality, zoneText } from "../../../core/review/localities.ts";
 import { linkVersion } from "../../../core/review/new-link.ts";
 import {
+  businessesPath,
   deletionPath,
   rectificationPath,
   queuePath,
   rejectedPath,
   unpublishedPath,
 } from "../../../core/review/paths.ts";
+import { cameFromUnpublishing } from "../../../core/review/queue.ts";
 import { pendingReports, registrationDetail } from "../../../core/review/registration.ts";
 import { REJECTION_FIELD } from "../../../core/review/rejection.ts";
 import { opensCard, panelScope, queueLocalities } from "../../../core/review/scope.ts";
 import {
   ALREADY_RESOLVED,
-  APPROVED,
   LINK_ALREADY_REPLACED,
   NOT_PUBLISHED,
   REGENERATE_NO_SITE_URL,
-  REGENERATED,
   REGISTRATION_TITLE,
   REPORT_ALREADY_ATTENDED,
   REPORT_ATTENDED,
@@ -177,11 +181,12 @@ const submission = keepsDraft ? await Astro.request.formData().catch(() => null)
 
 const now = new Date();
 const result =
-  notice !== null
+  notice !== null || linkNotice !== null
     ? null
     : await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
         const scope = await panelScope(db, admin.email);
-        if (linkNotice !== null || conflict !== null) return { scope, card: null };
+        if (conflict !== null)
+          return { scope, card: null, header: await panelHeader(db, admin.email, env.ENVIRONMENT) };
         if (scope.cards.length === 0) return "forbidden" as const;
         const detail = await registrationDetail(db, id);
         if (detail === null) return "not-found" as const;
@@ -219,91 +224,93 @@ const result =
             links: published && granted.has("links.manage"),
             deletes: granted.has("businesses.delete"),
           },
+          header: await panelHeader(db, admin.email, env.ENVIRONMENT),
         };
       });
 if (result === "forbidden") return forbiddenResponse();
 if (result === "not-found") return notFound();
 
-const queueHref = result === null || queueLocalities(result.scope).length > 0 ? queuePath() : null;
-const card = result?.card ?? null;
+const card = result?.card;
+const header = result?.header;
+const queueHref = result && queueLocalities(result.scope).length > 0 ? queuePath() : null;
+const listHref = result && result.scope.cards.length > 0 ? businessesPath() : null;
+const inQueue =
+  card?.detail.status === "in_review" &&
+  !cameFromUnpublishing(card.detail.registeredAt, card.detail.unpublishedAt);
 const approvalDraft =
   card?.form && sent === "approval" && submission !== null
     ? readApproval(submission)
     : card?.form?.draft;
+const title = card ? REGISTRATION_TITLE : (conflict ?? ALREADY_RESOLVED);
 const reason = (field: string, form: DetailForm) =>
   sent === form && submission !== null ? formText(submission, field) : "";
 ---
 
 {notice !== null ? (
-  <BaseLayout title={APPROVED}>
-    <ApprovalConfirmation notice={notice} queueHref={queuePath()} />
-  </BaseLayout>
+  <LinkConfirmationPage kind="approval" notice={notice} />
 ) : linkNotice !== null ? (
-  <BaseLayout title={REGENERATED}>
-    <NewLinkConfirmation notice={linkNotice} queueHref={queueHref} />
-  </BaseLayout>
-) : conflict !== null || card === null ? (
-  <BaseLayout title={conflict ?? ALREADY_RESOLVED}>
-    <DecisionScreen heading={conflict ?? ALREADY_RESOLVED} queueHref={queueHref} />
-  </BaseLayout>
+  <LinkConfirmationPage kind="new-link" notice={linkNotice} />
 ) : (
-  <BaseLayout title={REGISTRATION_TITLE}>
-    <RegistrationDetail
-      detail={card.detail}
-      zone={card.zone}
-      reports={card.reports}
-      auditEntries={card.auditEntries}
-      now={now}
-      queueHref={queueHref}
-      attendAction={card.reports !== null ? actions.admin.attendReport.queryString : null}
-      reportNotice={reportNotice}
-      reportAlert={attendFail?.kind === "server"}
-      editHref={card.edits ? rectificationPath(card.detail.id) : null}
-      copyHref={card.copyHref}
-    >
-      {failure?.kind === "server" && (
-        <p role="alert" class="font-semibold text-ink">
-          <span aria-hidden="true">⚠ </span>
-          {SAVE_FAILED}
-        </p>
-      )}
-      {failure?.kind === "no-site-url" && (
-        <p role="alert" class="font-semibold text-ink">
-          <span aria-hidden="true">⚠ </span>
-          {REGENERATE_NO_SITE_URL}
-        </p>
-      )}
-      {card.form && approvalDraft && (
-        <ApproveForm
-          action={actions.admin.approve.queryString}
-          catalogue={card.form.catalogue}
-          draft={approvalDraft}
-          errors={failure?.kind === "approval" ? failure.errors : {}}
-          needsZone={card.detail.zoneSlug === null}
-          zoneOther={card.detail.zoneOther}
-        />
-      )}
-      {card.form && (
-        <RejectForm
-          action={actions.admin.reject.queryString}
-          reason={reason(REJECTION_FIELD, "rejection")}
-          error={failure?.kind === "rejection" ? failure.error : null}
-        />
-      )}
-      {card.unpublishes && (
-        <UnpublishForm
-          action={actions.admin.unpublish.queryString}
-          reason={reason(UNPUBLISH_FIELD, "unpublish")}
-          error={failure?.kind === "unpublish" ? failure.error : null}
-        />
-      )}
-      {card.links && (
-        <NewLinkForm
-          action={actions.admin.newLink.queryString}
-          version={linkVersion(card.detail.managementLinkCreatedAt)}
-        />
-      )}
-      {card.deletes && <DeleteControl href={deletionPath(card.detail.id)} />}
-    </RegistrationDetail>
+  <BaseLayout title={title}>
+    <PanelNavigation
+      slot="panel-navigation"
+      links={header?.links ?? []}
+      pendingCount={header?.pendingCount}
+      section={card ? (inQueue ? "queue" : "businesses") : undefined}
+    />
+    {conflict !== null || !card ? (
+      <DecisionScreen heading={conflict ?? ALREADY_RESOLVED} queueHref={queueHref} />
+    ) : (
+      <RegistrationDetail
+        detail={card.detail}
+        zone={card.zone}
+        reports={card.reports}
+        auditEntries={card.auditEntries}
+        now={now}
+        queueHref={queueHref}
+        listHref={listHref}
+        attendAction={card.reports !== null ? actions.admin.attendReport.queryString : null}
+        reportNotice={reportNotice}
+        reportAlert={attendFail?.kind === "server"}
+        editHref={card.edits ? rectificationPath(card.detail.id) : null}
+        copyHref={card.copyHref}
+      >
+        {failure?.kind === "server" && <Notice variant="error" title={SAVE_FAILED} />}
+        {failure?.kind === "no-site-url" && (
+          <Notice variant="error" title={REGENERATE_NO_SITE_URL} />
+        )}
+        {card.form && approvalDraft && (
+          <ApproveForm
+            action={actions.admin.approve.queryString}
+            catalogue={card.form.catalogue}
+            draft={approvalDraft}
+            errors={failure?.kind === "approval" ? failure.errors : {}}
+            needsZone={card.detail.zoneSlug === null}
+            zoneOther={card.detail.zoneOther}
+          />
+        )}
+        {card.form && (
+          <RejectForm
+            action={actions.admin.reject.queryString}
+            reason={reason(REJECTION_FIELD, "rejection")}
+            error={failure?.kind === "rejection" ? failure.error : null}
+          />
+        )}
+        {card.links && (
+          <NewLinkForm
+            action={actions.admin.newLink.queryString}
+            version={linkVersion(card.detail.managementLinkCreatedAt)}
+          />
+        )}
+        {card.unpublishes && (
+          <UnpublishForm
+            action={actions.admin.unpublish.queryString}
+            reason={reason(UNPUBLISH_FIELD, "unpublish")}
+            error={failure?.kind === "unpublish" ? failure.error : null}
+          />
+        )}
+        {card.deletes && <DeleteControl slot="irreversible" href={deletionPath(card.detail.id)} />}
+      </RegistrationDetail>
+    )}
   </BaseLayout>
 )}

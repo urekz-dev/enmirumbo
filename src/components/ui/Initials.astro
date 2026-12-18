@@ -1,0 +1,27 @@
+---
+// The avatar of a business with no photo: its initials on the background of
+// its category. Decorative: the business's name is always written next to it.
+import { categoryLook } from "./icons.ts";
+import { initialsOf } from "./initials.ts";
+
+interface Props {
+  /** The name of the business. */
+  name: string;
+  /** The slug of its category, for the background. */
+  category?: string | null | undefined;
+  class?: string | undefined;
+}
+
+const { name, category, class: extra } = Astro.props;
+---
+
+<span
+  class:list={[
+    "flex size-16 shrink-0 items-center justify-center rounded-card font-display text-subsection font-extrabold tracking-tight text-brand-strong",
+    categoryLook(category).background,
+    extra,
+  ]}
+  aria-hidden="true"
+>
+  {initialsOf(name)}
+</span>

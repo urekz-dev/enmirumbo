@@ -63,6 +63,24 @@ test.describe("Category listing at a clean URL with the catalogue slug", () => {
       "Electricista Chispazo de Mentiras",
       "Plomería Los Fontaneros Ficticios",
     ]);
+    expect(page.viewportSize()?.width).toBe(390);
+    const card = page.getByRole("listitem").filter({
+      has: page.getByRole("heading", { name: "Plomería Los Fontaneros Ficticios" }),
+    });
+    for (const name of [
+      "Plomería Los Fontaneros Ficticios",
+      "Escribir por WhatsApp a Plomería Los Fontaneros Ficticios",
+      "Ver ficha de Plomería Los Fontaneros Ficticios",
+    ]) {
+      // An inline name can wrap into multiple short tap targets.
+      const sizes = await card
+        .getByRole("link", { name, exact: true })
+        .evaluate((link) =>
+          Array.from(link.getClientRects(), ({ width, height }) => Math.min(width, height)),
+        );
+      expect(sizes.length, name).toBeGreaterThan(0);
+      expect(Math.min(...sizes), name).toBeGreaterThanOrEqual(44);
+    }
   });
 
   // Scenario: category URLs are stable
@@ -106,9 +124,9 @@ test.describe("Category listing at a clean URL with the catalogue slug", () => {
     ).toBeVisible();
     await expect(cardNames(page)).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Filtrar por colonia" })).toHaveCount(0);
-    // The invitation to register, the primary action, to the registration page.
+    // The invitation to register, a brand button, to the registration page.
     await expect(registerLink(page)).toHaveAttribute("href", `${HOME}/registro`);
-    await expect(registerLink(page)).toHaveClass(/\bbg-action\b/);
+    await expect(registerLink(page)).toHaveClass(/\bbg-brand\b/);
     await registerLink(page).click();
     await expect(page).toHaveURL(`${HOME}/registro`);
   });
@@ -223,10 +241,12 @@ test.describe("The listing card brings the essentials and WhatsApp without extra
     const plumber = page
       .getByRole("listitem")
       .filter({ hasText: "Plomería Los Fontaneros Ficticios" });
-    await expect(plumber.getByText("Huicalco", { exact: true })).toBeVisible();
+    await expect(plumber.getByText("Huicalco")).toBeVisible();
     await expect(plumber.getByText("A domicilio", { exact: true })).toBeVisible();
     await expect(
-      plumber.getByRole("link", { name: "Enviar WhatsApp a Plomería Los Fontaneros Ficticios" }),
+      plumber.getByRole("link", {
+        name: "Escribir por WhatsApp a Plomería Los Fontaneros Ficticios",
+      }),
     ).toHaveAttribute(
       "href",
       "https://wa.me/527719990101?text=Hola%2C%20te%20vi%20en%20enmirumbo.%20%C2%BFMe%20das%20informes%3F",
@@ -367,6 +387,7 @@ test.describe("Trade pages without published businesses are neither indexed nor 
     await page.goto(`${HOME}/box-huicalco`);
 
     await expect(page.getByRole("link", { name: "Ver todas las colonias" })).toHaveCount(0);
+    await expect(page.locator(`a[href="${HOME}/box"]`)).toHaveCount(0);
     await expect(registerLink(page)).toHaveAttribute("href", `${HOME}/registro`);
   });
 
@@ -413,7 +434,7 @@ test.describe("A zone whose name repeats in its locality is shown with its settl
   test("the listing card and the zone filter show the zone with its type", async ({ page }) => {
     await page.goto(`${HOME}/talleres`);
 
-    await expect(page.getByRole("article").getByText(ZONE, { exact: true })).toBeVisible();
+    await expect(page.getByRole("article").getByText(ZONE).first()).toBeVisible();
     await expect(
       page
         .getByRole("navigation", { name: "Filtrar por colonia" })
@@ -434,7 +455,7 @@ test.describe("A zone whose name repeats in its locality is shown with its settl
   test("the card shows it, in its zone and its title", async ({ page }) => {
     await page.goto(`${HOME}/negocio/taller-mecanico-el-tornillo-inventado-5k3fca733a`);
 
-    await expect(page.getByRole("main").getByText(ZONE, { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText(ZONE).first()).toBeVisible();
     await expect(page).toHaveTitle(
       "Taller Mecánico El Tornillo Inventado en Tizayuca (Zona industrial) — enmirumbo",
     );
@@ -537,7 +558,7 @@ test.describe("Directory in Server Components, mobile-first and usable without J
     await page.getByRole("link", { name: "Huicalco" }).click();
     await expect(page).toHaveURL(`${HOME}/plomeria-huicalco`);
     await expect(
-      page.getByRole("link", { name: "Enviar WhatsApp a Plomería Los Fontaneros Ficticios" }),
+      page.getByRole("link", { name: "Escribir por WhatsApp a Plomería Los Fontaneros Ficticios" }),
     ).toHaveAttribute("href", /^https:\/\/wa\.me\/527719990101\?text=/);
   });
 });
@@ -615,5 +636,45 @@ test.describe("The sitemap lists the pages that exist, from the database (v2)", 
         .toSorted(),
     );
     expect(paths.filter((path) => path.includes("?") || path.endsWith("/box"))).toEqual([]);
+  });
+});
+
+test.describe("A list can keep only the businesses that deliver, with domicilio=si (v2)", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("Solo a domicilio keeps the businesses that deliver, and its link takes the filter off again", async ({
+    page,
+  }) => {
+    await page.goto(`${HOME}/servicios-del-hogar`);
+    const option = page.getByRole("link", { name: "Solo a domicilio" });
+    await expect(option).toHaveAttribute("href", `${HOME}/servicios-del-hogar?domicilio=si`);
+
+    await option.click();
+
+    await expect(page).toHaveURL(`${HOME}/servicios-del-hogar?domicilio=si`);
+    await expect(page.getByRole("link", { name: "Solo a domicilio" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByText("Electricista Chispazo de Mentiras").first()).toBeVisible();
+    await expect(page.getByText("Cerrajería La Llave Inventada")).toHaveCount(0);
+    // A filtered list is not another page to index: it names the plain list.
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      /\/hidalgo\/tizayuca\/servicios-del-hogar$/,
+    );
+
+    await page.getByRole("link", { name: "Solo a domicilio" }).click();
+    await expect(page).toHaveURL(`${HOME}/servicios-del-hogar`);
+  });
+
+  test("only the exact value si filters; any other leaves the list whole", async ({ page }) => {
+    await page.goto(`${HOME}/servicios-del-hogar?domicilio=1`);
+
+    await expect(page.getByText("Cerrajería La Llave Inventada").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Solo a domicilio" })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
   });
 });

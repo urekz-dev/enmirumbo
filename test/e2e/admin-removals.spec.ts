@@ -241,7 +241,7 @@ async function expectPhoneReady(page: Page): Promise<void> {
 }
 
 test.describe("the actions of a published card", () => {
-  test("the detail offers them after the data, the reports and the verification", async ({
+  test("the detail offers them after the data and the reports, before contact and the deletion", async ({
     page,
   }) => {
     await page.goto(`/admin/registros/${ids.unpublish}`);
@@ -260,11 +260,14 @@ test.describe("the actions of a published card", () => {
         '[data-testid="pending-reports"], a:has-text("Escribirle por WhatsApp"), [data-testid="unpublish-form"], [data-testid="new-link-form"], [data-testid="delete-control"]',
       )
       .evaluateAll((elements) => elements.map((e) => e.getAttribute("data-testid") ?? "verify"));
+    // admin-review, "The detail of a card separates what the public will see
+    // from what only the panel sees (v2)": the data and its reports, the
+    // actions of its status, "Contacto y edición", then the irreversible one.
     expect(order).toEqual([
       "pending-reports",
-      "verify",
-      "unpublish-form",
       "new-link-form",
+      "unpublish-form",
+      "verify",
       "delete-control",
     ]);
     await expectPhoneReady(page);
@@ -335,8 +338,14 @@ test.describe("the actions of a published card", () => {
     ).toHaveCount(1);
 
     // Its entry is in the bitácora and on the detail, read-only.
+    // The queue reaches it through the panel's navigation (admin-review, "The
+    // panel header names the sections a user may open, with the count of what
+    // waits (v2)").
     await page.goto("/admin");
-    await page.getByRole("link", { name: "Ver la bitácora" }).click();
+    await page
+      .getByRole("navigation", { name: "Secciones del panel" })
+      .getByRole("link", { name: /bitácora/i })
+      .click();
     await expect(page).toHaveURL(/\/admin\/bitacora$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bitácora");
     const logRow = page
@@ -354,7 +363,16 @@ test.describe("the actions of a published card", () => {
     await expect(page.getByRole("main").locator("form, button")).toHaveCount(0);
     await expectPhoneReady(page);
 
-    await page.goto(`/admin/registros/${ids.unpublish}`);
+    await logRow.getByRole("link", { name: ids.unpublish }).click();
+    const navigation = page.getByRole("navigation", { name: "Secciones del panel" });
+    await expect(navigation.getByRole("link", { name: "Negocios" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(navigation.getByRole("link", { name: /Por revisar/ })).not.toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await expect(page.getByRole("heading", { name: "Bitácora de esta ficha" })).toBeVisible();
     const logSection = page.getByTestId("business-audit-log");
     await expect(logSection).toContainText("Despublicación");
@@ -457,14 +475,15 @@ test.describe("the actions of a published card", () => {
     await page.getByRole("link", { name: "Borrar definitivamente" }).click();
     await expect(page).toHaveURL(`/admin/registros/${ids.remove}/borrar`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "¿Seguro que quieres borrar esta ficha?",
+      `¿Borrar «${NAMES.remove}» para siempre?`,
     );
     await expect(
       page.getByText(
-        `Esto borra para siempre el registro de «${NAMES.remove}», sus giros y sus reportes. No hay papelera y no se puede deshacer.`,
+        "Se borran su registro, sus giros y sus reportes. No hay papelera y no se puede deshacer.",
       ),
     ).toBeVisible();
-    await expect(page.getByText(/^Antes de borrar: confirma por WhatsApp/)).toBeVisible();
+    await expect(page.getByText("Antes de borrar", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Confirma por WhatsApp, desde el número/)).toBeVisible();
     await expectPhoneReady(page);
 
     // Opening, reloading and going back and forth deletes nothing.
@@ -478,24 +497,39 @@ test.describe("the actions of a published card", () => {
     await expect(page).toHaveURL(`/admin/registros/${ids.remove}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(NAMES.remove);
 
-    // A word that is not BORRAR deletes nothing.
+    // With JavaScript, the button waits for the word: the page's script
+    // disables it while the field does not say BORRAR (admin-review, "The
+    // permanent deletion names the card, and its button waits for the word
+    // only where JavaScript runs (v2)"). The server's own check of the word is
+    // tested without JavaScript, below.
     await page.goto(`/admin/registros/${ids.remove}/borrar`);
-    await page.getByLabel("Escribe BORRAR para confirmar").fill("borra");
-    await page.getByRole("button", { name: "Sí, borrar para siempre" }).click();
-    await expect(page.getByText("Para borrar, escribe BORRAR en el campo.")).toBeVisible();
-    await expect(page.getByLabel("Escribe BORRAR para confirmar")).toHaveValue("");
+    const button = page.getByRole("button", { name: "Sí, borrar para siempre" });
+    await expect(button).toBeDisabled();
+    await page.getByLabel("Para confirmar, escribe BORRAR").fill("borra");
+    await expect(button).toBeDisabled();
     expect(await statusOf(ids.remove)).toBe("published");
 
     // Lowercase and spaces around it count.
-    await page.getByLabel("Escribe BORRAR para confirmar").fill(" borrar ");
-    await page.getByRole("button", { name: "Sí, borrar para siempre" }).click();
+    await page.getByLabel("Para confirmar, escribe BORRAR").fill(" borrar ");
+    await expect(button).toBeEnabled();
+    await button.click();
     await expect(page).toHaveURL("/admin/borrado");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ya se borró para siempre.");
-    await expect(page.getByText(DELAY)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Volver a la cola" })).toHaveAttribute(
-      "href",
-      "/admin",
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Listo, se borró para siempre",
     );
+    await expect(
+      page.getByText("El cambio puede tardar hasta un minuto en verse en el sitio.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Volver a todos los negocios" })).toHaveAttribute(
+      "href",
+      "/admin/negocios",
+    );
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Ver la bitácora" }),
+    ).toHaveAttribute("href", "/admin/bitacora");
+    await expect(page.getByRole("link", { name: "Volver a la cola" })).toHaveCount(0);
     const screen = await page.content();
     for (const trace of [NAMES.remove, `${PHONES}003`, ids.remove, "Junto a la plaza"]) {
       expect(screen).not.toContain(trace);
@@ -567,7 +601,7 @@ test.describe("the actions of a published card", () => {
       });
       expect(response.status(), path).toBe(status);
       expect(await response.text(), path).not.toMatch(
-        /\/editar\/|Ya la despublicaste|Ya se borró|enlace anterior ya no sirve/,
+        /\/editar\/|Ya la despublicaste|se borró para siempre|enlace anterior ya no sirve/,
       );
     }
     expect(await statusOf(ids.untouched)).toBe("published");
@@ -670,9 +704,20 @@ test.describe("the actions of a card without JavaScript", () => {
 
     await page.goto(`/admin/registros/${ids.removeNoJs}`);
     await page.getByRole("link", { name: "Borrar definitivamente" }).click();
-    await page.getByLabel("Escribe BORRAR para confirmar").fill("BORRAR");
+    // Without JavaScript the button is enabled, and the server checks the word:
+    // one that is not BORRAR deletes nothing, and the field comes back empty.
+    await expect(page.getByRole("button", { name: "Sí, borrar para siempre" })).toBeEnabled();
+    await page.getByLabel("Para confirmar, escribe BORRAR").fill("borra");
     await page.getByRole("button", { name: "Sí, borrar para siempre" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ya se borró para siempre.");
+    await expect(page.getByText("Para borrar, escribe BORRAR en el campo.")).toBeVisible();
+    await expect(page.getByLabel("Para confirmar, escribe BORRAR")).toHaveValue("");
+    expect(await statusOf(ids.removeNoJs)).toBe("in_review");
+
+    await page.getByLabel("Para confirmar, escribe BORRAR").fill("BORRAR");
+    await page.getByRole("button", { name: "Sí, borrar para siempre" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Listo, se borró para siempre",
+    );
     expect(await statusOf(ids.removeNoJs)).toBeUndefined();
     expect(await auditOf(ids.removeNoJs)).toEqual([
       { action: "delete", previousStatus: "in_review" },

@@ -19,12 +19,16 @@
 //    written: no cookie and nothing in the address. Astro gives the page the
 //    status of the error (400, 429 or 500), and no cache keeps it.
 //
-// The page is rendered by src/components/ReportPage.astro. No client
-// JavaScript.
+// The small card of the business shows its zone by its display name
+// (localityZoneNames, withZoneName), read on the same connection. The page is
+// rendered by src/components/ReportPage.astro; its only script is the
+// comment's counter.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import ReportPage from "../../../../../components/ReportPage.astro";
 import { cardIdOf } from "../../../../../core/business/card-path.ts";
+import { localityZoneNames } from "../../../../../core/catalogue/pages.ts";
+import { withZoneName } from "../../../../../core/catalogue/zone-names.ts";
 import { withDb } from "../../../../../core/db/client.ts";
 import { reportThanksPath } from "../../../../../core/report/paths.ts";
 import { reportableCard } from "../../../../../core/report/save.ts";
@@ -38,8 +42,14 @@ if (id === null) return notFound();
 
 const result = Astro.getActionResult(actions.report);
 const failure = result?.error ? reportPageFailure(result.error) : null;
-const card = await withDb(env, result ? "HYPERDRIVE_FRESH" : "HYPERDRIVE", { waitUntil }, (db) =>
-  reportableCard(db, locality.code, id),
+const card = await withDb(
+  env,
+  result ? "HYPERDRIVE_FRESH" : "HYPERDRIVE",
+  { waitUntil },
+  async (db) => {
+    const found = await reportableCard(db, locality.code, id);
+    return found && withZoneName(found, await localityZoneNames(db, locality));
+  },
 );
 if (card === null || failure?.kind === "not-found") return notFound();
 if (result && !result.error) return seeOther(reportThanksPath(locality, card.id));

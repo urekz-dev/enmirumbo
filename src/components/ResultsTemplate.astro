@@ -1,0 +1,149 @@
+---
+// The one template of the lists (docs/specs/public-directory.md, "One results
+// template serves the category, the trades, the zone and the search (v2)"):
+// the category listing, the trade page, the trade and zone page and the
+// results page render this inside the layout, each page passing its own
+// breadcrumb, heading, icon, count and states. In this order:
+//
+// 1. The breadcrumb (ui/Breadcrumbs): the current page as text with
+//    `aria-current="page"`, the others links.
+// 2. The head: the icon of the category at 72px (the search icon on the
+//    results page), decorative; the page's `h1`; and the count of the whole
+//    list, filters applied, inside `role="status"`.
+// 3. The box of filters, on white: the search box of the locality, the zone
+//    options the page gives, a separator and "Solo a domicilio" (a link that
+//    carries `aria-current="true"` while it is on). `filters` is null when the
+//    list without filters has no card, and the box then offers only the search.
+// 4. The slot: the list and "Ver más", or the empty state.
+// 5. The help block, on cream: the other categories, and the call to register
+//    (`help`, off for the states that already offer the categories).
+// No client JavaScript.
+import type {
+  Crumb,
+  ListingFilters,
+  ZoneNav as ZoneNavData,
+} from "../core/business/listing-page.ts";
+import type { CatalogueEntry } from "../core/catalogue/root-urls.ts";
+import { localityPath } from "../core/locality/paths.ts";
+import { registrationPath } from "../core/registration/paths.ts";
+import { requireLocality } from "../lib/locality.ts";
+import SearchBox from "./SearchBox.astro";
+import ZoneNav from "./ZoneNav.astro";
+import Breadcrumbs from "./ui/Breadcrumbs.astro";
+import CategoryIcon from "./ui/CategoryIcon.astro";
+import FilterChip from "./ui/FilterChip.astro";
+import Icon from "./ui/Icon.astro";
+
+interface Props {
+  breadcrumb: readonly Crumb[];
+  heading: string;
+  /** The category whose icon heads the page; `search` draws the search icon. */
+  icon: { category: string | null } | "search";
+  /** The size of the whole list, or null when there is no list to count. */
+  total: number | null;
+  /** What the search box starts with: what the resident typed. */
+  query?: string | undefined;
+  filters?: ListingFilters | null | undefined;
+  zoneNav?: ZoneNavData | null | undefined;
+  /** Every category, in catalogue order, for the help block. */
+  categories: readonly CatalogueEntry[];
+  /** The category of the page, which the help block leaves out. */
+  currentCategory?: string | null | undefined;
+  /** Whether the help block follows the list. */
+  help?: boolean | undefined;
+}
+
+const {
+  breadcrumb,
+  heading,
+  icon,
+  total,
+  query = "",
+  filters = null,
+  zoneNav = null,
+  categories,
+  currentCategory = null,
+  help = true,
+} = Astro.props;
+const locality = requireLocality(Astro.locals);
+const others = categories.filter((category) => category.slug !== currentCategory);
+const count = total === 1 ? "1 negocio" : `${total} negocios`;
+---
+
+<div class="flex flex-col gap-6">
+  <Breadcrumbs items={breadcrumb.map(({ label, path }) => ({ label, href: path }))} class="-mt-2" />
+
+  <div class="flex items-center gap-4 sm:gap-5">
+    {icon === "search" ? (
+      <span
+        aria-hidden="true"
+        class="flex size-18 shrink-0 items-center justify-center rounded-3xl bg-category-otro text-brand-strong"
+      >
+        <Icon name="search" size="xl" />
+      </span>
+    ) : (
+      <CategoryIcon slug={icon.category} size="xl" />
+    )}
+    <div class="flex min-w-0 flex-col gap-1">
+      <h1 class="font-display text-screen font-extrabold break-words text-ink">{heading}</h1>
+      {total !== null && (
+        <p role="status" class="text-large text-ink-muted">
+          {count}
+        </p>
+      )}
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-4 rounded-block border border-line bg-white p-4 sm:p-5">
+    <SearchBox locality={locality} value={query} id="list-search" />
+    {(zoneNav || filters) && (
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-3">
+        {zoneNav && <ZoneNav nav={zoneNav} />}
+        {zoneNav && filters && (
+          <span aria-hidden="true" class="hidden h-7 w-px bg-line sm:block"></span>
+        )}
+        {filters && (
+          <FilterChip
+            href={filters.delivery.path}
+            active={filters.delivery.on}
+            current="true"
+            icon="delivery"
+          >
+            Solo a domicilio
+          </FilterChip>
+        )}
+      </div>
+    )}
+  </div>
+
+  <slot />
+
+  {help && (
+    <div class="grid grid-cols-1 gap-8 rounded-block bg-cream p-6 sm:p-8 min-[900px]:grid-cols-2">
+      <div class="flex flex-col gap-3">
+        <h2 class="font-display text-subsection font-bold text-ink">
+          ¿No encuentras lo que buscas?
+        </h2>
+        <p class="text-ink-muted">Mira en otra categoría:</p>
+        <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+          {others.map((category) => (
+            <li>
+              <FilterChip href={localityPath(locality, category.slug)}>{category.name}</FilterChip>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="flex flex-col gap-3">
+        <h2 class="font-display text-subsection font-bold text-ink">¿Das este servicio?</h2>
+        <p class="text-ink-muted">Registra tu negocio gratis y que los vecinos te encuentren.</p>
+        <a
+          href={registrationPath(locality)}
+          class="inline-flex min-h-11 items-center gap-1 self-start font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+        >
+          Registra tu negocio
+          <Icon name="next" size="sm" />
+        </a>
+      </div>
+    </div>
+  )}
+</div>

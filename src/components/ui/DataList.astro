@@ -1,0 +1,40 @@
+---
+// A list of data, as a description list (the details of a card in the panel):
+// each row a term and its value, separated by lines. On a phone the value
+// goes under its term. A value can be `empty` (nothing captured, in muted
+// italics) or an `alert` (in bold error ink), always with a text that says so.
+interface Item {
+  term: string;
+  value: string;
+  state?: "empty" | "alert" | undefined;
+}
+
+interface Props {
+  items: readonly Item[];
+  class?: string | undefined;
+}
+
+const { items, class: extra } = Astro.props;
+
+const VALUE = {
+  normal: "text-ink",
+  empty: "italic text-ink-muted",
+  alert: "font-bold text-error-ink",
+} as const;
+---
+
+<dl class:list={["m-0", extra]}>
+  {items.map((item) => (
+    <div class="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-line py-3">
+      <dt class="shrink-0 grow-0 basis-50 text-help font-bold text-ink-muted">{item.term}</dt>
+      <dd
+        class:list={[
+          "m-0 min-w-0 shrink grow basis-60 wrap-break-word",
+          VALUE[item.state ?? "normal"],
+        ]}
+      >
+        {item.value}
+      </dd>
+    </div>
+  ))}
+</dl>

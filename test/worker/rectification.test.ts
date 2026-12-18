@@ -18,7 +18,7 @@ import {
 import { panelHome } from "../../src/core/access/home.ts";
 import { cardAuditEntries } from "../../src/core/review/audit-log.ts";
 import { AUDIT_ACTION_TEXT } from "../../src/core/review/texts.ts";
-import { editForm } from "../../src/core/edit/card.ts";
+import { panelEditForm } from "../../src/core/edit/card.ts";
 import { cardDraft } from "../../src/core/edit/submission.ts";
 import { newPhotoKey, photoObjectKeys } from "../../src/core/photos/photo.ts";
 import { photoCache } from "../../src/core/photos/cache.ts";
@@ -108,7 +108,7 @@ const row = (id: string) =>
 const audit = (id: string) =>
   db((tx) => tx.select().from(adminAuditLog).where(eq(adminAuditLog.businessId, id)));
 async function formFor(id: string, overrides: Record<string, string> = {}) {
-  const form = await db((tx) => editForm(tx, { code: f.localityA, name: "Pueblo Uno" }, id));
+  const form = await db((tx) => panelEditForm(tx, { code: f.localityA, name: "Pueblo Uno" }, id));
   const draft = cardDraft(form!.card, form!.catalogue);
   const sent = new FormData();
   for (const [key, value] of Object.entries(draft)) {
@@ -281,7 +281,9 @@ describe("direct rectification", () => {
   });
   it("rechecks the published invariant and locality at the write, after the form was validated", async () => {
     const id = await insertBusiness(f, { postalCode: f.postalCodeA });
-    const editing = await db((tx) => editForm(tx, { code: f.localityA, name: "Pueblo Uno" }, id));
+    const editing = await db((tx) =>
+      panelEditForm(tx, { code: f.localityA, name: "Pueblo Uno" }, id),
+    );
     const validation = validateBusinessFields(
       await formFor(id, { zone: "_otra", zoneOther: "Colonia de mentira" }),
       editing!.catalogue,
@@ -361,7 +363,9 @@ describe("direct rectification", () => {
       openingHours: "a".repeat(101),
       whatYouOffer: "a".repeat(201),
     });
-    const editing = await db((tx) => editForm(tx, { code: f.localityA, name: "Pueblo Uno" }, id));
+    const editing = await db((tx) =>
+      panelEditForm(tx, { code: f.localityA, name: "Pueblo Uno" }, id),
+    );
     expect(await submit(id, form)).toEqual(validateBusinessFields(form, editing!.catalogue));
     expect(await submit(id, form)).toMatchObject({
       kind: "invalid",

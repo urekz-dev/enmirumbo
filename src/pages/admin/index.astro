@@ -5,8 +5,9 @@
 // hours", "The queue tells which businesses have unattended reports", "The
 // queue has a visible entry to the listing, and the listing returns to the
 // queue", "The panel filters by locality, and the filter is hidden while
-// there is one (v2)" and "Each review screen checks its permission in the
-// locality of what it shows (v2)").
+// there is one (v2)", "Each review screen checks its permission in the
+// locality of what it shows (v2)" and "The queue opens with a summary of
+// what waits and how much is late (v2)").
 //
 // src/middleware.ts has already verified the Access token and set
 // Astro.locals.admin, and marked the response as not indexable and not
@@ -18,16 +19,18 @@
 //    assigned user without queue permissions gets the permitted sections.
 // 2. Narrows it with the locality filter, `?localidad=`, shown only while
 //    the user sees two or more active localities.
-// 3. Reads "Registros por revisar" and "Negocios reportados" of those
-//    localities, with the clock of this request, and the display names of
-//    their zones.
-// 4. Offers "Administrar colonias" to a user who manages the zones of a
-//    locality (src/core/zones/scope.ts).
+// 3. Reads "Pendientes" and "Negocios reportados" of those localities, with
+//    the clock of this request, and the display names of their zones; the
+//    summary counts them, each card only for who sees its section.
+// 4. Puts the panel's sections in the header, on the queue and on the home,
+//    with the number of pending items of the whole queue: the rows it already
+//    read, or, while the filter narrows them, the queue's own count for every
+//    locality. The zones and the audit log are reached from there
+//    ("Colonias", "Bitácora"), not from the queue.
 import { env, waitUntil } from "cloudflare:workers";
 import PanelHome from "../../components/admin/PanelHome.astro";
 import PanelNavigation from "../../components/admin/PanelNavigation.astro";
-import { rolesPath, usersPath } from "../../core/access/paths.ts";
-import { panelHome } from "../../core/access/home.ts";
+import { panelHome, pendingCount } from "../../core/access/home.ts";
 import ReviewQueue from "../../components/admin/ReviewQueue.astro";
 import { withDb } from "../../core/db/client.ts";
 import {
@@ -37,11 +40,9 @@ import {
   withZoneNames,
   zoneNamesByLocality,
 } from "../../core/review/localities.ts";
-import { auditLogPath, businessesPath, queuePath, TASKS_PATH } from "../../core/review/paths.ts";
+import { businessesPath, queuePath } from "../../core/review/paths.ts";
 import { reportedBusinesses, reviewQueue } from "../../core/review/queue.ts";
 import { narrowScope, panelScope, queueLocalities } from "../../core/review/scope.ts";
-import { zonesPath } from "../../core/zones/paths.ts";
-import { zonesLocalities } from "../../core/zones/scope.ts";
 import {
   ALL_LOCALITIES,
   FILTER_BY_LOCALITY,
@@ -68,24 +69,23 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
   const zoneNames = await zoneNamesByLocality(db, seen);
   const rows = withZoneNames(await reviewQueue(db, narrowed, now), zoneNames);
   const reported = await reportedBusinesses(db, narrowed.reports);
-  const zoneLocalities = (await zonesLocalities(db, admin.email)).map(({ code }) => code);
-  const zonesHref =
-    zoneLocalities.length === 0
-      ? null
-      : zonesPath(chosen !== null && zoneLocalities.includes(chosen) ? chosen : null);
-  return { kind: "queue" as const, home, scope, seen, options, chosen, rows, reported, zonesHref };
+  // What waits in all of the user's localities: what was just read, unless
+  // the filter narrowed it.
+  const pending =
+    chosen === null ? rows.length + reported.length : await pendingCount(db, scope, now);
+  return { kind: "queue" as const, home, scope, seen, options, chosen, rows, reported, pending };
 });
 if (view === null) return forbiddenResponse();
 
 const queueView = view.kind === "queue" ? view : null;
-const { scope, seen, options, chosen, rows, reported, zonesHref } = queueView ?? {
-  scope: { cards: [] },
+const { scope, seen, options, chosen, rows, reported, pending } = queueView ?? {
+  scope: { cards: [], review: [], edits: [], reports: [] },
   seen: [],
   options: [],
   chosen: null,
   rows: [],
   reported: [],
-  zonesHref: null,
+  pending: 0,
 };
 const localityFilter =
   options.length === 0
@@ -105,24 +105,22 @@ const localityNames =
 ---
 
 <BaseLayout title={queueView ? QUEUE_HEADING : "Panel de enmirumbo"}>
+  <PanelNavigation slot="panel-navigation" links={view.home.links} pendingCount={pending} />
   {queueView ? (
     <div class="flex flex-col gap-6">
-      <PanelNavigation
-        links={view.home.links.filter(
-          (link) =>
-            link.href === usersPath() || link.href === rolesPath() || link.href === TASKS_PATH,
-        )}
-      />
       <ReviewQueue
         rows={rows}
         reported={reported}
         now={now}
+        sections={{
+          registrations: scope.review.length > 0,
+          edits: scope.edits.length > 0,
+          reports: scope.reports.length > 0,
+        }}
         localityFilter={localityFilter}
         localityFilterLabel={FILTER_BY_LOCALITY}
         localityNames={localityNames}
         listHref={scope.cards.length > 0 ? businessesPath({ locality: chosen }) : null}
-        zonesHref={zonesHref}
-        auditLogHref={queueView.scope.log.length > 0 ? auditLogPath() : null}
       />
     </div>
   ) : (

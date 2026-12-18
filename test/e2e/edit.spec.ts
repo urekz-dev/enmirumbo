@@ -69,8 +69,8 @@ const ELSEWHERE = {
   state: { code: "88", name: "Estado de prueba 88", slug: "estado-de-prueba-88" },
 } as const;
 
-const THANK_YOU =
-  "¡Gracias! Ya recibimos tus cambios. Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.";
+/** The h1 of the confirmation; its text follows it (test/astro/edit.test.ts). */
+const THANK_YOU = "¡Gracias! Ya recibimos tus cambios";
 const WARNING =
   "Ojo: ya tienes cambios esperando revisión. Si mandas otros, estos reemplazan a los anteriores.";
 const NOTE =
@@ -267,7 +267,16 @@ test.describe("Opening a management link and sending changes, with JavaScript", 
     ).toBeVisible();
     await expect(page).toHaveTitle("Edita tu ficha — enmirumbo");
     await expect(byLabel(page, "¿Cómo se llama tu negocio?")).toHaveValue(card.name);
-    await expect(byLabel(page, "¿A qué se dedica?")).toHaveValue("belleza");
+    await expect(page.getByRole("radio", { name: "Belleza", exact: true })).toBeChecked();
+    // "Ver mi ficha" and "Cancelar" lead to the card's public address, without the token.
+    for (const name of ["Ver mi ficha", "Cancelar"]) {
+      await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute(
+        "href",
+        cardPath(TIZAYUCA, card),
+      );
+    }
+    // A card without a photo shows its initials and says so.
+    await expect(page.getByText("Ahora no tiene foto", { exact: true })).toBeVisible();
     await expect(byLabel(page, "Tu WhatsApp (10 dígitos)")).toHaveValue(card.whatsapp);
     // A card from before the postal code is prefilled with its zone's.
     await expect(byLabel(page, "Código postal")).toHaveValue("43808");
@@ -393,7 +402,7 @@ test.describe("Opening a management link and sending changes, with JavaScript", 
     await expect(byLabel(page, "Si tu colonia no aparece, escribe cómo se llama")).toBeHidden();
     for (const control of await main
       .locator(
-        "input:not([type=hidden]):not([type=checkbox]):not([tabindex='-1']), select, textarea, button, form a",
+        "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([tabindex='-1']), select, textarea, button, form a",
       )
       .filter({ visible: true })
       .all()) {
@@ -402,6 +411,12 @@ test.describe("Opening a management link and sending changes, with JavaScript", 
         box?.height ?? 0,
         await control.evaluate((el) => el.outerHTML.slice(0, 80)),
       ).toBeGreaterThanOrEqual(44);
+    }
+    // A checkbox's or a category's target is its whole label.
+    for (const label of await main
+      .locator("label:has(input[type=checkbox]), label:has(input[type=radio])")
+      .all()) {
+      expect((await label.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -429,7 +444,7 @@ test.describe("Opening a management link and sending changes, with JavaScript", 
   }) => {
     const card = await cardWithLink();
     await page.goto(card.path);
-    await byLabel(page, "Foto de tu negocio (opcional)").setInputFiles({
+    await page.getByLabel(/^Foto de tu negocio \(opcional\)/).setInputFiles({
       name: "foto.png",
       mimeType: "image/png",
       buffer: png(800, 600),
@@ -723,6 +738,9 @@ test.describe("Without JavaScript the edit says so and cannot be sent while Turn
       expect(await errorOf(page, "Tu WhatsApp (10 dígitos)")).toBe(
         "Revisa tu número de WhatsApp: deben ser 10 dígitos",
       );
+      // The summary takes the focus, and its link leads to the field.
+      await expect(page.locator("#error-summary")).toBeFocused();
+      await page.locator("#error-summary").getByRole("link").click();
       await expect(byLabel(page, "Tu WhatsApp (10 dígitos)")).toBeFocused();
       await expect(byLabel(page, "Horario (opcional)")).toHaveValue("Sábados de mentiras");
       expect(new URL(page.url()).pathname).toBe(card.path);

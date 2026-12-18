@@ -9,9 +9,14 @@
 //
 // Read-only: the only things it does are search, filter, change page and
 // open a detail, all of them links or a GET form, so it works without client
-// JavaScript. Each row shows the name, the zone, "Se registró el …" in its
-// locality's time zone, the status in words, "Ya estaba publicada, la
-// despublicaste" when it applies and "Ver detalle"; nothing else of the card.
+// JavaScript. Each status filter carries its count within the search and the
+// locality filter, and the count of the list is a live status. The rows are a
+// table ("'Todos los negocios' counts each status in its filters and shows its
+// rows as a table (v2)"): the name and the zone, the day it registered in its
+// locality's time zone, the status in words with "Ya estaba publicada, la
+// despublicaste" when it applies, and "Ver", named "Ver detalle de <nombre>";
+// nothing else of the card. On a phone the table scrolls inside its own box
+// when its columns cannot fit; no class keeps them from wrapping.
 // Every control measures at least 44px.
 import {
   type BusinessesView,
@@ -27,24 +32,27 @@ import {
   CLEAR_SEARCH,
   FILTER_BY_STATUS,
   FILTER_EMPTY,
+  LIST_COLUMNS,
   LIST_EMPTY,
   listCountText,
   NEWER_PAGE,
   OLDER_PAGE,
   pageOfText,
   PAGES_LABEL,
-  registeredOnText,
   SEARCH_BUTTON,
   SEARCH_EMPTY,
   SEARCH_LABEL,
   SEE_DETAIL,
+  seeDetailLabel,
   STATUS_FILTER_TEXT,
   STATUS_TEXT,
   UNPUBLISHED_TAG,
 } from "../../core/review/texts.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import Icon from "../ui/Icon.astro";
+import Table from "../ui/Table.astro";
 import FilterLinks from "./FilterLinks.astro";
-import PanelTag from "./PanelTag.astro";
 
 interface FilterOption {
   text: string;
@@ -73,117 +81,152 @@ const statusOptions = (["all", "in_review", "published", "rejected"] as const).m
   // Changing the filter always goes back to the first page.
   href: businessesPath({ ...view, status, page: 1 }),
   current: status === view.status,
+  count: list.counts[status],
 }));
+
+const BADGE = { in_review: "review", published: "published", rejected: "rejected" } as const;
 
 const emptyText =
   view.query !== "" ? SEARCH_EMPTY : view.status !== "all" ? FILTER_EMPTY : LIST_EMPTY;
 const newer = list.beyond ? list.pages : view.page - 1;
 const showsPages = list.pages > 1 || list.beyond;
-const pageLink =
-  "inline-flex min-h-11 items-center rounded-full border border-control px-3.5 py-1.5 text-sm font-semibold text-action-strong";
+const LINK =
+  "inline-flex min-h-11 items-center gap-1 font-bold text-brand underline underline-offset-4 hover:text-brand-strong";
 ---
 
 <section class="flex flex-col gap-6">
-  <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{BUSINESSES_HEADING}</h1>
-
   {queueHref && (
-    <a
-      href={queueHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
-    >
+    <a href={queueHref} class={`${LINK} w-fit`}>
+      <Icon name="previous" size="sm" />
       {BACK_TO_QUEUE}
     </a>
   )}
 
-  <form method="get" action={businessesPath()} role="search" class="flex flex-col gap-2">
-    <label for="search-businesses" class="text-sm font-semibold text-ink">
-      {SEARCH_LABEL}
-    </label>
-    {view.locality && <input type="hidden" name="localidad" value={view.locality} />}
-    {view.status !== "all" && (
-      <input type="hidden" name="estado" value={STATUS_PARAMS[view.status]} />
-    )}
-    <div class="flex flex-col gap-2 sm:flex-row">
-      <input
-        type="search"
-        id="search-businesses"
-        name="q"
-        value={view.query}
-        maxlength={80}
-        autocomplete="off"
-        class="min-h-11 w-full min-w-0 rounded-lg border border-control bg-background px-4 text-base text-ink focus:ring-2 focus:ring-action-strong focus:outline-none"
-      />
-      <button type="submit" class={`${SECONDARY_BUTTON} px-4 text-base`}>
-        {SEARCH_BUTTON}
-      </button>
-    </div>
-    {view.query !== "" && (
-      <a
-        href={businessesPath({ ...view, query: "", page: 1 })}
-        class="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-ink underline underline-offset-4"
-      >
-        {CLEAR_SEARCH}
-      </a>
-    )}
-  </form>
+  <h1 class="font-display text-screen font-extrabold text-ink">{BUSINESSES_HEADING}</h1>
+
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <form
+      method="get"
+      action={businessesPath()}
+      role="search"
+      class="flex w-full min-w-0 flex-col gap-2 lg:max-w-lg"
+    >
+      <label for="search-businesses" class="text-label font-semibold text-ink">
+        {SEARCH_LABEL}
+      </label>
+      {view.locality && <input type="hidden" name="localidad" value={view.locality} />}
+      {view.status !== "all" && (
+        <input type="hidden" name="estado" value={STATUS_PARAMS[view.status]} />
+      )}
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="relative flex min-w-0 flex-1">
+          <Icon
+            name="search"
+            class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            type="search"
+            id="search-businesses"
+            name="q"
+            value={view.query}
+            maxlength={80}
+            autocomplete="off"
+            class="min-h-13 w-full min-w-0 rounded-full border-[1.5px] border-control bg-white pr-4 pl-11.5 text-body text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none"
+          />
+        </div>
+        <Button variant="secondary">{SEARCH_BUTTON}</Button>
+      </div>
+      {view.query !== "" && (
+        <a href={businessesPath({ ...view, query: "", page: 1 })} class={`${LINK} w-fit`}>
+          {CLEAR_SEARCH}
+        </a>
+      )}
+    </form>
+
+    <FilterLinks label={FILTER_BY_STATUS} options={statusOptions} hideLabel class="lg:pt-7" />
+  </div>
 
   {localityFilter.length > 0 && (
     <FilterLinks label={localityFilterLabel} options={localityFilter} />
   )}
 
-  <FilterLinks label={FILTER_BY_STATUS} options={statusOptions} />
-
-  <p class="text-sm font-semibold text-ink-muted" data-testid="list-count">
+  <p role="status" class="text-help text-ink-muted" data-testid="list-count">
     {listCountText(list.total)}
   </p>
 
   {list.total === 0 && <p class="text-ink-muted">{emptyText}</p>}
 
   {list.rows.length > 0 && (
-    <ul class="flex flex-col gap-3" data-testid="businesses">
-      {list.rows.map((row) => (
-        <li>
-          <article class="relative flex flex-col gap-1.5 rounded-xl border border-line bg-background p-4">
-            <h2 class="font-semibold break-words text-ink">{row.name}</h2>
-            {row.zoneName && <p class="text-sm break-words text-ink-muted">{row.zoneName}</p>}
-            {localityNames && (
-              <p class="text-sm text-ink-muted">{localityNames.get(row.localityCode)}</p>
-            )}
-            <p class="text-sm text-ink-muted">
-              {registeredOnText(panelDate(row.registeredAt, row.timeZone))}
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <PanelTag text={STATUS_TEXT[row.status]} />
-              {row.unpublished && <PanelTag text={UNPUBLISHED_TAG} />}
-            </div>
-            <a
-              href={registrationPath(row.id)}
-              aria-label={`${SEE_DETAIL}: ${row.name}`}
-              class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4 after:absolute after:inset-0"
-            >
-              {SEE_DETAIL}
-            </a>
-          </article>
-        </li>
-      ))}
-    </ul>
+    <Table label={BUSINESSES_HEADING} class="relative">
+      <table data-testid="businesses">
+        <thead>
+          <tr>
+            <th scope="col">{LIST_COLUMNS.business}</th>
+            <th scope="col">{LIST_COLUMNS.registered}</th>
+            <th scope="col">{LIST_COLUMNS.status}</th>
+            <th scope="col" class="relative">
+              <span class="sr-only">{LIST_COLUMNS.action}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.rows.map((row) => (
+            <tr>
+              <th scope="row">
+                <span class="block font-bold break-words text-ink">{row.name}</span>
+                {row.zoneName && (
+                  <span class="block break-words text-ink-muted">{row.zoneName}</span>
+                )}
+                {localityNames && (
+                  <span class="block text-ink-muted">{localityNames.get(row.localityCode)}</span>
+                )}
+              </th>
+              <td class="text-ink-muted">{panelDate(row.registeredAt, row.timeZone)}</td>
+              <td>
+                <span class="flex flex-col items-start gap-1.5">
+                  <Badge variant={BADGE[row.status]}>{STATUS_TEXT[row.status]}</Badge>
+                  {row.unpublished && (
+                    <Badge variant="trade" icon={false}>
+                      {UNPUBLISHED_TAG}
+                    </Badge>
+                  )}
+                </span>
+              </td>
+              <td class="text-right">
+                <a
+                  href={registrationPath(row.id)}
+                  aria-label={seeDetailLabel(row.name)}
+                  class="inline-flex min-h-11 items-center justify-center px-3 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+                >
+                  {SEE_DETAIL}
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Table>
   )}
 
   {showsPages && (
     <nav aria-label={PAGES_LABEL} class="flex flex-wrap items-center justify-between gap-3">
       {!list.beyond && (
-        <p class="text-sm font-semibold text-ink">{pageOfText(view.page, list.pages)}</p>
+        <p class="text-help font-semibold text-ink">{pageOfText(view.page, list.pages)}</p>
       )}
       <div class="flex flex-wrap gap-3">
         {(list.beyond || view.page > 1) && (
-          <a href={businessesPath({ ...view, page: newer })} class={pageLink}>
+          <Button href={businessesPath({ ...view, page: newer })} variant="secondary" size="sm">
             {NEWER_PAGE}
-          </a>
+          </Button>
         )}
         {!list.beyond && view.page < list.pages && (
-          <a href={businessesPath({ ...view, page: view.page + 1 })} class={pageLink}>
+          <Button
+            href={businessesPath({ ...view, page: view.page + 1 })}
+            variant="secondary"
+            size="sm"
+          >
             {OLDER_PAGE}
-          </a>
+          </Button>
         )}
       </div>
     </nav>

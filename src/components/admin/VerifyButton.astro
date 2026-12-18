@@ -7,27 +7,31 @@
 // `rel="noopener noreferrer"`. No client JavaScript.
 import { verificationLink } from "../../core/review/verification.ts";
 import { unlinkedWhatsappText, VERIFY_BUTTON } from "../../core/review/texts.ts";
-import { PRIMARY_BUTTON } from "../../lib/buttons.ts";
+import Button from "../ui/Button.astro";
 
 interface Props {
   whatsapp: string;
   businessName: string;
   localityName: string;
+  /** The button's width: full on a phone and its own from there, unless given. */
+  class?: string | undefined;
 }
 
-const { whatsapp, businessName, localityName } = Astro.props;
+const { whatsapp, businessName, localityName, class: width = "w-full sm:w-auto" } = Astro.props;
 const href = verificationLink(whatsapp, businessName, localityName);
 ---
 
 {href ? (
-  <a
+  <Button
     href={href}
     target="_blank"
     rel="noopener noreferrer"
-    class={`${PRIMARY_BUTTON} w-full px-4 text-base sm:w-auto`}
+    variant="whatsapp"
+    icon="whatsapp"
+    class={width}
   >
     {VERIFY_BUTTON}
-  </a>
+  </Button>
 ) : (
   <p class="break-words text-ink-muted">{unlinkedWhatsappText(whatsapp)}</p>
 )}

@@ -1,0 +1,24 @@
+---
+import { queuePath } from "../../core/review/paths.ts";
+import { APPROVED, REGENERATED } from "../../core/review/texts.ts";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import type { ApprovalNotice, NewLinkNotice } from "../../lib/review.ts";
+import ApprovalConfirmation from "./ApprovalConfirmation.astro";
+import NewLinkConfirmation from "./NewLinkConfirmation.astro";
+import PanelNavigation from "./PanelNavigation.astro";
+
+type Props =
+  { kind: "approval"; notice: ApprovalNotice } | { kind: "new-link"; notice: NewLinkNotice };
+
+// The action's only link-bearing response renders without another database read.
+const { kind, notice } = Astro.props;
+---
+
+<BaseLayout title={kind === "approval" ? APPROVED : REGENERATED}>
+  <PanelNavigation slot="panel-navigation" links={[]} />
+  {kind === "approval" ? (
+    <ApprovalConfirmation notice={notice} queueHref={queuePath()} />
+  ) : (
+    <NewLinkConfirmation notice={notice} queueHref={null} />
+  )}
+</BaseLayout>

@@ -224,22 +224,63 @@ function alerts(html: string): string[] {
   );
 }
 
+/**
+ * The element that takes the focus (base-layout, "A form shows each error
+ * with a border, an icon and text, and its answer with errors opens with a
+ * summary that takes the focus (v2)"): its title, its text and its links.
+ */
+function focused(html: string): { title: string; text: string; links: string[][] } | null {
+  const notice = /<div\b([^>]*role="alert"[^>]*)>([\s\S]*?<\/div>)\s*<\/div>/.exec(mainOf(html));
+  if (!notice) return null;
+  const [, tag = "", inner = ""] = notice;
+  expect(attribute(tag, "tabindex")).toBe("-1");
+  expect(has(tag, "autofocus")).toBe(true);
+  const paragraphs = [...inner.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, p = ""]) =>
+    readable(p),
+  );
+  return {
+    title: paragraphs[0] ?? "",
+    text: paragraphs[1] ?? "",
+    links: [...inner.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map(
+      ([, href = "", text = ""]) => [href, readable(text)],
+    ),
+  };
+}
+
+/** The error under each field, by its id, in the order of the screen. */
+function fieldErrors(html: string): string[] {
+  return [...formOf(html).matchAll(/<p\b[^>]*id="[^"]*-error"[^>]*>([\s\S]*?)<\/p>/g)].map(
+    ([, inner = ""]) => readable(inner),
+  );
+}
+
+/** Whatever takes the focus: one element, never a field. */
+function autofocused(html: string): string[] {
+  return html.match(/<\w+\b[^>]*\sautofocus\b[^>]*>/g) ?? [];
+}
+
+const POLICY =
+  "Una foto de tu local, de tus productos o de tu trabajo. Que no salgan personas que se puedan reconocer. Máximo 5 MB (JPG, PNG o WebP); nosotros la comprimimos para que cargue rápido.";
+
+const CONSENT_LABEL =
+  "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.";
+
+/** The labels of the form in the order of its five blocks; the category's are its option cards. */
 const LABELS = [
   "¿Cómo se llama tu negocio?",
-  "¿A qué se dedica?",
+  ...CATALOGUE.categories.map(({ name }) => name),
   "Tu WhatsApp (10 dígitos)",
+  "Teléfono fijo (opcional)",
   "Código postal",
   "¿En qué colonia estás?",
   "Si tu colonia no aparece, escribe cómo se llama",
-  "¿Qué ofreces? (opcional)",
-  "¿Haces entregas o vas a domicilio? (opcional)",
-  "Teléfono fijo (opcional)",
   "Dirección o referencias (opcional)",
+  "¿Qué ofreces? (opcional)",
   "Horario (opcional)",
   "Link de tu Facebook (opcional)",
-  "Foto de tu negocio (opcional)",
-  "Dejar mi ficha sin foto",
-  "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo.",
+  "¿Haces entregas o vas a domicilio? (opcional)",
+  `Foto de tu negocio (opcional)${POLICY}`,
+  CONSENT_LABEL,
 ];
 
 const SIMPLIFIED_NOTICE =
@@ -272,13 +313,45 @@ describe("Public registration page on a single screen", () => {
     const headings = [...mainOf(html).matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g)];
     expect(headings.map(([, level, inner = ""]) => `h${level} ${readable(inner)}`)).toEqual([
       "h1 Registra tu negocio gratis",
+      "h2 Qué pasa con tus datos",
+      "h2 Así funciona",
     ]);
     expect(readable(mainOf(html))).toContain(
-      "Llena este formulario en un par de minutos, sin cuenta ni contraseña. En cuanto lo revisemos, te contactamos por WhatsApp.",
+      "Un par de minutos, sin cuenta ni contraseña. Solo lo marcado como opcional puedes dejarlo en blanco.",
     );
     expect(mainOf(html).match(/<form\b/g)).toHaveLength(1);
-    // No steps: one submit button, no fieldset per step.
+    // One form on one screen: one submit button, its fields in five numbered blocks.
     expect(controls(formOf(html)).filter((tag) => tag.startsWith("<button"))).toHaveLength(1);
+    expect(
+      [...formOf(html).matchAll(/<legend\b[^>]*>([\s\S]*?)<\/legend>/g)].map(([, t = ""]) =>
+        decode(
+          t
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim(),
+        ),
+      ),
+    ).toEqual([
+      "1 Tu negocio",
+      "¿A qué se dedica?",
+      "2 Cómo te contactan",
+      "3 Dónde estás",
+      "4 Cuéntales más",
+      "5 Foto",
+    ]);
+    expect(readable(formOf(html))).toContain("Todo opcional, pero ayuda a que te elijan.");
+    // The button, then its note.
+    const form = formOf(html);
+    expect(
+      form.indexOf("Te escribimos por WhatsApp para confirmar antes de publicarlo."),
+    ).toBeGreaterThan(form.indexOf("<button"));
+    // "Así funciona": its three steps and the closing line, after the form.
+    const aside = /<aside\b[\s\S]*?<\/aside>/.exec(mainOf(html))?.[0] ?? "";
+    expect(readable(aside.replace(/<\/(h2|strong|span|p)>/g, "</$1> "))).toBe(
+      "Así funciona Llenas este formulario Sin cuenta ni contraseña. Te escribimos por WhatsApp Para confirmar que el negocio existe y que el número es tuyo. Publicamos tu ficha Te mandamos su link para que la compartas. Gratis. Sin comisiones.",
+    );
+    expect(mainOf(html).indexOf("<aside")).toBeGreaterThan(mainOf(html).indexOf("</form>"));
+    expect(aside).toContain("<ol");
   });
 
   // Scenario: mobile-first at 390px
@@ -288,7 +361,26 @@ describe("Public registration page on a single screen", () => {
       const type = attribute(tag, "type");
       if (type === "hidden" || type === "checkbox" || attribute(tag, "name") === "website")
         continue;
-      expect(attribute(tag, "class") ?? "", tag).toMatch(/\bpy-3\b|\bmin-h-11\b/);
+      // A category's radio is hidden: its whole option card is the target.
+      if (type === "radio") {
+        expect(formOf(html)).toMatch(
+          /<label class="[^"]*\bmin-h-15\b[^"]*">\s*<input type="radio"/,
+        );
+        continue;
+      }
+      // The WhatsApp field fills the box that carries its "+52" prefix.
+      if (attribute(tag, "name") === "whatsapp") {
+        expect(formOf(html)).toMatch(
+          /<div class="flex min-h-13[^"]*">\s*<span id="registration-whatsapp-prefix"/,
+        );
+        continue;
+      }
+      // The photo is chosen anywhere in its file zone.
+      if (type === "file") {
+        expect(formOf(html)).toMatch(/<label for="registration-photo" class="[^"]*\bmin-h-40\b/);
+        continue;
+      }
+      expect(attribute(tag, "class") ?? "", tag).toMatch(/\bpy-3\b|\bmin-h-1[1-9]\b/);
     }
     // A checkbox is tapped through its label, at least 44px tall.
     for (const [tag] of formOf(html).matchAll(/<label\b[^>]*>(?=\s*<input type="checkbox")/g)) {
@@ -351,10 +443,10 @@ describe("Required and optional form fields", () => {
     }
     expect(has(control(html, "facebookUrl"), "required")).toBe(false);
     expect(has(control(html, "photo"), "required")).toBe(false);
-    expect(has(control(html, "removePhoto"), "required")).toBe(false);
     expect(alerts(html)).toEqual([]);
+    expect(focused(html)).toBeNull();
     for (const tag of controls(formOf(html))) {
-      if (attribute(tag, "type") === "hidden") continue;
+      if (attribute(tag, "type") === "hidden" || attribute(tag, "type") === "radio") continue;
       expect(attribute(tag, "value") ?? "", tag).toBe("");
       expect(has(tag, "checked"), tag).toBe(false);
       expect(has(tag, "aria-invalid"), tag).toBe(false);
@@ -363,20 +455,49 @@ describe("Required and optional form fields", () => {
     expect(formOf(html)).toMatch(/<textarea\b[^>]*name="whatYouOffer"[^>]*><\/textarea>/);
   });
 
-  // Scenario: closed catalogue lists (the categories; the zones are the v2 field)
-  it("the 8 categories of the catalogue, in its order, after the empty choice", async () => {
-    const select = /<select\b[\s\S]*?<\/select>/.exec(await render())?.[0] ?? "";
-    const options = [...select.matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/g)];
+  // Scenario: closed catalogue lists (the categories; the zones are the v2
+  // field); "The category is chosen from option cards (v2)", scenario: the
+  // eight options
+  it("the 8 categories of the catalogue, in its order, as option cards with their icons, none chosen", async () => {
+    const html = await render();
+    const group =
+      /<fieldset\b[^>]*>\s*<legend\b[^>]*>¿A qué se dedica\?<\/legend>([\s\S]*?)<\/fieldset>/.exec(
+        formOf(html),
+      )?.[1];
+    const options = [...(group ?? "").matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/g)];
 
-    expect(options.map(([, , text = ""]) => readable(text))).toEqual([
-      "Elige una categoría",
-      ...CATALOGUE.categories.map(({ name }) => name),
-    ]);
-    expect(options.map(([, tag = ""]) => attribute(tag, "value"))).toEqual([
-      "",
-      ...CATALOGUE.categories.map(({ slug }) => slug),
-    ]);
-    expect(has(options[0]?.[1] ?? "", "selected")).toBe(true);
+    expect(options.map(([, inner = ""]) => readable(inner))).toEqual(
+      CATALOGUE.categories.map(({ name }) => name),
+    );
+    const radios = options.map(([, inner = ""]) => controls(inner)[0] ?? "");
+    expect(radios.map((tag) => attribute(tag, "type"))).toEqual(Array(8).fill("radio"));
+    expect(radios.map((tag) => attribute(tag, "name"))).toEqual(Array(8).fill("category"));
+    expect(radios.map((tag) => attribute(tag, "value"))).toEqual(
+      CATALOGUE.categories.map(({ slug }) => slug),
+    );
+    expect(radios.map((tag) => attribute(tag, "id"))).toEqual(
+      CATALOGUE.categories.map(({ slug }) => `registration-category-${slug}`),
+    );
+    expect(radios.filter((tag) => has(tag, "checked"))).toEqual([]);
+    // Each option shows its category's icon, hidden from screen readers.
+    for (const [, inner = ""] of options) {
+      expect(inner).toMatch(/<span class="[^"]*bg-category-[^"]*" aria-hidden="true"><svg/);
+    }
+    // Every option in view: no select, nothing to open.
+    expect(formOf(html)).not.toContain('<select id="registration-category"');
+  });
+
+  // "The category is chosen from option cards (v2)": a form that comes back
+  // has the category it sent
+  it("the form that comes back has the category it sent chosen", async () => {
+    const html = await render({
+      draft: { ...EMPTY_REGISTRATION_DRAFT, category: "belleza" },
+      errors: { name: "required" },
+    });
+    const chosen = controls(formOf(html)).filter(
+      (tag) => attribute(tag, "type") === "radio" && has(tag, "checked"),
+    );
+    expect(chosen.map((tag) => attribute(tag, "value"))).toEqual(["belleza"]);
   });
 
   it("the opening hours: the example the way a business says it and the help, always visible", async () => {
@@ -406,19 +527,18 @@ describe("Required and optional form fields", () => {
     expect(names).toEqual([
       "website",
       "name",
-      "category",
+      ...CATALOGUE.categories.map(() => "category"),
       "whatsapp",
+      "landline",
       "postalCode",
       "zone",
       "zoneOther",
-      "whatYouOffer",
-      "homeDelivery",
-      "landline",
       "address",
+      "whatYouOffer",
       "openingHours",
       "facebookUrl",
+      "homeDelivery",
       "photo",
-      "removePhoto",
       "noticeVersion",
       "consent",
     ]);
@@ -432,12 +552,9 @@ describe('The "¿Qué ofreces?" example adapts to the chosen category', () => {
     expect(attribute(control(html, "whatYouOffer"), "placeholder")).toBe(
       "ej. palabras clave de lo que ofreces",
     );
-    const select = /<select\b[\s\S]*?<\/select>/.exec(html)?.[0] ?? "";
-    const examples = Object.fromEntries(
-      [...select.matchAll(/<option\b([^>]*)>/g)]
-        .map(([, tag = ""]) => [attribute(tag, "value"), attribute(tag, "data-example")])
-        .filter(([value]) => value !== ""),
-    );
+    const examples = JSON.parse(
+      attribute(control(html, "whatYouOffer"), "data-examples") ?? "{}",
+    ) as Record<string, string>;
     // Scenarios: home services example; sports example
     expect(examples["servicios-del-hogar"]).toBe(
       "ej. plomería, destape de drenajes, bombas de agua",
@@ -473,32 +590,65 @@ describe("Form states and registration accessibility", () => {
       },
     });
 
-    for (const name of ["name", "category", "whatsapp", "postalCode", "zone"]) {
+    for (const name of ["name", "whatsapp", "postalCode", "zone"]) {
       const tag = control(html, name);
       const id = attribute(tag, "id") ?? "";
       expect(attribute(tag, "aria-invalid"), name).toBe("true");
       expect((attribute(tag, "aria-describedby") ?? "").split(" "), name).toContain(`${id}-error`);
-      expect(html, name).toMatch(new RegExp(`<p id="${id}-error" role="alert"`));
+      expect(html, name).toMatch(new RegExp(`<p id="${id}-error"`));
       expect(labelFor(html, id)).not.toBe("");
     }
-    expect(alerts(html)).toEqual([
+    expect(html).toMatch(/<fieldset\b[^>]*aria-invalid="true"/);
+    const categoryOptions = controls(formOf(html)).filter(
+      (tag) => attribute(tag, "name") === "category",
+    );
+    expect(categoryOptions).toHaveLength(CATALOGUE.categories.length);
+    for (const tag of categoryOptions) {
+      expect(attribute(tag, "aria-invalid")).toBe("true");
+      expect(attribute(tag, "aria-describedby")).toBe("registration-category-error");
+    }
+    expect(
+      html.match(/<label\b[^>]*border-error[^>]*>\s*<input\b[^>]*name="category"/g),
+    ).toHaveLength(CATALOGUE.categories.length);
+    // Scenario: the summary of a registration
+    expect(focused(html)).toEqual({
+      title: "Revisa 5 datos para registrar tu negocio",
+      text: "",
+      links: [
+        ["#registration-name", "Escribe el nombre de tu negocio"],
+        ["#registration-category-restaurantes-y-fondas", "Elige una categoría"],
+        ["#registration-whatsapp", "Revisa tu número de WhatsApp: deben ser 10 dígitos"],
+        ["#registration-postalCode", "Escribe tu código postal"],
+        ["#registration-zone", "Elige tu colonia"],
+      ],
+    });
+    expect(fieldErrors(html)).toEqual([
       "Escribe el nombre de tu negocio",
       "Elige una categoría",
       "Revisa tu número de WhatsApp: deben ser 10 dígitos",
       "Escribe tu código postal",
       "Elige tu colonia",
     ]);
-    const focused = controls(formOf(html)).filter((tag) => has(tag, "autofocus"));
-    expect(focused.map((tag) => attribute(tag, "name"))).toEqual(["name"]);
-    // An error is never colour alone: a thicker outline and the bold message.
-    expect(attribute(control(html, "name"), "class")).toContain("border-2 border-ink");
+    // The summary takes the focus, never a field.
+    expect(autofocused(html)).toHaveLength(1);
+    expect(autofocused(html)[0]).toContain('role="alert"');
+    // An error is never colour alone: a thicker error outline, an icon and the message.
+    expect(attribute(control(html, "name"), "class")).toContain("border-2 border-error");
+    expect(/<p id="registration-name-error"[^>]*>\s*<svg\b[^>]*aria-hidden="true"/.test(html)).toBe(
+      true,
+    );
   });
 
   it("the focus goes to the first field in the order of the screen", async () => {
-    const html = await render({ errors: { facebookUrl: "invalid", landline: "invalid" } });
-    const focused = controls(formOf(html)).filter((tag) => has(tag, "autofocus"));
+    const html = await render({ errors: { facebookUrl: "invalid", whatsapp: "invalid" } });
 
-    expect(focused.map((tag) => attribute(tag, "name"))).toEqual(["landline"]);
+    expect(focused(html)?.links.map(([href]) => href)).toEqual([
+      "#registration-whatsapp",
+      "#registration-facebookUrl",
+    ]);
+    expect(focused(html)?.title).toBe("Revisa 2 datos para registrar tu negocio");
+    const one = await render({ errors: { landline: "invalid" } });
+    expect(focused(one)?.title).toBe("Revisa 1 dato para registrar tu negocio");
   });
 
   // Scenario: numeric keyboard; the landline asks for the phone keyboard
@@ -523,7 +673,9 @@ describe("Form states and registration accessibility", () => {
     expect(has(form, "novalidate")).toBe(true);
     expect(attribute(button, "type")).toBe("submit");
     expect(attribute(button, "data-sending-text")).toBe("Enviando...");
-    expect(attribute(button, "class")).toMatch(/\bbg-action\b/);
+    // The brand's primary button, never WhatsApp green.
+    expect(attribute(button, "class")).toMatch(/\bbg-brand\b/);
+    expect(attribute(button, "class")).not.toMatch(/\bbg-action\b/);
     expect(readable(/<button\b[\s\S]*?<\/button>/.exec(html)?.[0] ?? "")).toBe(
       "Registrar mi negocio",
     );
@@ -578,14 +730,21 @@ describe("Turnstile is checked on the server, fails closed and has a switch in t
   it("a submission Turnstile refused comes back with the literal message above the form and what was written", async () => {
     const html = await render({ ...on, draft: FULL_DRAFT, general: "turnstile" });
 
+    // Scenario: Turnstile refused it
+    expect(focused(html)).toEqual({
+      title: "No pudimos comprobar que eres una persona",
+      text: "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» y, si sigue fallando, recarga la página.",
+      links: [],
+    });
+    // The widget's hidden failure message is in the markup too.
     expect(alerts(html)).toEqual([
-      "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
-      // The widget's hidden failure message is in the markup too.
       "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
     ]);
     expect(formOf(html).indexOf("No pudimos comprobar")).toBeLessThan(
       formOf(html).indexOf('<label for="registration-name"'),
     );
+    expect(autofocused(html)).toHaveLength(1);
+    expect(html).not.toContain('aria-invalid="true"');
     expect(attribute(control(html, "name"), "value")).toBe("Plomería Güicho");
     expect(formOf(html)).toContain("data-turnstile-widget");
   });
@@ -636,11 +795,8 @@ describe("Without JavaScript the registration says so and cannot be sent while T
 });
 
 describe("The photo field explains the PRD §6.1 policy and opens the phone gallery", () => {
-  const POLICY =
-    "Una foto de tu local, de tus productos o de tu trabajo. Que no salgan personas que se puedan reconocer. Máximo 5 MB (JPG, PNG o WebP); nosotros la comprimimos para que cargue rápido.";
-
   // Scenario: choosing a photo from the phone
-  it("a file field for one image, labelled, with the policy above it and tied to it", async () => {
+  it("a file zone for one image, labelled, with the policy in its label, above the field", async () => {
     const html = await render();
     const photo = control(html, "photo");
     const id = attribute(photo, "id") ?? "";
@@ -651,15 +807,11 @@ describe("The photo field explains the PRD §6.1 policy and opens the phone gall
     // One photo, chosen from the gallery: no `multiple`, no `capture`.
     expect(has(photo, "multiple")).toBe(false);
     expect(has(photo, "capture")).toBe(false);
-    expect(labelFor(html, id)).toBe("Foto de tu negocio (opcional)");
-    const helpId = `${id}-help`;
-    expect(attribute(photo, "aria-describedby")).toBe(helpId);
-    expect(
-      readable(new RegExp(`<p id="${helpId}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? ""),
-    ).toBe(POLICY);
-    // Visible before choosing the file: above it.
-    expect(html.indexOf(`id="${helpId}"`)).toBeLessThan(html.indexOf(`id="${id}"`));
-    expect(attribute(photo, "class")).toMatch(/\bmin-h-11\b/);
+    // The policy is part of the field's label (ui/FileDrop), so it is read
+    // with it, and visible before choosing the file: above it.
+    expect(labelFor(html, id)).toBe(`Foto de tu negocio (opcional)${POLICY}`);
+    expect(html.indexOf(POLICY)).toBeLessThan(html.indexOf(`id="${id}"`));
+    expect(attribute(photo, "class")).toMatch(/\bfile:min-h-11\b/);
   });
 
   it("the form sends the photo in the same submission", async () => {
@@ -668,30 +820,22 @@ describe("The photo field explains the PRD §6.1 policy and opens the phone gall
     expect(attribute(form, "method")).toBe("post");
   });
 
-  // Scenario: the remove-photo checkbox is the same for everyone
-  it('"Dejar mi ficha sin foto" is always there, the same, unchecked, below the field', async () => {
+  // "The registration has no "Dejar mi ficha sin foto", and a resubmission
+  // keeps only the photo it sends (v2)", scenario: no checkbox
+  it('the photo block has the file field and its policy, and no "Dejar mi ficha sin foto"', async () => {
     const html = await render();
-    const checkbox = control(html, "removePhoto");
+    const block =
+      /<fieldset\b[^>]*>\s*<legend\b[^>]*>(?:(?!<\/legend>)[\s\S])*Foto<\/legend>([\s\S]*?)<\/fieldset>/.exec(
+        formOf(html),
+      )?.[1];
 
-    expect(attribute(checkbox, "type")).toBe("checkbox");
-    expect(has(checkbox, "checked")).toBe(false);
-    expect(labelFor(html, attribute(checkbox, "id") ?? "")).toBe("Dejar mi ficha sin foto");
-    expect(html.indexOf('name="photo"')).toBeLessThan(html.indexOf('name="removePhoto"'));
-    // Between the Facebook link and the consent.
-    const names = controls(formOf(html)).map((tag) => attribute(tag, "name"));
-    expect(names.indexOf("photo")).toBe(names.indexOf("facebookUrl") + 1);
-    expect(names.indexOf("removePhoto")).toBeLessThan(names.indexOf("consent"));
+    expect(controls(block ?? "").map((tag) => attribute(tag, "name"))).toEqual(["photo"]);
+    expect(readable(block ?? "")).toBe(`Foto de tu negocio (opcional)${POLICY}`);
+    expect(html).not.toContain("removePhoto");
+    expect(readable(html)).not.toContain("Dejar mi ficha sin foto");
     // The same markup whatever the form comes back with.
     const again = await render({ draft: FULL_DRAFT, errors: { whatsapp: "duplicate" } });
-    expect(control(again, "removePhoto")).toBe(checkbox);
-  });
-
-  it("the checkbox comes back as it was sent", async () => {
-    const html = await render({
-      draft: { ...FULL_DRAFT, removePhoto: true },
-      errors: { name: "required" },
-    });
-    expect(has(control(html, "removePhoto"), "checked")).toBe(true);
+    expect(control(again, "photo")).toBe(control(html, "photo"));
   });
 
   // Scenarios: photo over 5 MB; file disguised as an image; huge image in
@@ -699,24 +843,48 @@ describe("The photo field explains the PRD §6.1 policy and opens the phone gall
   it.for([
     ["too-large", "Esa foto pesa más de 5 MB. Sube una más ligera."],
     ["unreadable", "No pudimos leer esa foto. Sube una imagen JPG, PNG o WebP."],
-    ["busy", "Estamos recibiendo muchas fotos, intenta de nuevo en un momento"],
-    ["failed", "No pudimos procesar tu foto. Intenta con otra o envía tu registro sin foto."],
   ] as const)(
-    "the photo's error %s sits next to it, takes the focus, and the rest stays",
+    "the photo's error %s sits next to it, in the summary that takes the focus, and the rest stays",
     async ([code, message]) => {
       const html = await render({ draft: { ...FULL_DRAFT, photo: true }, errors: { photo: code } });
       const photo = control(html, "photo");
       const id = attribute(photo, "id") ?? "";
 
-      expect(alerts(html)).toEqual([message]);
+      expect(focused(html)?.links).toEqual([[`#${id}`, message]]);
+      expect(fieldErrors(html)).toEqual([message]);
       expect(attribute(photo, "aria-invalid")).toBe("true");
-      expect((attribute(photo, "aria-describedby") ?? "").split(" ")).toEqual([
-        `${id}-help`,
-        `${id}-error`,
-      ]);
-      expect(html).toMatch(new RegExp(`<p id="${id}-error" role="alert"`));
-      expect(has(photo, "autofocus")).toBe(true);
-      expect(attribute(photo, "class")).toContain("border-2 border-ink");
+      expect(attribute(photo, "aria-describedby")).toBe(`${id}-error`);
+      expect(formOf(html)).toMatch(
+        /<label for="registration-photo" class="[^"]*border-2 border-error/,
+      );
+      expect(attribute(control(html, "name"), "value")).toBe("Plomería Güicho");
+    },
+  );
+
+  it("a body too large to read gets a focused notice and leaves the photo field valid", async () => {
+    const html = await render({ general: "body-too-large" });
+    expect(focused(html)).toEqual({
+      title: "Esa foto pesa más de 5 MB. Sube una más ligera.",
+      text: "",
+      links: [],
+    });
+    expect(fieldErrors(html)).toEqual([]);
+    expect(html).not.toContain('aria-invalid="true"');
+  });
+
+  // base-layout: the server busy with photos, or unable to process one, is
+  // an error of no field
+  it.for([
+    ["busy", "Estamos recibiendo muchas fotos, intenta de nuevo en un momento"],
+    ["failed", "No pudimos procesar tu foto. Intenta con otra o envía tu registro sin foto."],
+  ] as const)(
+    "the photo's error %s is a notice that takes the focus and marks no field",
+    async ([code, message]) => {
+      const html = await render({ draft: { ...FULL_DRAFT, photo: true }, errors: { photo: code } });
+
+      expect(focused(html)).toEqual({ title: message, text: "", links: [] });
+      expect(fieldErrors(html)).toEqual([]);
+      expect(html).not.toContain('aria-invalid="true"');
       expect(attribute(control(html, "name"), "value")).toBe("Plomería Güicho");
     },
   );
@@ -730,23 +898,21 @@ describe("The photo field explains the PRD §6.1 policy and opens the phone gall
     const photo = control(html, "photo");
     const id = attribute(photo, "id") ?? "";
 
-    expect(alerts(html)).toEqual([
-      "Revisa tu número de WhatsApp: deben ser 10 dígitos",
-      "Tu foto no se quedó guardada: vuelve a elegirla antes de enviar.",
+    const NOT_KEPT = "Tu foto no se quedó guardada: vuelve a elegirla antes de enviar.";
+    const note = new RegExp(`<p id="${id}-not-kept"[^>]*>([\\s\\S]*?)</p>`);
+    expect(readable(note.exec(html)?.[1] ?? "")).toBe(NOT_KEPT);
+    // It is no error of the photo: not in the summary, and the photo is not marked.
+    expect(focused(html)?.links).toEqual([
+      ["#registration-whatsapp", "Revisa tu número de WhatsApp: deben ser 10 dígitos"],
     ]);
-    expect((attribute(photo, "aria-describedby") ?? "").split(" ")).toContain(`${id}-error`);
-    // It is no error of the photo: the focus stays on the field that has one.
     expect(has(photo, "aria-invalid")).toBe(false);
-    expect(has(photo, "autofocus")).toBe(false);
     expect(attribute(photo, "value")).toBeUndefined();
     // Over the quota or after a failure too.
     const quota = await render({ draft: { ...FULL_DRAFT, photo: true }, general: "quota" });
-    expect(alerts(quota)).toContain(
-      "Tu foto no se quedó guardada: vuelve a elegirla antes de enviar.",
-    );
+    expect(readable(formOf(quota))).toContain(NOT_KEPT);
     // Without a photo sent, nothing is said.
     const without = await render({ draft: FULL_DRAFT, errors: { whatsapp: "invalid" } });
-    expect(alerts(without)).toEqual(["Revisa tu número de WhatsApp: deben ser 10 dígitos"]);
+    expect(readable(formOf(without))).not.toContain(NOT_KEPT);
   });
 });
 
@@ -775,9 +941,8 @@ describe("The server validates every field and returns per-field errors in Spani
     expect(has(control(html, "consent"), "checked")).toBe(false);
     expect(formOf(html)).toMatch(/name="whatYouOffer"[^>]*>destape de drenajes<\/textarea>/);
     expect(formOf(html)).toMatch(/name="address"[^>]*>a un lado de la primaria<\/textarea>/);
-    const select = /<select\b[\s\S]*?<\/select>/.exec(html)?.[0] ?? "";
-    expect(select).toMatch(/<option value="servicios-del-hogar" selected/);
-    expect(alerts(html)).toEqual([
+    expect(formOf(html)).toMatch(/<input type="radio"[^>]*value="servicios-del-hogar"[^>]*checked/);
+    expect(fieldErrors(html)).toEqual([
       "Revisa tu número de WhatsApp: deben ser 10 dígitos",
       "Revisa el teléfono fijo: escribe solo números (puedes usar espacios, guiones o paréntesis)",
       "El link de Facebook debe empezar con http:// o https://",
@@ -789,14 +954,19 @@ describe("The server validates every field and returns per-field errors in Spani
   it("the length and duplicate messages, next to their fields", async () => {
     const html = await render({ errors: { whatYouOffer: "length", whatsapp: "duplicate" } });
 
-    expect(alerts(html)).toEqual([
+    expect(fieldErrors(html)).toEqual([
       "Este número ya tiene una ficha registrada. Si es tu negocio, no hace falta registrarlo otra vez: te vamos a pasar por WhatsApp el enlace para editarlo.",
       "Deja esto en 200 caracteres o menos",
     ]);
     // Scenario: registration does not hand out management links: the only
     // links of the page are the two legal documents
     const links = [...mainOf(html).matchAll(/<a\b[^>]*href="([^"]*)"/g)].map(([, href]) => href);
-    expect(links).toEqual(["/aviso-de-privacidad", "/terminos"]);
+    expect(links).toEqual([
+      "#registration-whatsapp",
+      "#registration-whatYouOffer",
+      "/aviso-de-privacidad",
+      "/terminos",
+    ]);
     expect(mainOf(html)).not.toMatch(/\/editar|token/);
   });
 
@@ -807,7 +977,7 @@ describe("The server validates every field and returns per-field errors in Spani
       ["server", "No pudimos guardar tu registro. Vuelve a intentarlo en un momento."],
     ] as const) {
       const html = await render({ draft: FULL_DRAFT, general });
-      expect(alerts(html), general).toEqual([message]);
+      expect(focused(html), general).toEqual({ title: message, text: "", links: [] });
       expect(formOf(html).indexOf(message), general).toBeLessThan(
         formOf(html).indexOf('<label for="registration-name"'),
       );
@@ -844,12 +1014,17 @@ describe("Consent with a visible simplified notice and a consent record", () => 
   // the full notice
   it("the simplified notice, the link to the full notice, the version and the checkbox, in that order", async () => {
     const html = await render();
-    const block = /<div class="flex flex-col gap-3 rounded-lg[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
-    const parts = [...block.matchAll(/<(p|a|label)\b[^>]*>([\s\S]*?)<\/\1>/g)].map(
+    const block =
+      /<section aria-labelledby="registration-consent-heading"[\s\S]*?<\/section>/.exec(
+        html,
+      )?.[0] ?? "";
+    const parts = [...block.matchAll(/<(h2|p|a|label)\b[^>]*>([\s\S]*?)<\/\1>/g)].map(
       ([, tag, inner = ""]) => `${tag} ${readable(inner)}`,
     );
 
+    // Under the heading "Qué pasa con tus datos", the versioned texts as they are.
     expect(parts).toEqual([
+      "h2 Qué pasa con tus datos",
       `p ${SIMPLIFIED_NOTICE}`,
       "a Lee el aviso de privacidad completo",
       "a Lee los términos y condiciones",
@@ -877,9 +1052,10 @@ describe("Consent with a visible simplified notice and a consent record", () => 
     expect(attribute(control(html, "noticeVersion"), "value")).toBe(NOTICE_VERSION);
     const consent = control(html, "consent");
     expect(has(consent, "checked")).toBe(false);
-    expect(has(consent, "autofocus")).toBe(true);
+    expect(attribute(consent, "aria-invalid")).toBe("true");
     expect(attribute(consent, "aria-describedby")).toBe("registration-consent-error");
-    expect(alerts(html)).toEqual([
+    expect(focused(html)?.links.map(([href]) => href)).toEqual(["#registration-consent"]);
+    expect(fieldErrors(html)).toEqual([
       "El aviso de privacidad cambió mientras llenabas esto. Léelo otra vez y vuelve a marcar la casilla.",
     ]);
   });
@@ -1015,7 +1191,7 @@ describe("The zone is chosen from the zones of the postal code the business type
       errors: { postalCode: "invalid", zone: "postal-code", zoneOther: "required" },
     });
 
-    expect(alerts(html)).toEqual([
+    expect(fieldErrors(html)).toEqual([
       "Revisa tu código postal: deben ser 5 dígitos",
       "Esa colonia no es de ese código postal. Revisa el código o elige otra colonia.",
       "Escribe el nombre de tu colonia",
@@ -1023,8 +1199,11 @@ describe("The zone is chosen from the zones of the postal code the business type
     for (const name of ["postalCode", "zone", "zoneOther"]) {
       expect(attribute(control(html, name), "aria-invalid"), name).toBe("true");
     }
-    const focused = controls(formOf(html)).filter((tag) => has(tag, "autofocus"));
-    expect(focused.map((tag) => attribute(tag, "name"))).toEqual(["postalCode"]);
+    expect(focused(html)?.links.map(([href]) => href)).toEqual([
+      "#registration-postalCode",
+      "#registration-zone",
+      "#registration-zoneOther",
+    ]);
   });
 });
 
@@ -1042,15 +1221,29 @@ describe("The registration's honeypot and per-IP quota are those of the public f
 
 describe("A successful submission queues the business and shows the thank-you screen", () => {
   // Scenario: successful registration
-  it("the literal of PRD §6.1 as its only h1, and Volver al inicio to the home of the locality", async () => {
+  // "The registration's thank-you page shows the steps that follow (v2)",
+  // scenario: after registering
+  it("the literal of PRD §6.1 split between its only h1 and its text, the three steps, and Volver al inicio", async () => {
     const html = await renderThanks();
     const main = mainOf(html);
 
     expect(
       [...main.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map(([, t = ""]) => readable(t)),
+    ).toEqual(["¡Gracias! Tu negocio está en revisión"]);
+    expect(readable(main.replace(/<\/?(?:h1|p)\b[^>]*>/g, " "))).toContain(
+      "¡Gracias! Tu negocio está en revisión Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.",
+    );
+    // The circle with its check mark is decoration.
+    expect(main).toMatch(/<span class="[^"]*bg-yellow[^"]*" aria-hidden="true">\s*<svg/);
+    const steps = /<ol\b[\s\S]*?<\/ol>/.exec(main)?.[0] ?? "";
+    expect(
+      [...steps.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, t = ""]) => readable(t)),
     ).toEqual([
-      "¡Gracias! Tu negocio está en revisión. Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.",
+      "Recibimos tu registro (listo)",
+      "Te escribimos por WhatsApp para confirmar tus datos",
+      "Publicamos tu ficha y te mandamos su link",
     ]);
+    expect(main.indexOf("<ol")).toBeLessThan(main.indexOf("Volver al inicio"));
     const links = [...main.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)];
     expect(links.map(([, href, text = ""]) => [href, readable(text)])).toEqual([
       ["/hidalgo/tizayuca", "Volver al inicio"],
@@ -1121,7 +1314,7 @@ describe("The registration funnel is measured with the views of its two screens"
       errors: { whatsapp: "invalid", landline: "invalid", facebookUrl: "invalid" },
     });
 
-    expect(alerts(html)).toHaveLength(3);
+    expect(fieldErrors(html)).toHaveLength(3);
     // The same script, no tag: the view is of the form's address, without its query.
     expect(scripts(html).filter((tag) => tag.includes("umami"))).toEqual([UMAMI]);
     expect(html).not.toContain("data-umami");
@@ -1145,7 +1338,7 @@ describe("The registration funnel is measured with the views of its two screens"
     expect(scripts(html)).toEqual([UMAMI]);
     expect(html).not.toContain("data-umami");
     expect(readable(/<h1\b[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "")).toBe(
-      "¡Gracias! Tu negocio está en revisión. Te contactaremos por WhatsApp para confirmar tus datos antes de publicarlo.",
+      "¡Gracias! Tu negocio está en revisión",
     );
   });
 });

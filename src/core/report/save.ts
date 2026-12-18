@@ -12,7 +12,7 @@
 // a read that leads to a write, so it uses the same fresh connection.
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { businesses, type ReportReason } from "../db/schema/index.ts";
+import { businesses, categories, type ReportReason, zones } from "../db/schema/index.ts";
 
 /**
  * Unattended reports a card can gather. Past it a report is not saved: the
@@ -27,10 +27,20 @@ export const MAX_PENDING_REPORTS = 10;
  */
 export const REPORTS_LOCK_SPACE = 1;
 
-/** What a report form needs of the card it reports. */
+/**
+ * What a report form needs of the card it reports: its address, and the small
+ * card the page shows (its initials, name, and zone as the listing card
+ * writes it; public-directory, "The report page shows its reasons as option
+ * cards, and its counter is an enhancement (v2)").
+ */
 export interface ReportableCard {
   id: string;
   name: string;
+  categorySlug: string;
+  /** The catalogue zone's stored name, or the free text of "Otra"; the page shows its display name. */
+  zoneName: string | null;
+  /** Null for the free text of "Otra". */
+  zoneSlug: string | null;
 }
 
 /** The published card `id` of the locality `localityCode`, or null. */
@@ -40,8 +50,18 @@ export async function reportableCard(
   id: string,
 ): Promise<ReportableCard | null> {
   const [card] = await db
-    .select({ id: businesses.id, name: businesses.name })
+    .select({
+      id: businesses.id,
+      name: businesses.name,
+      categorySlug: categories.slug,
+      zoneName: sql<
+        string | null
+      >`coalesce(${zones.name}, nullif(btrim(${businesses.zoneOther}), ''))`,
+      zoneSlug: zones.slug,
+    })
     .from(businesses)
+    .innerJoin(categories, eq(categories.id, businesses.categoryId))
+    .leftJoin(zones, eq(zones.id, businesses.zoneId))
     .where(
       and(
         eq(businesses.id, id),

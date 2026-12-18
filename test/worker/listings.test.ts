@@ -229,11 +229,15 @@ describe("Category listing at a clean URL with the catalogue slug", () => {
       id: ids["delivery"],
       name: "Bodega Dos de Prueba",
       categorySlug: CATEGORY,
+      categoryName: `Categoría de prueba ${STATE}`,
       zoneName: "Norte",
       zoneSlug: "norte",
       homeDelivery: true,
       whatsapp: expect.stringMatching(/^771999\d{4}$/),
       photoKey: null,
+      tradeName: `Giro de prueba ${STATE} uno`,
+      whatYouOffer: null,
+      openingHours: null,
     });
   });
 
@@ -822,5 +826,31 @@ describe("The sitemap lists the pages that exist, from the database (v2)", () =>
       [],
     );
     expect(all.filter((path) => path.includes("?"))).toEqual([]);
+  });
+});
+
+describe("A list can keep only the businesses that deliver, with domicilio=si (v2)", () => {
+  it("keeps only the businesses that deliver, counts them and canonicalises to the plain list", async () => {
+    const page = await read(CATEGORY, { homeDelivery: true });
+
+    expect(names(page)).toEqual(["Bodega Dos de Prueba"]);
+    expect(page).toMatchObject({
+      total: 1,
+      canonicalPath: `${HOME}/${CATEGORY}`,
+      empty: null,
+      filters: { delivery: { on: true, path: `${HOME}/${CATEGORY}` } },
+    });
+    expect((await read(CATEGORY))?.filters?.delivery).toEqual({
+      on: false,
+      path: `${HOME}/${CATEGORY}?domicilio=si`,
+    });
+    expect((await read(CATEGORY))?.total).toBe(5);
+  });
+
+  it("says no business has those filters, and offers to remove them, when none delivers", async () => {
+    const page = await read(CATEGORY, { homeDelivery: true, zone: "centro" });
+
+    expect(page?.businesses).toEqual([]);
+    expect(page?.empty).toEqual({ kind: "filters", clearPath: `${HOME}/${CATEGORY}` });
   });
 });

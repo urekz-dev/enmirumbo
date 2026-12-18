@@ -24,18 +24,19 @@
 //    405 with no body.
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
+import PanelNavigation from "../../components/admin/PanelNavigation.astro";
 import ZonesScreen from "../../components/admin/ZonesScreen.astro";
 import { POSTAL_CODE_LENGTH } from "../../core/catalogue/postal-code.ts";
 import { withDb } from "../../core/db/client.ts";
 import { boundedText, formText } from "../../core/forms/text.ts";
+import { panelHeader } from "../../core/access/home.ts";
 import { localityFilterOptions } from "../../core/review/localities.ts";
-import { queuePath } from "../../core/review/paths.ts";
-import { panelScope, queueLocalities } from "../../core/review/scope.ts";
-import { BACK_TO_QUEUE, FILTER_BY_LOCALITY, localityText } from "../../core/review/texts.ts";
+import { FILTER_BY_LOCALITY, localityText } from "../../core/review/texts.ts";
 import { panelZones } from "../../core/zones/manage.ts";
 import { parseZoneId, zonesFormAction, zonesPath } from "../../core/zones/paths.ts";
 import { MAX_ZONE_NAME_LENGTH, type ZonesFailure } from "../../core/zones/rules.ts";
 import { chosenZonesLocality, zonesLocalities } from "../../core/zones/scope.ts";
+import { searchZones, zoneQuery } from "../../core/zones/search.ts";
 import { ZONES_TITLE } from "../../core/zones/texts.ts";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../lib/access/admin-gate.ts";
@@ -65,12 +66,12 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
   const seen = await zonesLocalities(db, admin.email);
   const locality = chosenZonesLocality(params.getAll("localidad"), seen);
   if (locality === null) return null;
-  if (settled) return { seen, locality, zones: [], types: [], queue: false };
-  const [zones, panel] = await Promise.all([
+  if (settled) return { seen, locality, zones: [], types: [], header: null };
+  const [zones, header] = await Promise.all([
     panelZones(db, locality.code, locality.name),
-    panelScope(db, admin.email),
+    panelHeader(db, admin.email, env.ENVIRONMENT),
   ]);
-  return { seen, locality, ...zones, queue: queueLocalities(panel).length > 0 };
+  return { seen, locality, ...zones, header };
 });
 if (view === null) return forbiddenResponse();
 const { seen, locality } = view;
@@ -115,12 +116,19 @@ const localityFilter = options.map((option) => ({
   current: option.code === locality.code,
 }));
 const done = result === undefined ? parseZoneId(params.get("listo")) : null;
+const query = zoneQuery(params.getAll("q"));
+const links = view.header?.links ?? [];
 ---
 
 <BaseLayout title={ZONES_TITLE}>
+  <PanelNavigation slot="panel-navigation" links={links} pendingCount={view.header?.pendingCount} />
   <ZonesScreen
     localityName={locality.name}
-    zones={view.zones}
+    localityCode={locality.code}
+    zones={searchZones(view.zones, query)}
+    hasZones={view.zones.length > 0}
+    query={query}
+    clearHref={zonesPath(locality.code)}
     types={view.types}
     localityFilter={localityFilter}
     localityFilterLabel={FILTER_BY_LOCALITY}
@@ -131,7 +139,5 @@ const done = result === undefined ? parseZoneId(params.get("listo")) : null;
       rename: zonesFormAction(locality.code, actions.admin.renameZone.queryString),
       add: zonesFormAction(locality.code, actions.admin.addZone.queryString),
     }}
-    queueHref={view.queue ? queuePath() : null}
-    queueText={BACK_TO_QUEUE}
   />
 </BaseLayout>

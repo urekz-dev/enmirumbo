@@ -639,6 +639,43 @@ The standalone line "Aviso de privacidad" is the link to `/aviso-de-privacidad`.
 - **WHEN** the resident reads the opening of the terms and the section "Qué es enmirumbo"
 - **THEN** the site is "enmirumbo, el directorio de negocios locales", "un directorio de negocios y servicios locales, organizado por municipio", and no locality served by the directory is named
 
+### Requirement: The two legal pages share one template, with tabs between them and an index of their sections (v2)
+
+Added in v2 — source: decision of the product owner, 2026-12-10 (redesign); `base-layout`, "Touch targets, focus, the current place and changing counts are explicit in the markup (v2)". It amends "The legal pages are mobile-first Server Components without client JavaScript" on the links between the two documents and on the reading width. The wording of both texts, their versions, their fingerprints, their addresses, their prerendering and their metadata do not change.
+
+`/aviso-de-privacidad` and `/terminos` MUST render through one template. It shows, in this order:
+
+- the tabs, a `nav` with "Aviso de privacidad" and "Términos y condiciones", links of at least 44px to the two pages, the current one with `aria-current="page"`;
+- the document's title as its only `h1`;
+- the draft mark, at the top and visible, only while `PENDING_PLACEHOLDERS` holds a placeholder, as today ("Visible placeholders and a draft mark while the responsible party's data is missing");
+- the version line of the notice, where it has one;
+- an index "En esta página": an ordered list, numbered by the list itself, with one link for each `h2` of the document, in its order, to that section's anchor;
+- the text.
+
+Each `h2` keeps its verbatim text and carries a stable `id`, made from its text with the slug rule of the catalogues (`slugOf`). Neither the numbers nor the anchors are part of the text, so the notice keeps its fingerprint and `NOTICE_VERSION` does not change.
+
+From a desktop width, the index is a column beside the text. On a phone it comes before the text. The text is ink, at 17px with a line height of 1.65, at most 720px wide. The page carries no script, and its header is the header outside a locality (`base-layout`).
+
+#### Scenario: the tabs
+
+- **WHEN** a resident opens `/aviso-de-privacidad`
+- **THEN** the tabs show "Aviso de privacidad" marked as current and "Términos y condiciones" leading to `/terminos`, each at least 44px tall
+
+#### Scenario: the index
+
+- **WHEN** the privacy notice is opened
+- **THEN** "En esta página" lists its sections in order, numbered from 1, the first being "Quién es responsable de tus datos", and each link leads to its section
+
+#### Scenario: the text did not change
+
+- **WHEN** the text of both pages is compared with the verbatim blocks of this specification
+- **THEN** it is the same, the notice's fingerprint and version are those of before the redesign, and `test/scripts/legal-texts.test.ts` passes
+
+#### Scenario: the draft mark follows the placeholders
+
+- **WHEN** `PENDING_PLACEHOLDERS` holds at least one placeholder
+- **THEN** both pages show the draft mark at the top, above the index, exactly as before the redesign
+
 ### Requirement: The registration accepts both reviewed texts
 
 The consent checkbox MUST say "Acepto el aviso de privacidad y los términos y condiciones, y confirmo que soy mayor de edad y que este negocio es mío o que tengo permiso para registrarlo." The unchanged simplified notice MUST be followed by the links "Lee el aviso de privacidad completo" and "Lee los términos y condiciones", to the existing privacy and terms path constants, in the same tab and with the same style and minimum 44px touch area. The server MUST reject an unmarked required checkbox with "Marca la casilla para poder registrar tu negocio"; the error refers to the checkbox accepting both texts. A notice-version mismatch keeps its existing notice-specific error.

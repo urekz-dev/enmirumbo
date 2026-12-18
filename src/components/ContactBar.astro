@@ -1,0 +1,68 @@
+---
+// The bar of a card on a phone (docs/specs/public-directory.md, "The card
+// leads with its cover, says what it offers, where and when, and keeps
+// WhatsApp at hand on a phone (v2)"): below 900px, "Escribir por WhatsApp"
+// and, when the landline can be dialled, a round call button named "Llamar al
+// fijo". It stays at the bottom of the screen with CSS only (`sticky` at the
+// end of the page's body, so it never covers the content or the footer that
+// follows it, and needs no space reserved) and its buttons are links of the
+// server's HTML, so it works without JavaScript. The WhatsApp link declares
+// the same event as the contact block's, `whatsapp-card`; the call declares
+// none (base-layout allows the two WhatsApp events alone). With the
+// measurement off there are no attributes. From 900px it is gone: the
+// contact block is beside the content. While it is there, the page's scroll
+// padding at the bottom (src/styles/global.css, matched on `contact-bar`)
+// keeps a focused element from landing behind it. No client JavaScript.
+import type { PublishedCard } from "../core/business/card.ts";
+import { callLink, whatsappLink } from "../core/business/contact.ts";
+import { ANALYTICS_EVENTS, eventAttributes, type Analytics } from "../lib/analytics.ts";
+import type { ServedLocality } from "../core/locality/served.ts";
+import Button from "./ui/Button.astro";
+import Icon from "./ui/Icon.astro";
+
+interface Props {
+  card: PublishedCard;
+  locality: ServedLocality;
+  /** The measurement of the page (pageAnalytics), or null when it is off. */
+  analytics: Analytics | null;
+}
+
+const { card, locality, analytics } = Astro.props;
+const whatsapp = whatsappLink(card.whatsapp);
+const call = callLink(card.landline);
+const whatsappEvent = eventAttributes(analytics, ANALYTICS_EVENTS.whatsappCard, {
+  locality,
+  category: card.category.slug,
+});
+---
+
+{(whatsapp || call) && (
+  <div
+    data-testid="contact-bar"
+    class="sticky bottom-0 z-20 -mx-4 -mb-8 flex items-center gap-3 border-t border-line bg-white px-4 py-3 sm:-mx-6 sm:px-6 min-[900px]:hidden"
+  >
+    {whatsapp && (
+      <Button
+        href={whatsapp}
+        variant="whatsapp"
+        icon="whatsapp"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Escribir por WhatsApp a ${card.name}`}
+        class="min-w-0 flex-1"
+        {...whatsappEvent}
+      >
+        Escribir por WhatsApp
+      </Button>
+    )}
+    {call && (
+      <a
+        href={call}
+        aria-label="Llamar al fijo"
+        class="inline-flex size-13 shrink-0 items-center justify-center rounded-full border-2 border-brand bg-white text-brand no-underline hover:bg-cream focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      >
+        <Icon name="call" />
+      </a>
+    )}
+  </div>
+)}

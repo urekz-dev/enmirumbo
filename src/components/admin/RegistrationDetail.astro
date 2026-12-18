@@ -4,52 +4,94 @@
 // "The business detail lists its unattended reports", "Verification button
 // that opens WhatsApp with a prefilled message", "Approving a registration
 // generates its management link, unique and unrepeatable", "Dates in the
-// panel use the time zone of the locality (v2)" and "The panel shows the
-// photos it reviews from the media hostname (v2)").
+// panel use the time zone of the locality (v2)", "The panel shows the
+// photos it reviews from the media hostname (v2)" and "The detail separates
+// what the public sees from what only the panel sees, and groups its actions
+// by the card's status (v2)").
 //
-// In this order: the name and category; "Foto del negocio", large enough to
-// judge it, or "Sin foto"; everything the business captured, "No capturado"
-// for what it left blank; the internal data (status, origin, dates, the
-// consent record with its version or "versión no registrada", the
-// re-acceptance, the rejection, "Cuándo la despublicaste" and "Por qué la
-// despublicaste" only when it was unpublished, "La rechazaste antes por: …"
-// and its date only when a resubmission answered a rejection, and since when
-// it has a management link, never the link); "Reportes sin atender", only
-// with some and only for who attends reports, each with its "Marcar como
-// atendido" (docs/specs/admin-review.md, "Marking a report as attended, only
-// once"), a form posted to the detail; and "Escribirle por WhatsApp". The
-// notice of a marking ("Reporte atendido." or "Este reporte ya lo habías
-// atendido.") goes where the section is, and stays when the section went
-// away with the last report; the form's address carries its id as the
-// fragment, so the answer opens on it. The actions the page offers (its
-// default slot) go after all of it, so the admin reads before acting. Every
-// date is in the time zone of the card's locality. No client JavaScript.
+// In this order:
+//
+// 1. A way back: "Volver a la cola" for a card in review, "Volver a todos
+//    los negocios" for any other, each only for who may open it. The
+//    panel's referrer policy sends no path, so the status decides.
+// 2. The initials (decorative), the name as the only `h1` with the status
+//    badge in words, and "<categoría> · <origen>".
+// 3. "Lo que verá el público": "Foto del negocio", large enough to judge it,
+//    or "Sin foto", and every field the business captured, "No capturado" in
+//    italics for what it left blank.
+// 4. "Solo para el panel": the dates, the consent record with its version or
+//    "versión no registrada" (in the error colour, and in words), the
+//    re-acceptance, the rejection, "Cuándo la despublicaste" and "Por qué la
+//    despublicaste" only when it was unpublished, "La rechazaste antes por:
+//    …" and its date only when a resubmission answered a rejection, and
+//    since when it has a management link, never the link. A card in review
+//    that has waited more than 48 hours says so in words, in the error
+//    colour, next to the date its wait counts from. Then "Reportes sin
+//    atender", only with some and only for who attends reports, each with
+//    its "Marcar como atendido" (docs/specs/admin-review.md, "Marking a
+//    report as attended, only once"), a form posted to the detail, and the
+//    card's audit log. The notice of a marking ("Reporte atendido." or "Este
+//    reporte ya lo habías atendido.") goes where the section is, and stays
+//    when the section went away with the last report; the form's address
+//    carries its id as the fragment, so the answer opens on it.
+// 5. The actions: those of its status, from the page (the default slot);
+//    for a rejected card, when its data will be deleted by themselves (the
+//    local day of the rejection plus 90 days); "Contacto y edición", with
+//    "Escribirle por WhatsApp", "Editar ficha" and "Mandarle copia de sus
+//    datos por WhatsApp", each only for who may; and "Acción irreversible"
+//    (the slot `irreversible`).
+//
+// From a desktop width the data and the actions are two columns; on a phone
+// they stack in that order. Every date is in the time zone of the card's
+// locality. No client JavaScript.
 import type { AuditRow } from "../../core/review/audit-log.ts";
+import { REJECTED_RETENTION_DAYS } from "../../core/review/deletion.ts";
+import { enteredQueueAt } from "../../core/review/queue.ts";
 import type { PendingReport, RegistrationDetail } from "../../core/review/registration.ts";
-import { panelDate, panelDateTime, waitText } from "../../core/review/time.ts";
+import {
+  isOverdue,
+  panelDate,
+  panelDateTime,
+  panelDayAfter,
+  waitText,
+} from "../../core/review/time.ts";
 import {
   ATTEND_BUTTON,
+  BACK_TO_LIST,
   BACK_TO_QUEUE,
+  cardSubtitle,
   consentText,
+  CONTACT_HEADING,
+  COPY_DATA,
+  EDIT_CARD,
   FIELD_LABELS,
   INTERNAL_DATA_HEADING,
   managementLinkText,
   ORIGIN_TEXT,
+  OVERDUE_NOTE,
   PENDING_REPORTS_HEADING,
   PHOTO_LABEL,
   previousRejectedAtText,
   previousRejectionText,
+  PUBLIC_DATA_HEADING,
   reconsentLabel,
+  rejectedPurgeText,
   STATUS_TEXT,
   UNPUBLISH_REASON_LABEL,
   UNPUBLISHED_AT_LABEL,
   yesNo,
 } from "../../core/review/texts.ts";
+import { NOT_CAPTURED } from "../../core/review/texts.ts";
 import { REPORT_REASON_LABELS } from "../../core/report/submission.ts";
 import { REPORT_FIELD } from "../../core/review/attend.ts";
-import { SECONDARY_BUTTON } from "../../lib/buttons.ts";
+import Badge from "../ui/Badge.astro";
+import Button from "../ui/Button.astro";
+import DataList from "../ui/DataList.astro";
+import Icon from "../ui/Icon.astro";
+import Initials from "../ui/Initials.astro";
+import Notice from "../ui/Notice.astro";
+import ActionCard from "./ActionCard.astro";
 import AuditLogSection from "./AuditLogSection.astro";
-import DataRow from "./DataRow.astro";
 import PanelPhoto from "./PanelPhoto.astro";
 import VerifyButton from "./VerifyButton.astro";
 
@@ -63,10 +105,12 @@ interface Props {
   reports: readonly PendingReport[] | null;
   /** Its audit log entries, newest first; null when the user may not read the log. */
   auditEntries?: readonly AuditRow[] | null;
-  /** The clock of the reports' waits. */
+  /** The clock of the waits. */
   now: Date;
   /** "Volver a la cola", when the user may open the queue. */
   queueHref: string | null;
+  /** "Volver a todos los negocios", when the user may open the list. */
+  listHref?: string | null;
   /**
    * The address "Marcar como atendido" posts to: the detail with the action
    * `admin.attendReport`. Null shows the reports without it.
@@ -87,6 +131,7 @@ const {
   auditEntries = null,
   now,
   queueHref,
+  listHref = null,
   attendAction = null,
   reportNotice = null,
   reportAlert = false,
@@ -94,170 +139,239 @@ const {
 const at = (date: Date) => panelDateTime(date, detail.timeZone);
 /** Where the notice of a marking is, which the answer to a marking opens on. */
 const REPORT_NOTICE_ID = "report-notice";
+
+const inReview = detail.status === "in_review";
+const back = inReview
+  ? queueHref && { href: queueHref, text: BACK_TO_QUEUE }
+  : listHref && { href: listHref, text: BACK_TO_LIST };
+
+/** A card in review past the goal: said next to the date its wait counts from. */
+const since = enteredQueueAt(detail.registeredAt, detail.unpublishedAt);
+const overdue = inReview && isOverdue(since, now);
+const overdueOn = overdue ? (since === detail.registeredAt ? "registered" : "unpublished") : null;
+const late = (value: string, row: "registered" | "unpublished") =>
+  overdueOn === row
+    ? {
+        value: `${value} · ${waitText(since, now).toLowerCase()} · ${OVERDUE_NOTE}`,
+        state: "alert" as const,
+      }
+    : { value };
+
+const shown = (value: string | null) =>
+  value === null ? { value: NOT_CAPTURED, state: "empty" as const } : { value };
+
+const publicData = [
+  { term: FIELD_LABELS.whatsapp, ...shown(detail.whatsapp) },
+  { term: FIELD_LABELS.postalCode, ...shown(detail.postalCode) },
+  { term: FIELD_LABELS.zone, ...shown(zone) },
+  { term: FIELD_LABELS.whatYouOffer, ...shown(detail.whatYouOffer) },
+  { term: FIELD_LABELS.homeDelivery, value: yesNo(detail.homeDelivery) },
+  { term: FIELD_LABELS.landline, ...shown(detail.landline) },
+  { term: FIELD_LABELS.address, ...shown(detail.address) },
+  { term: FIELD_LABELS.openingHours, ...shown(detail.openingHours) },
+  { term: FIELD_LABELS.facebookUrl, ...shown(detail.facebookUrl) },
+];
+
+const panelData = [
+  { term: FIELD_LABELS.registeredAt, ...late(at(detail.registeredAt), "registered") },
+  {
+    term: FIELD_LABELS.consent,
+    value: consentText(
+      panelDate(detail.consentedToNoticeAt, detail.timeZone),
+      detail.consentedToNoticeVersion,
+    ),
+    state: detail.consentedToNoticeVersion === null ? ("alert" as const) : undefined,
+  },
+  ...(detail.reconsentedToNoticeAt && detail.reconsentedToNoticeVersion
+    ? [
+        {
+          term: reconsentLabel(detail.reconsentedToNoticeVersion),
+          value: panelDate(detail.reconsentedToNoticeAt, detail.timeZone),
+        },
+      ]
+    : []),
+  ...(detail.publishedAt
+    ? [{ term: FIELD_LABELS.publishedAt, value: at(detail.publishedAt) }]
+    : []),
+  ...(detail.rejectedAt ? [{ term: FIELD_LABELS.rejectedAt, value: at(detail.rejectedAt) }] : []),
+  ...(detail.rejectionReason
+    ? [{ term: FIELD_LABELS.rejectionReason, value: detail.rejectionReason }]
+    : []),
+  ...(detail.unpublishedAt
+    ? [{ term: UNPUBLISHED_AT_LABEL, ...late(at(detail.unpublishedAt), "unpublished") }]
+    : []),
+  ...(detail.unpublishReason
+    ? [{ term: UNPUBLISH_REASON_LABEL, value: detail.unpublishReason }]
+    : []),
+];
+
+const purgeDate =
+  detail.status === "rejected" && detail.rejectedAt
+    ? panelDayAfter(detail.rejectedAt, detail.timeZone, REJECTED_RETENTION_DAYS)
+    : null;
+
+const SECTION = "flex min-w-0 flex-col gap-3 rounded-block p-5 sm:p-6";
+const HEADING = "font-display text-subsection font-bold text-ink";
+const BADGE = { in_review: "review", published: "published", rejected: "rejected" } as const;
 ---
 
-<article class="flex flex-col gap-8">
-  {queueHref && (
+<article class="flex flex-col gap-6">
+  {back && (
     <a
-      href={queueHref}
-      class="inline-flex min-h-11 w-fit items-center font-semibold text-action-strong underline underline-offset-4"
+      href={back.href}
+      class="inline-flex min-h-11 w-fit items-center gap-1 font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
     >
-      {BACK_TO_QUEUE}
+      <Icon name="previous" size="sm" />
+      {back.text}
     </a>
   )}
 
-  <div class="flex flex-col gap-1">
-    <h1 class="text-2xl font-bold tracking-tight break-words sm:text-3xl">{detail.name}</h1>
-    <p class="text-ink-muted">{detail.categoryName}</p>
-  </div>
-
-  <div class="flex flex-col gap-1.5">
-    <p class="text-sm font-semibold text-ink">{PHOTO_LABEL}</p>
-    <PanelPhoto photoKey={detail.photoKey} alt={`Foto de ${detail.name}`} />
-  </div>
-
-  <dl class="flex flex-col">
-    <DataRow label={FIELD_LABELS.whatsapp} value={detail.whatsapp} />
-    <DataRow label={FIELD_LABELS.postalCode} value={detail.postalCode} />
-    <DataRow label={FIELD_LABELS.zone} value={zone} />
-    <DataRow label={FIELD_LABELS.whatYouOffer} value={detail.whatYouOffer} />
-    <DataRow label={FIELD_LABELS.homeDelivery} value={yesNo(detail.homeDelivery)} />
-    <DataRow label={FIELD_LABELS.landline} value={detail.landline} />
-    <DataRow label={FIELD_LABELS.address} value={detail.address} />
-    <DataRow label={FIELD_LABELS.openingHours} value={detail.openingHours} />
-    <DataRow label={FIELD_LABELS.facebookUrl} value={detail.facebookUrl} />
-  </dl>
-
-  <section
-    class="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4"
-    aria-labelledby="internal-data"
-  >
-    <h2 id="internal-data" class="text-sm font-semibold text-ink">
-      {INTERNAL_DATA_HEADING}
-    </h2>
-    <dl class="flex flex-col">
-      <DataRow label={FIELD_LABELS.status} value={STATUS_TEXT[detail.status]} />
-      <DataRow label={FIELD_LABELS.origin} value={ORIGIN_TEXT[detail.origin]} />
-      <DataRow label={FIELD_LABELS.registeredAt} value={at(detail.registeredAt)} />
-      <DataRow
-        label={FIELD_LABELS.consent}
-        value={consentText(
-          panelDate(detail.consentedToNoticeAt, detail.timeZone),
-          detail.consentedToNoticeVersion,
-        )}
-      />
-      {detail.reconsentedToNoticeAt && detail.reconsentedToNoticeVersion && (
-        <DataRow
-          label={reconsentLabel(detail.reconsentedToNoticeVersion)}
-          value={panelDate(detail.reconsentedToNoticeAt, detail.timeZone)}
-        />
-      )}
-      {detail.publishedAt && (
-        <DataRow label={FIELD_LABELS.publishedAt} value={at(detail.publishedAt)} />
-      )}
-      {detail.rejectedAt && (
-        <DataRow label={FIELD_LABELS.rejectedAt} value={at(detail.rejectedAt)} />
-      )}
-      {detail.rejectionReason && (
-        <DataRow label={FIELD_LABELS.rejectionReason} value={detail.rejectionReason} />
-      )}
-      {detail.unpublishedAt && (
-        <DataRow label={UNPUBLISHED_AT_LABEL} value={at(detail.unpublishedAt)} />
-      )}
-      {detail.unpublishReason && (
-        <DataRow label={UNPUBLISH_REASON_LABEL} value={detail.unpublishReason} />
-      )}
-    </dl>
-    {detail.previousRejectedAt && detail.previousRejectionReason && (
-      <div class="flex min-w-0 flex-col gap-0.5 py-2.5" data-testid="previous-rejection">
-        <p class="break-words text-ink">{previousRejectionText(detail.previousRejectionReason)}</p>
-        <p class="text-sm text-ink-muted">
-          {previousRejectedAtText(at(detail.previousRejectedAt))}
+  <header class="flex min-w-0 items-start gap-4">
+    <Initials name={detail.name} category={detail.categorySlug} />
+    <div class="flex min-w-0 flex-col gap-2">
+      <h1 class="font-display text-screen font-extrabold break-words text-ink">{detail.name}</h1>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Badge variant={BADGE[detail.status]}>{STATUS_TEXT[detail.status]}</Badge>
+        <p class="text-body text-ink-muted">
+          {cardSubtitle(detail.categoryName, ORIGIN_TEXT[detail.origin])}
         </p>
       </div>
-    )}
-    {detail.managementLinkCreatedAt && (
-      <p class="text-sm text-ink-muted">{managementLinkText(at(detail.managementLinkCreatedAt))}</p>
-    )}
-  </section>
+    </div>
+  </header>
 
-  {auditEntries && auditEntries.length > 0 && <AuditLogSection entries={auditEntries} />}
+  <div class="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div class="flex min-w-0 flex-col gap-6">
+      <section class={`${SECTION} border border-line bg-white`} aria-labelledby="public-data">
+        <h2 id="public-data" class={HEADING}>
+          {PUBLIC_DATA_HEADING}
+        </h2>
+        <div class="flex flex-col gap-2">
+          <p class="text-help font-bold text-ink-muted">{PHOTO_LABEL}</p>
+          <PanelPhoto photoKey={detail.photoKey} alt={`Foto de ${detail.name}`} />
+        </div>
+        <DataList items={publicData} />
+      </section>
 
-  {reportNotice && (
-    <p
-      id={REPORT_NOTICE_ID}
-      role={reportAlert ? "alert" : "status"}
-      class="rounded-xl border-2 border-ink p-4 font-semibold text-ink"
-    >
-      {reportAlert && <span aria-hidden="true">⚠ </span>}
-      {reportNotice}
-    </p>
-  )}
-
-  {reports && reports.length > 0 && (
-    <section
-      class="flex flex-col gap-4 rounded-xl border border-line p-4"
-      aria-labelledby="pending-reports"
-    >
-      <h2 id="pending-reports" class="font-semibold text-ink">
-        {PENDING_REPORTS_HEADING}
-      </h2>
-      <ul class="flex flex-col gap-4" data-testid="pending-reports">
-        {reports.map((report) => (
-          <li class="flex min-w-0 flex-col gap-1 border-b border-line pb-4 last:border-0 last:pb-0">
-            <p id={`report-${report.id}`} class="font-semibold text-ink">
-              {REPORT_REASON_LABELS[report.reason]}
+      <section class={`${SECTION} bg-surface`} aria-labelledby="internal-data">
+        <h2 id="internal-data" class={HEADING}>
+          {INTERNAL_DATA_HEADING}
+        </h2>
+        <DataList items={panelData} />
+        {detail.previousRejectedAt && detail.previousRejectionReason && (
+          <div
+            class="flex min-w-0 flex-col gap-0.5 border-t border-line py-3"
+            data-testid="previous-rejection"
+          >
+            <p class="break-words text-ink">
+              {previousRejectionText(detail.previousRejectionReason)}
             </p>
-            <p class="text-sm text-ink-muted">{waitText(report.createdAt, now)}</p>
-            {report.comment !== null && (
-              <p class="break-words whitespace-pre-line text-ink-muted">{report.comment}</p>
-            )}
-            {attendAction && (
-              <form
-                method="post"
-                action={`${attendAction}#${REPORT_NOTICE_ID}`}
-                class="pt-2"
-                data-testid="attend-report"
-              >
-                <input type="hidden" name={REPORT_FIELD} value={String(report.id)} />
-                <button
-                  type="submit"
-                  aria-describedby={`report-${report.id}`}
-                  class={`${SECONDARY_BUTTON} w-full px-4 text-base sm:w-auto`}
-                >
-                  {ATTEND_BUTTON}
-                </button>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  )}
+            <p class="text-help text-ink-muted">
+              {previousRejectedAtText(at(detail.previousRejectedAt))}
+            </p>
+          </div>
+        )}
+        {detail.managementLinkCreatedAt && (
+          <p class="border-t border-line pt-3 text-help text-ink-muted">
+            {managementLinkText(at(detail.managementLinkCreatedAt))}
+          </p>
+        )}
+      </section>
 
-  <VerifyButton
-    whatsapp={detail.whatsapp}
-    businessName={detail.name}
-    localityName={detail.localityName}
-  />
+      {reportNotice && (
+        <p
+          id={REPORT_NOTICE_ID}
+          role={reportAlert ? "alert" : "status"}
+          class:list={[
+            "flex items-center gap-2 rounded-control border-[1.5px] px-5 py-4 font-semibold text-ink",
+            reportAlert ? "border-error bg-error-surface" : "border-line bg-white",
+          ]}
+        >
+          <Icon
+            name={reportAlert ? "alert" : "done"}
+            class={reportAlert ? "text-error" : "text-brand"}
+          />
+          {reportNotice}
+        </p>
+      )}
 
-  <div class="flex flex-col gap-3">
-    {editHref && (
-      <a href={editHref} class={`${SECONDARY_BUTTON} w-fit px-5 py-3`}>
-        Editar ficha
-      </a>
-    )}
-    {copyHref && (
-      <a
-        href={copyHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        class={`${SECONDARY_BUTTON} w-fit px-5 py-3`}
-      >
-        Mandar copia de sus datos por WhatsApp
-      </a>
-    )}
+      {reports && reports.length > 0 && (
+        <section class={`${SECTION} border border-line bg-white`} aria-labelledby="pending-reports">
+          <h2 id="pending-reports" class={HEADING}>
+            {PENDING_REPORTS_HEADING}
+          </h2>
+          <ul class="m-0 flex list-none flex-col gap-4 p-0" data-testid="pending-reports">
+            {reports.map((report) => (
+              <li class="flex min-w-0 flex-col gap-1 border-t border-line pt-4">
+                <p id={`report-${report.id}`} class="font-bold text-ink">
+                  {REPORT_REASON_LABELS[report.reason]}
+                </p>
+                <p class="text-help text-ink-muted">{waitText(report.createdAt, now)}</p>
+                {report.comment !== null && (
+                  <p class="break-words whitespace-pre-line text-ink">{report.comment}</p>
+                )}
+                {attendAction && (
+                  <form
+                    method="post"
+                    action={`${attendAction}#${REPORT_NOTICE_ID}`}
+                    class="pt-2"
+                    data-testid="attend-report"
+                  >
+                    <input type="hidden" name={REPORT_FIELD} value={String(report.id)} />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-describedby={`report-${report.id}`}
+                      class="w-full sm:w-auto"
+                    >
+                      {ATTEND_BUTTON}
+                    </Button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {auditEntries && auditEntries.length > 0 && <AuditLogSection entries={auditEntries} />}
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-4">
+      <slot />
+
+      {purgeDate && (
+        <Notice
+          variant="warning"
+          title={STATUS_TEXT.rejected}
+          text={rejectedPurgeText(purgeDate)}
+        />
+      )}
+
+      <ActionCard heading={CONTACT_HEADING} headingId="contact-heading">
+        <VerifyButton
+          whatsapp={detail.whatsapp}
+          businessName={detail.name}
+          localityName={detail.localityName}
+          class="w-full"
+        />
+        {editHref && (
+          <Button href={editHref} variant="secondary" fullWidth>
+            {EDIT_CARD}
+          </Button>
+        )}
+        {copyHref && (
+          <a
+            href={copyHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-11 w-fit items-center font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+          >
+            {COPY_DATA}
+          </a>
+        )}
+      </ActionCard>
+
+      <slot name="irreversible" />
+    </div>
   </div>
-
-  <slot />
 </article>

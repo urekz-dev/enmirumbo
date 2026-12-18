@@ -57,10 +57,24 @@ for (const legal of PAGES) {
       await expect(main).toContainText(datum);
     }
     await expect(main.getByTestId("last-updated")).toHaveText(legal.updated);
-    await expect(main.getByRole("link", { name: legal.link.name, exact: true })).toHaveAttribute(
-      "href",
-      legal.link.href,
-    );
+    await expect(
+      main.getByRole("article").getByRole("link", { name: legal.link.name, exact: true }),
+    ).toHaveAttribute("href", legal.link.href);
+    // The tabs between the two documents, this one current.
+    const tabs = main.getByRole("navigation", { name: "Documentos legales" });
+    await expect(tabs.getByRole("link")).toHaveText([
+      "Aviso de privacidad",
+      "Términos y condiciones",
+    ]);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText(legal.h1);
+    // The index "En esta página" leads to each section.
+    const index = main.getByRole("navigation", { name: "En esta página" });
+    const first = index.getByRole("link").first();
+    const target = (await first.getAttribute("href")) ?? "";
+    expect(target).toMatch(/^#[a-z0-9-]+$/);
+    await first.click();
+    await expect(page).toHaveURL(new RegExp(`${target}$`));
+    await expect(page.locator(`h2${target}`)).toBeInViewport();
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 
@@ -105,7 +119,11 @@ test.describe("with JavaScript disabled", () => {
     await page.goto("/aviso-de-privacidad");
     await expect(page.getByRole("heading", { level: 2 })).toHaveCount(11);
     await expect(page.getByRole("heading", { name: "Tus derechos ARCO" })).toBeVisible();
-    await page.getByRole("main").getByRole("link", { name: "Términos y condiciones" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("article")
+      .getByRole("link", { name: "Términos y condiciones" })
+      .click();
     await expect(page).toHaveURL(/\/terminos$/);
     await expect(page.getByRole("heading", { name: "Ley aplicable" })).toBeVisible();
   });

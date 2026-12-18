@@ -30,9 +30,11 @@ import {
   adminAuditLog,
   businessTrades,
   businesses,
+  categories,
   roleAssignments,
   rolePermissions,
   roles,
+  trades,
   users,
   zones,
 } from "../../src/core/db/schema/index.ts";
@@ -61,12 +63,14 @@ import {
 } from "../../src/core/review/notices.ts";
 import { cameFromResubmission, reviewQueue } from "../../src/core/review/queue.ts";
 import { characterCount, readReason, REASON_MAX_LENGTH } from "../../src/core/review/reason.ts";
+import { rectifyCard } from "../../src/core/review/rectification.ts";
 import { registrationDetail } from "../../src/core/review/registration.ts";
 import {
   REJECTION_FIELD,
   rejectionNotice,
   submitRejection,
 } from "../../src/core/review/rejection.ts";
+import { unpublishCard } from "../../src/core/review/unpublish.ts";
 import {
   approvalActionError,
   approvalNotice,
@@ -95,6 +99,8 @@ let f: Fixture;
 let hiddenZone: { id: number; slug: string };
 /** The trade slugs of the fixture, in its order. */
 let tradeSlugs: [string, string, string];
+/** A trade of another category than the cards' (data-model, "Each trade belongs to one category (v2)"). */
+let foreignTrade: { id: number; slug: string; categoryId: number };
 let reviewer: string;
 
 async function removeTestData(): Promise<void> {
@@ -160,6 +166,22 @@ beforeAll(async () => {
     `giro-prueba-${STATE}-dos`,
     `giro-prueba-${STATE}-tres`,
   ];
+  foreignTrade = await db(async (tx) => {
+    const [category] = await tx
+      .insert(categories)
+      .values({ name: `Categoría de prueba ${STATE} otra`, slug: `categoria-prueba-${STATE}-otra` })
+      .returning({ id: categories.id });
+    const categoryId = category!.id;
+    const [trade] = await tx
+      .insert(trades)
+      .values({
+        name: `Giro de prueba ${STATE} ajeno`,
+        slug: `giro-prueba-${STATE}-ajeno`,
+        categoryId,
+      })
+      .returning({ id: trades.id, slug: trades.slug });
+    return { ...trade!, categoryId };
+  });
   reviewer = await createUser("reviewer");
   await assign(reviewer, await role("review", ["businesses.review"]), f.localityA);
 });
@@ -393,7 +415,12 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
     );
 
     const form = await db((tx) =>
-      approvalForm(tx, { id, localityCode: f.localityA, origin: "seeded" }),
+      approvalForm(tx, {
+        id,
+        localityCode: f.localityA,
+        categoryId: f.categoryId,
+        origin: "seeded",
+      }),
     );
     expect(form.draft).toEqual({ trades: tradeSlugs, zone: "", origin: "seeded" });
 
@@ -410,10 +437,15 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
     expect(await tradesOf(id)).toEqual([...f.tradeIds].sort((a, b) => a - b));
   });
 
-  it("the catalogue of the form: every trade in its order, and every zone of the locality, hidden ones marked", async () => {
-    const catalogue = await db((tx) => approvalCatalogue(tx, f.localityA));
-    const own = catalogue.trades.filter((trade) => trade.slug.startsWith(`giro-prueba-${STATE}-`));
-    expect(own.map((trade) => trade.slug)).toEqual(tradeSlugs);
+  it("the catalogue of the form: the trades of the card's category in their order, and every zone of the locality, hidden ones marked", async () => {
+    const id = await card();
+    const catalogue = await db((tx) =>
+      approvalCatalogue(tx, { id, localityCode: f.localityA, categoryId: f.categoryId }),
+    );
+    expect(catalogue.trades).toEqual(
+      tradeSlugs.map((slug, index) => ({ id: f.tradeIds[index], slug, name: expect.any(String) })),
+    );
+    expect(catalogue.known.has(foreignTrade.slug)).toBe(true);
     expect(catalogue.zones).toEqual([
       { id: f.zoneA, slug: "centro", displayName: "Centro", hidden: false },
       { id: hiddenZone.id, slug: "oculta", displayName: "Oculta", hidden: true },
@@ -429,6 +461,7 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
         { id: 1, slug: "a", name: "A" },
         { id: 2, slug: "b", name: "B" },
       ],
+      known: new Set(["a", "b", "c"]),
       zones: [],
     };
     // No trade ticked stays no trade ticked.
@@ -437,6 +470,63 @@ describe("Approving assigns trades, normalizes the zone, marks the origin and pu
       approval: { tradeIds: [], zoneId: null, origin: "seeded" },
     });
     expect(MAX_TRADES).toBe(3);
+    // A trade of the catalogue that is not offered is of another category;
+    // one that is not of the catalogue is refused like too many.
+    expect(
+      validateApproval({ trades: ["c"], zone: "", origin: "seeded" }, catalogue, false),
+    ).toEqual({ kind: "invalid", errors: { trades: "other-category" } });
+    expect(
+      validateApproval({ trades: ["x"], zone: "", origin: "seeded" }, catalogue, false),
+    ).toEqual({ kind: "invalid", errors: { trades: "too-many" } });
+  });
+});
+
+describe("Approving and rejecting are forms of the detail, and their action checks everything again (v2)", () => {
+  it("a trade of another category posted by hand: nothing is published, and the form says so", async () => {
+    const id = await card();
+    expect(await approve(id, { trades: [tradeSlugs[0], foreignTrade.slug] })).toEqual({
+      kind: "invalid",
+      errors: { trades: "other-category" },
+    });
+    expect((await row(id))?.status).toBe("in_review");
+    expect(await tradesOf(id)).toEqual([]);
+  });
+
+  it("a trade of another category the card already has is offered last, ticked and marked, and may be kept or dropped", async () => {
+    const kept = await card({
+      origin: "seeded",
+      publishedAt: hoursAgo(24 * 30),
+      unpublishedAt: hoursAgo(2),
+      unpublishReason: "Lo pidió el dueño",
+    });
+    const dropped = await card();
+    await db((tx) =>
+      tx.insert(businessTrades).values([
+        { businessId: kept, tradeId: foreignTrade.id },
+        { businessId: dropped, tradeId: foreignTrade.id },
+      ]),
+    );
+
+    const form = await db((tx) =>
+      approvalForm(tx, {
+        id: kept,
+        localityCode: f.localityA,
+        categoryId: f.categoryId,
+        origin: "seeded",
+      }),
+    );
+    expect(form.catalogue.trades.map((trade) => trade.slug)).toEqual([
+      ...tradeSlugs,
+      foreignTrade.slug,
+    ]);
+    expect(form.catalogue.trades.at(-1)).toMatchObject({ otherCategory: true });
+    expect(form.draft.trades).toEqual([foreignTrade.slug]);
+
+    tokenOf(await approve(kept, { trades: [tradeSlugs[1], foreignTrade.slug], origin: "seeded" }));
+    expect(await tradesOf(kept)).toEqual([f.tradeIds[1], foreignTrade.id].sort((a, b) => a - b));
+
+    tokenOf(await approve(dropped, { trades: [tradeSlugs[0]] }));
+    expect(await tradesOf(dropped)).toEqual([f.tradeIds[0]]);
   });
 });
 
@@ -486,8 +576,8 @@ describe("Approving a registration generates its management link, unique and unr
       db((tx) =>
         approveRegistration(
           tx,
-          id,
-          { tradeIds: [f.tradeIds[0]], zoneId: null, origin: "organic" },
+          { id, categoryId: f.categoryId },
+          { trades: [tradeSlugs[0]], zone: "", origin: "organic" },
           failing,
         ),
       ),
@@ -502,6 +592,75 @@ describe("Approving a registration generates its management link, unique and unr
 });
 
 describe("A transition is only applied to a registration that is still in review", () => {
+  it("a rectification committed before the publishing lock requires the trades to be reviewed again", async () => {
+    const email = await createUser("editor");
+    await assign(email, await role("edit", ["businesses.edit"]), f.localityA);
+    const businessId = await card({ postalCode: f.postalCodeA });
+    const before = (await row(businessId))!;
+    const catalogue = await db((tx) => approvalCatalogue(tx, before));
+    const draft = readApproval(approvalFormData({ trades: [tradeSlugs[0]] }));
+    expect(validateApproval(draft, catalogue, false).kind).toBe("valid");
+
+    const fields = {
+      name: before.name,
+      categoryId: foreignTrade.categoryId,
+      whatsapp: before.whatsapp,
+      postalCode: f.postalCodeA,
+      zoneId: before.zoneId,
+      zoneOther: before.zoneOther,
+      whatYouOffer: before.whatYouOffer,
+      homeDelivery: before.homeDelivery,
+      landline: before.landline,
+      address: before.address,
+      openingHours: before.openingHours,
+      facebookUrl: before.facebookUrl,
+    };
+    expect(
+      await db((tx) => rectifyCard(tx, { email, businessId }, fields, { kind: "keep" })),
+    ).toMatchObject({ kind: "saved" });
+
+    const outcome = await db((tx) => approveRegistration(tx, before, draft));
+    expect(outcome).toEqual({ kind: "invalid", errors: { trades: "category-changed" } });
+    const error = approvalActionError(outcome)!;
+    expect(error.status).toBe(400);
+    expect(decisionFailure(error, "approval")).toEqual({
+      kind: "approval",
+      errors: { trades: "category-changed" },
+    });
+    expect(await row(businessId)).toMatchObject({
+      status: "in_review",
+      categoryId: foreignTrade.categoryId,
+      managementTokenHash: null,
+    });
+    expect(await tradesOf(businessId)).toEqual([]);
+    expect((await approve(businessId, { trades: [foreignTrade.slug] })).kind).toBe("approved");
+    expect(await tradesOf(businessId)).toEqual([foreignTrade.id]);
+  });
+
+  it("an earlier approval cannot restore a legacy trade dropped before a new unpublishing", async () => {
+    const businessId = await card({ status: "published", publishedAt: hoursAgo(2) });
+    await db((tx) => tx.insert(businessTrades).values({ businessId, tradeId: foreignTrade.id }));
+    const unpublish = () => db((tx) => unpublishCard(tx, businessId, "Revisar la ficha", reviewer));
+    expect(await unpublish()).toEqual({ kind: "unpublished" });
+
+    const earlier = (await row(businessId))!;
+    const draft = readApproval(approvalFormData({ trades: [foreignTrade.slug], origin: "seeded" }));
+    const catalogue = await db((tx) => approvalCatalogue(tx, earlier));
+    expect(validateApproval(draft, catalogue, false).kind).toBe("valid");
+
+    expect((await approve(businessId, { trades: [tradeSlugs[0]] })).kind).toBe("approved");
+    expect(await tradesOf(businessId)).toEqual([f.tradeIds[0]]);
+    expect(await unpublish()).toEqual({ kind: "unpublished" });
+    const current = await row(businessId);
+    expect(current).toMatchObject({ status: "in_review", categoryId: earlier.categoryId });
+
+    const outcome = await db((tx) => approveRegistration(tx, earlier, draft));
+    expect(outcome).toEqual({ kind: "invalid", errors: { trades: "other-category" } });
+    expect(approvalActionError(outcome)?.status).toBe(400);
+    expect(await row(businessId)).toEqual(current);
+    expect(await tradesOf(businessId)).toEqual([f.tradeIds[0]]);
+  });
+
   it("two approvals at once: exactly one publishes, the other was already resolved", async () => {
     const id = await card();
     const outcomes = await Promise.all([
@@ -548,7 +707,11 @@ describe("A transition is only applied to a registration that is still in review
     await db((tx) => tx.delete(businesses).where(eq(businesses.id, id)));
     expect(
       await db((tx) =>
-        approveRegistration(tx, id, { tradeIds: [], zoneId: null, origin: "organic" }),
+        approveRegistration(
+          tx,
+          { id, categoryId: f.categoryId },
+          { trades: [], zone: "", origin: "organic" },
+        ),
       ),
     ).toEqual({ kind: "not-found" });
     expect(await approve(id)).toEqual({ kind: "not-found" });
@@ -849,6 +1012,14 @@ describe("The decisions between Astro and the core (src/lib/review.ts)", () => {
         approvalActionError({ kind: "invalid", errors: { zone: "required" } }),
         "approval",
         { kind: "approval", errors: { zone: "required" } },
+      ],
+      [
+        approvalActionError({
+          kind: "invalid",
+          errors: { trades: "other-category", zone: "required" },
+        }),
+        "approval",
+        { kind: "approval", errors: { trades: "other-category", zone: "required" } },
       ],
       [
         rejectionActionError({ kind: "invalid", error: "too-long" }),

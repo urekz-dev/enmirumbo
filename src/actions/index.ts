@@ -205,6 +205,7 @@ export const server = {
             createPanelUser(db, admin.email, {
               email: formText(form, "email"),
               name: formText(form, "name"),
+              role: formText(form, "role"),
             }),
           ),
         );

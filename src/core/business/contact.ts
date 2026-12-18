@@ -79,6 +79,18 @@ export function callLink(landline: string | null): string | null {
   return digits === null ? null : `tel:+52${digits}`;
 }
 
+/**
+ * The landline as the card shows it, grouped "771 999 0151", or null when it
+ * is not a number of ten national digits (public-directory, "The card leads
+ * with its cover, says what it offers, where and when, and keeps WhatsApp at
+ * hand on a phone (v2)"): then it is shown as the text the business wrote.
+ */
+export function groupedLandline(landline: string | null): string | null {
+  if (landline === null) return null;
+  const digits = nationalNumber(landline);
+  return digits === null ? null : `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
 /** What directions need of the locality: its name and its state's, from the record. */
 export type DirectionsLocality = Pick<ServedLocality, "name"> & {
   state: Pick<ServedLocality["state"], "name">;

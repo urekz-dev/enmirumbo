@@ -7,14 +7,17 @@
 //    no later page answers 404, so no duplicate or junk page exists.
 // 2. The first `q` of the address. When nothing searchable is left
 //    (searchTerms), no query runs and the page asks what to look for; that
-//    state has no later page.
+//    state has no later page and no filter.
 // 3. The per-IP quota of the search (src/lib/quota/): over it, no query runs
 //    and the page says to try again later, with a 429 that no cache keeps.
 // 4. The search (src/core/search/query.ts), on HYPERDRIVE, the cached binding
 //    of public reads, so a change can take up to a minute to show ("Public
 //    pages may show a change up to a minute late (v2)"). It reads one row more
-//    than the page shows, to know whether "Ver más" leads anywhere. Page 1
-//    with no rows is the no-results state; a later page with none answers 404.
+//    than the page shows, to know whether "Ver más" leads anywhere, and the
+//    size of the whole list in the same query. `domicilio=si` (exactly) keeps
+//    only the businesses that deliver. Page 1 with no rows is the no-results
+//    state, or, when the query alone has results, the empty state of the
+//    filter; a later page with none answers 404.
 //
 // The states are rendered by src/components/SearchPage.astro. No client
 // JavaScript.
@@ -26,9 +29,10 @@ import { withZoneName } from "../../../core/catalogue/zone-names.ts";
 import { type Db, withDb } from "../../../core/db/client.ts";
 import { PAGE_SIZE, pageSlice, parsePage } from "../../../core/pagination.ts";
 import { searchTerms } from "../../../core/search/normalize.ts";
-import { PAGE_PARAM, QUERY_PARAM, searchPath } from "../../../core/search/path.ts";
-import { searchPublishedBusinesses } from "../../../core/search/query.ts";
+import { homeDeliveryOn, PAGE_PARAM, QUERY_PARAM, searchPath } from "../../../core/search/path.ts";
+import { searchPublished } from "../../../core/search/query.ts";
 import type { SearchState } from "../../../core/search/state.ts";
+import { listingRows } from "../../../core/business/listing.ts";
 import { pageAnalytics } from "../../../lib/analytics.ts";
 import { notFound, requireLocality } from "../../../lib/locality.ts";
 import { overQuotaHeaders, takeQuota } from "../../../lib/quota/quota.ts";
@@ -38,13 +42,15 @@ const params = Astro.url.searchParams;
 const page = parsePage(params.get(PAGE_PARAM));
 if (page === null) return notFound();
 const query = params.get(QUERY_PARAM) ?? "";
+const homeDelivery = homeDeliveryOn(params);
 
 const read = <T,>(run: (db: Db) => Promise<T>) => withDb(env, "HYPERDRIVE", { waitUntil }, run);
+const categories = await read(catalogueCategories);
 
 let state: SearchState;
 if (searchTerms(query, locality.name).length === 0) {
   if (page !== 1) return notFound();
-  state = { kind: "empty", categories: await read(catalogueCategories) };
+  state = { kind: "empty", categories };
 } else {
   const quota = await takeQuota(env, Astro.request.headers, "search");
   if (!quota.allowed) {
@@ -52,13 +58,26 @@ if (searchTerms(query, locality.name).length === 0) {
     for (const [name, value] of Object.entries(overQuotaHeaders(quota))) {
       Astro.response.headers.set(name, value);
     }
-    state = { kind: "over-quota", categories: await read(catalogueCategories) };
+    state = { kind: "over-quota", categories };
   } else {
-    const rows =
-      (await read((db) => searchPublishedBusinesses(db, locality, query, pageSlice(page)))) ?? [];
-    if (rows.length === 0) {
+    const found = await read((db) =>
+      searchPublished(db, locality, query, pageSlice(page), { homeDelivery }),
+    );
+    const { businesses, total } = listingRows(found?.rows ?? []);
+    const filters = {
+      delivery: { on: homeDelivery, path: searchPath(locality, query, 1, !homeDelivery) },
+    };
+    if (businesses.length === 0) {
       if (page !== 1) return notFound();
-      state = { kind: "no-results", categories: await read(catalogueCategories) };
+      // The query alone may still have results: then the filter is what
+      // empties the list, and the way back keeps the query.
+      const unfiltered = homeDelivery
+        ? await read((db) => searchPublished(db, locality, query, { limit: 1, offset: 0 }))
+        : null;
+      state =
+        unfiltered && unfiltered.rows.length > 0
+          ? { kind: "no-delivery", filters, clearPath: searchPath(locality, query) }
+          : { kind: "no-results", categories };
     } else {
       // A zone whose name repeats in the locality is shown with its type,
       // as on the listings ("A zone whose name repeats in its locality is
@@ -66,8 +85,13 @@ if (searchTerms(query, locality.name).length === 0) {
       const names = await read((db) => localityZoneNames(db, locality));
       state = {
         kind: "results",
-        businesses: rows.slice(0, PAGE_SIZE).map((business) => withZoneName(business, names)),
-        next: rows.length > PAGE_SIZE ? searchPath(locality, query, page + 1) : null,
+        businesses: businesses.map((business) => withZoneName(business, names)),
+        next:
+          (found?.rows.length ?? 0) > PAGE_SIZE
+            ? searchPath(locality, query, page + 1, homeDelivery)
+            : null,
+        total,
+        filters,
       };
     }
   }
@@ -76,4 +100,4 @@ if (searchTerms(query, locality.name).length === 0) {
 const analytics = pageAnalytics(env, Astro.url, Astro.routePattern);
 ---
 
-<SearchPage query={query} state={state} analytics={analytics} />
+<SearchPage query={query} state={state} analytics={analytics} categories={categories} />

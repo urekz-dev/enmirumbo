@@ -1,20 +1,34 @@
 ---
-// The error next to a field of a public form: in plain Spanish, announced as
-// an alert, and tied to its field by `id` (the field names it in
-// `aria-describedby`). The warning sign is decoration, hidden from screen
-// readers; the error is never shown by colour alone. Nothing without a
-// message.
+// The error next to a field of a public form that is not drawn by a
+// ui/TextField (a group of option cards, the consent checkbox, a note of the
+// photo field): in plain Spanish, in the error text colour after the error
+// icon, which is decoration hidden from screen readers, so the error is never
+// shown by colour alone (base-layout, "A form shows each error with a border,
+// an icon and text, and its answer with errors opens with a summary that takes
+// the focus (v2)"). It is tied to its field by `id`, which the field names in
+// `aria-describedby`. A form with an error summary (the registration, the
+// edit, the rectification and the report) passes `announced={false}`: the
+// summary is the alert. Elsewhere the error is announced itself, as an alert.
+// Nothing without a message.
+import Icon from "./ui/Icon.astro";
+
 interface Props {
   id: string;
   message: string | null | undefined;
+  /** Whether the error is an alert of its own; false under an error summary. */
+  announced?: boolean;
 }
 
-const { id, message } = Astro.props;
+const { id, message, announced = true } = Astro.props;
 ---
 
 {message && (
-  <p id={id} role="alert" class="text-sm font-semibold text-ink">
-    <span aria-hidden="true">⚠ </span>
-    {message}
+  <p
+    id={id}
+    role={announced ? "alert" : undefined}
+    class="flex items-start gap-1.5 text-help font-semibold text-error"
+  >
+    <Icon name="alert" size="sm" class="mt-0.5" />
+    <span class="min-w-0">{message}</span>
   </p>
 )}

@@ -1,0 +1,22 @@
+---
+// The error of a field or a group of the panel's forms, as the redesign draws
+// one (base-layout, "A form shows each error with a border, an icon and
+// text, …"): text in the error colour after the error icon, which is
+// decorative, announced as an alert, and tied to its field by `id`, which
+// the field names in `aria-describedby`. Nothing without a message.
+import Icon from "../ui/Icon.astro";
+
+interface Props {
+  id: string;
+  message: string | null | undefined;
+}
+
+const { id, message } = Astro.props;
+---
+
+{message && (
+  <p id={id} role="alert" class="flex items-center gap-1.5 text-help font-semibold text-error">
+    <Icon name="alert" size="sm" />
+    {message}
+  </p>
+)}

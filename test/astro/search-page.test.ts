@@ -72,6 +72,12 @@ const LOCKSMITH: ListingBusiness = {
   whatsapp: "7719990103",
 };
 
+/** What a results state also carries: the size of the list and the delivery option. */
+const EXTRA = {
+  total: 1,
+  filters: { delivery: { on: false, path: "/hidalgo/tizayuca/buscar?q=plomero&domicilio=si" } },
+} as const;
+
 let container: AstroContainer;
 
 beforeAll(async () => {
@@ -103,7 +109,7 @@ function render(
   const route = "/[state]/[municipality]/buscar";
   return container.renderToString(SearchPage, {
     partial: false,
-    props: { query, state, analytics: pageAnalytics(env, url, route) },
+    props: { query, state, analytics: pageAnalytics(env, url, route), categories: CATEGORIES },
     request: new Request(url),
     locals: { locality } as App.Locals,
   });
@@ -175,11 +181,21 @@ function scripts(html: string): string[] {
 const categoryLinks = (locality: ServedLocality) =>
   CATEGORIES.map(({ name, slug }) => [`/${locality.state.slug}/${locality.slug}/${slug}`, name]);
 
+/** The first crumb of every list, "Inicio". */
+const homeLink = (locality: ServedLocality) => [
+  `/${locality.state.slug}/${locality.slug}`,
+  "Inicio",
+];
+
+/** The help block that follows a list. */
+const HELP_HEADINGS = ["h2 ¿No encuentras lo que buscas?", "h2 ¿Das este servicio?"];
+
 describe("Results page with the same cards as the listing", () => {
   // Scenario: results of a search
   it("its only h1 is the query, and each business is a listing card", async () => {
     const html = await render("plomero", {
       kind: "results",
+      ...EXTRA,
       businesses: [PLUMBER, LOCKSMITH],
       next: null,
     });
@@ -188,6 +204,14 @@ describe("Results page with the same cards as the listing", () => {
       'h1 Resultados para "plomero"',
       "h2 Plomería Los Fontaneros Ficticios",
       "h2 Cerrajería La Llave Inventada",
+      ...HELP_HEADINGS,
+    ]);
+    // The breadcrumb, the count of the whole list and the delivery option.
+    expect(html).toContain('<span aria-current="page">Buscar</span>');
+    expect(html).toMatch(/<p role="status"[^>]*>1 negocio<\/p>/);
+    expect(links(html)).toContainEqual([
+      "/hidalgo/tizayuca/buscar?q=plomero&domicilio=si",
+      "Solo a domicilio",
     ]);
     expect(links(html)).toEqual(
       expect.arrayContaining([
@@ -195,13 +219,18 @@ describe("Results page with the same cards as the listing", () => {
         ["/hidalgo/tizayuca/negocio/cerrajeria-la-llave-inventada-k8dw2p4n6r", LOCKSMITH.name],
       ]),
     );
-    expect(html).toContain(`aria-label="Enviar WhatsApp a ${PLUMBER.name}"`);
+    expect(html).toContain(`aria-label="Escribir por WhatsApp a ${PLUMBER.name}"`);
     expect(texts(html, "span")).toContain("A domicilio");
   });
 
   // Scenario: correcting the search without going back
   it("repeats the search box at the top, with what was typed in its field", async () => {
-    const html = await render("plomero", { kind: "results", businesses: [PLUMBER], next: null });
+    const html = await render("plomero", {
+      kind: "results",
+      ...EXTRA,
+      businesses: [PLUMBER],
+      next: null,
+    });
 
     expect(html).toMatch(/<form action="\/hidalgo\/tizayuca\/buscar" method="get" role="search"/);
     expect(fieldValue(html)).toBe("plomero");
@@ -216,6 +245,7 @@ describe("Results page with the same cards as the listing", () => {
   it("a query that looks like markup is shown as text", async () => {
     const html = await render("<b>plomero</b>", {
       kind: "results",
+      ...EXTRA,
       businesses: [PLUMBER],
       next: null,
     });
@@ -234,16 +264,22 @@ describe('Directory lists show 20 cards per page, with "Ver más" to the next (v
     const next = "/hidalgo/tizayuca/buscar?q=plomero&pagina=2";
     const withNext = await render("plomero", {
       kind: "results",
+      ...EXTRA,
       businesses: [PLUMBER],
       next,
     });
-    const last = await render("plomero", { kind: "results", businesses: [PLUMBER], next: null });
+    const last = await render("plomero", {
+      kind: "results",
+      ...EXTRA,
+      businesses: [PLUMBER],
+      next: null,
+    });
 
     expect(links(withNext)).toContainEqual([next, "Ver más"]);
     // Not the WhatsApp green: a secondary action.
     const more = /<a\b[^>]*>\s*Ver más\s*<\/a>/.exec(withNext)?.[0] ?? "";
-    expect(more).toContain("min-h-11");
-    expect(more).not.toMatch(/\bbg-action\b/);
+    expect(more).toContain("min-h-12");
+    expect(more).not.toMatch(/\bbg-action\b|\bbg-brand\b/);
     expect(links(last).map(([, text]) => text)).not.toContain("Ver más");
   });
 });
@@ -256,14 +292,16 @@ describe("With no results, the page offers the categories as an alternative", ()
       categories: CATEGORIES,
     });
 
-    expect(headings(html)).toEqual(['h1 Resultados para "veterinario espacial"']);
+    expect(headings(html)).toEqual([
+      'h1 Resultados para "veterinario espacial"',
+      'h2 No encontramos negocios para "veterinario espacial".',
+      ...HELP_HEADINGS,
+    ]);
     expect(texts(html, "p")).toEqual(
-      expect.arrayContaining([
-        'No encontramos negocios para "veterinario espacial".',
-        "Prueba con otra palabra o elige una categoría:",
-      ]),
+      expect.arrayContaining(["Prueba con otra palabra o elige una categoría:"]),
     );
-    expect(links(html)).toEqual(categoryLinks(TIZAYUCA));
+    // The tiles of the eight categories lead to their listings.
+    expect(links(html).slice(0, 9)).toEqual([homeLink(TIZAYUCA), ...categoryLinks(TIZAYUCA)]);
   });
 
   // Scenario: a search with no results is not an error
@@ -279,8 +317,8 @@ describe("With no results, the page offers the categories as an alternative", ()
   it("the category buttons collapse from one column to three and have a touch area", async () => {
     const html = await render("x y", { kind: "no-results", categories: CATEGORIES });
 
-    expect(html).toContain('class="grid grid-cols-1 gap-3 min-[22rem]:grid-cols-2 sm:grid-cols-3"');
-    expect(html).toContain("min-h-16");
+    expect(html).toContain("grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4");
+    expect(html).toContain("min-h-22");
   });
 });
 
@@ -294,8 +332,10 @@ describe("Empty query and hostile terms bounded, without error", () => {
       "Escribe qué necesitas y te decimos quién lo hace en Tizayuca.",
     );
     expect(fieldValue(html)).toBe("");
-    expect(links(html)).toEqual(categoryLinks(TIZAYUCA));
+    expect(links(html)).toEqual([homeLink(TIZAYUCA), ...categoryLinks(TIZAYUCA)]);
     expect(html).not.toContain("<article");
+    // No list, so no count and no help block.
+    expect(html).not.toContain('role="status"');
   });
 
   // base-layout, "Every text that names the locality reads it from the
@@ -306,7 +346,7 @@ describe("Empty query and hostile terms bounded, without error", () => {
     expect(texts(html, "p")).toContain(
       "Escribe qué necesitas y te decimos quién lo hace en Pueblo Uno.",
     );
-    expect(links(html)).toEqual(categoryLinks(OTHER));
+    expect(links(html)).toEqual([homeLink(OTHER), ...categoryLinks(OTHER)]);
     expect(html).not.toMatch(/tizayuca|hidalgo/i);
   });
 
@@ -335,7 +375,7 @@ describe("Empty query and hostile terms bounded, without error", () => {
 describe("The results page is not indexable", () => {
   // Scenario: results page metadata
   it.for([
-    ["results", { kind: "results", businesses: [PLUMBER], next: null }],
+    ["results", { kind: "results", ...EXTRA, businesses: [PLUMBER], next: null }],
     ["no results", { kind: "no-results", categories: CATEGORIES }],
     ["empty", { kind: "empty", categories: CATEGORIES }],
     ["over the quota", { kind: "over-quota", categories: CATEGORIES }],
@@ -381,7 +421,7 @@ describe("Two product events and the no-results tag are recorded, only in produc
   });
 
   it.for([
-    ["results", { kind: "results", businesses: [PLUMBER], next: null }],
+    ["results", { kind: "results", ...EXTRA, businesses: [PLUMBER], next: null }],
     ["empty", { kind: "empty", categories: CATEGORIES }],
     ["over the quota", { kind: "over-quota", categories: CATEGORIES }],
   ] as const)("with measurement on, %s: the view carries no tag", async ([, state]) => {
@@ -394,7 +434,12 @@ describe("Two product events and the no-results tag are recorded, only in produc
 
   it("the WhatsApp of a result is measured with the business's own category", async () => {
     measured();
-    const html = await render("plomero", { kind: "results", businesses: [PLUMBER], next: null });
+    const html = await render("plomero", {
+      kind: "results",
+      ...EXTRA,
+      businesses: [PLUMBER],
+      next: null,
+    });
 
     expect(html).toContain('data-umami-event="whatsapp-listing"');
     expect(html).toContain('data-umami-event-category="servicios-del-hogar"');
@@ -428,6 +473,67 @@ describe("The search endpoint has a per-IP quota (v2)", () => {
     );
     expect(html).not.toContain("<article");
     expect(fieldValue(html)).toBe("plomero");
-    expect(links(html)).toEqual(categoryLinks(TIZAYUCA));
+    expect(links(html)).toEqual([homeLink(TIZAYUCA), ...categoryLinks(TIZAYUCA)]);
+  });
+});
+
+describe("A list can keep only the businesses that deliver, with `domicilio=si` (v2): the results page", () => {
+  const filters = (on: boolean) => ({
+    delivery: {
+      on,
+      path: on
+        ? "/hidalgo/tizayuca/buscar?q=tacos"
+        : "/hidalgo/tizayuca/buscar?q=tacos&domicilio=si",
+    },
+  });
+
+  // Scenario: the search
+  it("the option is a link that carries aria-current=true while it is on, and leads to the list without it", async () => {
+    const off = await render("tacos", {
+      kind: "results",
+      businesses: [PLUMBER],
+      next: null,
+      total: 1,
+      filters: filters(false),
+    });
+    const on = await render("tacos", {
+      kind: "results",
+      businesses: [PLUMBER],
+      next: null,
+      total: 1,
+      filters: filters(true),
+    });
+    const option = (html: string) => links(html).find(([, text]) => text === "Solo a domicilio");
+
+    expect(option(off)?.[0]).toBe("/hidalgo/tizayuca/buscar?q=tacos&domicilio=si");
+    expect(off).not.toContain('aria-current="true"');
+    expect(option(on)?.[0]).toBe("/hidalgo/tizayuca/buscar?q=tacos");
+    expect(on).toContain('aria-current="true"');
+    // The heading does not change with the filter.
+    expect(headings(on)[0]).toBe('h1 Resultados para "tacos"');
+  });
+
+  // Scenario: nothing delivers
+  it("when the filter leaves nothing: the empty state, its text and Quitar filtros, which keeps the query", async () => {
+    const html = await render("tacos", {
+      kind: "no-delivery",
+      filters: filters(true),
+      clearPath: "/hidalgo/tizayuca/buscar?q=tacos",
+    });
+
+    expect(headings(html)[0]).toBe('h1 Resultados para "tacos"');
+    expect(headings(html)).toContain("h2 No hay negocios con estos filtros");
+    expect(texts(html, "p")).toContain("Quita el filtro de domicilio para verlos todos.");
+    expect(links(html)).toContainEqual(["/hidalgo/tizayuca/buscar?q=tacos", "Quitar filtros"]);
+    expect(html).toContain('<p role="status"');
+    expect(html).toContain(">0 negocios</p>");
+    expect(html).not.toContain("<article");
+    // The measurement tag is the search's with no results at all, not this.
+    measured();
+    expect(
+      scripts(
+        await render("tacos", { kind: "no-delivery", filters: filters(true), clearPath: "/" }),
+      ),
+    ).toHaveLength(1);
   });
 });

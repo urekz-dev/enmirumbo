@@ -2,7 +2,7 @@
 import { actions } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import { can } from "../../../../core/access/queries.ts";
-import { panelHome } from "../../../../core/access/home.ts";
+import { panelHeader } from "../../../../core/access/home.ts";
 import { assignedRoles, panelRoles, panelUser } from "../../../../core/access/manage.ts";
 import { userId, userPath } from "../../../../core/access/paths.ts";
 import { localities } from "../../../../core/db/schema/index.ts";
@@ -10,6 +10,7 @@ import { panelLocalities } from "../../../../core/review/localities.ts";
 import { withDb } from "../../../../core/db/client.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import TeamSettings from "../../../../components/admin/TeamSettings.astro";
 import UserScreen from "../../../../components/admin/UserScreen.astro";
 import { forbiddenResponse } from "../../../../lib/access/admin-gate.ts";
 import { notFound, seeOther } from "../../../../lib/locality.ts";
@@ -44,7 +45,7 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
       db,
       (await db.select({ code: localities.code }).from(localities)).map((l) => l.code),
     ),
-    home: await panelHome(db, admin.email, env.ENVIRONMENT),
+    header: await panelHeader(db, admin.email, env.ENVIRONMENT),
   };
 });
 if (view.kind === "forbidden") return forbiddenResponse();
@@ -55,8 +56,12 @@ const form = await managementForm(Astro.request);
 ---
 
 <BaseLayout title="Usuario del panel">
-  <div class="flex flex-col gap-6">
-    <PanelNavigation links={view.home?.links ?? []} />
+  <PanelNavigation
+    slot="panel-navigation"
+    links={view.header?.links ?? []}
+    pendingCount={view.header?.pendingCount}
+  />
+  <TeamSettings links={view.header?.links ?? []}>
     <UserScreen
       user={view.user}
       roles={view.roles}
@@ -75,5 +80,5 @@ const form = await managementForm(Astro.request);
         locality: typedManagementText(form, "locality"),
       }}
     />
-  </div>
+  </TeamSettings>
 </BaseLayout>

@@ -1,58 +1,279 @@
 @import "tailwindcss";
 
 /*
- * Design tokens of enmirumbo (Tailwind 4, CSS-first configuration): the
- * prototype's palette and typography, one to one, under English names
- * (docs/specs/base-layout.md, "Palette and typography as reusable tokens with
- * WhatsApp green as the primary action"). Screens use them by name
- * (bg-background, text-ink, bg-action, ...), never loose values.
+ * Design tokens of enmirumbo (Tailwind 4, CSS-first configuration): the warm
+ * palette, the typography, the text sizes, the corners and the content width
+ * of the redesign, under English names. Screens use them by name
+ * (bg-background, text-ink, bg-brand, rounded-card, max-w-content, ...),
+ * never loose values.
  *
  * Tailwind's default palette is removed, so a colour that is not a token does
  * not exist: `text-gray-600` generates no CSS, and
  * test/scripts/design-tokens.test.ts fails on it.
  *
- * A one-way palette: neutrals for everything, green only for the action. Every
- * text and background pair reaches AA contrast (WCAG 2.1, at least 4.5:1); the
- * ratios are noted next to each token and checked by the same test.
+ * Wine (`brand`) is the primary action colour; WhatsApp green (`action`) is
+ * kept for the buttons that open WhatsApp. Every text and background pair the
+ * screens use reaches AA contrast (WCAG 2.1, at least 4.5:1) and every control
+ * outline reaches 3:1; the ratios are noted next to each token and checked by
+ * the same test.
+ *
+ * The spacing scale is Tailwind's (steps of 4px, so min-h-11 is 44px): it is
+ * never redefined here.
  */
+
+/*
+ * Fonts, self-hosted (no external origin, so the content security policy is
+ * unchanged): variable WOFF2 files of the latin subset only, which covers
+ * Spanish (á, é, í, ó, ú, ü, ñ, ¿, ¡). Vite copies each file under /_astro/
+ * with a hashed name. The files come from the exact versions of
+ * @fontsource-variable/inter and @fontsource-variable/bricolage-grotesque in
+ * package.json (SIL Open Font License 1.1); only these two files are
+ * referenced, so no other subset reaches the build. `swap` shows the text in
+ * the fallback stack at once and swaps when the file arrives.
+ */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Metric-adjusted fallbacks (ADR 0022): while a font file loads (`swap`),
+ * the text shows in a local Arial-metric face scaled to the width of the
+ * real font, so the swap moves almost nothing (no layout shift). They load
+ * no file: `local()` names a font already on the device.
+ *
+ * Numbers computed once from the variable woff2 files above (fontkitten for
+ * the tables) against Arial 2.x (Arial Bold for titles), with the average
+ * advance of the lowercase letters and the space, weighted by English letter
+ * frequency, in em:
+ *   Inter (weight 400): 0.4805; Arial: 0.4471 -> size-adjust 107.47%.
+ *     hhea ascent 1984/2048, descent 494/2048, line gap 0 -> divided by the
+ *     size adjust: ascent 90.14%, descent 22.44%.
+ *   Bricolage Grotesque (weight 800, the font's default instance): 0.5040;
+ *     Arial Bold: 0.4841 -> size-adjust 104.11%. hhea ascent 930/1000,
+ *     descent 270/1000, line gap 0 -> ascent 89.33%, descent 25.93%.
+ * Liberation Sans and Arimo have Arial's metrics, for Linux and Android.
+ */
+@font-face {
+  font-family: "Inter Fallback";
+  font-style: normal;
+  font-weight: 100 900;
+  src: local("Arial"), local("Helvetica Neue"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 107.47%;
+  ascent-override: 90.14%;
+  descent-override: 22.44%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Bricolage Fallback";
+  font-style: normal;
+  font-weight: 200 800;
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
+  size-adjust: 104.11%;
+  ascent-override: 89.33%;
+  descent-override: 25.93%;
+  line-gap-override: 0%;
+}
+
 @theme {
   --color-*: initial;
 
-  /* Typography: the system font stack. No font is downloaded, so it costs no
-     bytes and no layout shift (PRD §6.2: under two seconds on 4G), and the
-     content security policy needs no font origin. */
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* --- Typography ------------------------------------------------------- */
+  /* Titles: Bricolage Grotesque, weights 600, 700 and 800 (`font-display`). */
+  --font-display: "Bricolage Grotesque", "Bricolage Fallback", "Arial Black", system-ui, sans-serif;
+  /* Text: Inter, weights 400 to 700 (`font-sans`, the body's font). */
+  --font-sans: Inter, "Inter Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  /* --- Neutrals --------------------------------------------------------- */
-  /* Page background. */
-  --color-background: #ffffff;
-  /* Raised surfaces: the footer, cards. */
-  --color-surface: #f4f4f5;
-  /* Decorative borders and separators (cards, header, footer, navigation
-     pills). About 1.1:1 against background and surface, on purpose: it never
-     outlines a control and never carries text. */
-  --color-line: #e4e4e7;
-  /* Outline of form CONTROLS (input, select, textarea, checkbox, radio) and
-     of the secondary action button. WCAG 2.1, 1.4.11 (non-text contrast) asks
-     for at least 3:1 against the background: 4.83:1 on background, 4.40:1 on
-     surface. */
-  --color-control: #71717a;
-  /* Main text. 17.9:1 on background, 16.3:1 on surface, 9.0:1 on action. */
-  --color-ink: #171717;
-  /* Secondary text. 7.7:1 on background, 7.0:1 on surface. */
-  --color-ink-muted: #52525b;
+  /* Text sizes of the redesign, in rem so they follow the reader's font
+     size, each with its line height. Tailwind's default scale (text-sm,
+     text-xl, ...) stays available until every screen moves to these. */
+  /* Home h1, weight 800: 40px to 64px. */
+  --text-hero: clamp(2.5rem, 6vw, 4rem);
+  --text-hero--line-height: 1.02;
+  --text-hero--letter-spacing: -0.03em;
+  /* Screen h1, weight 800: 30px to 44px. */
+  --text-screen: clamp(1.875rem, 4vw, 2.75rem);
+  --text-screen--line-height: 1.1;
+  /* Section h2, weight 700: 32px. */
+  --text-section: 2rem;
+  --text-section--line-height: 1.15;
+  /* h2 or h3 inside a card, weight 700: 22px. */
+  --text-subsection: 1.375rem;
+  --text-subsection--line-height: 1.2;
+  /* The title of a listing card, weight 700: 20px. */
+  --text-card: 1.25rem;
+  --text-card--line-height: 1.25;
+  /* Lead text: 17px. */
+  --text-large: 1.0625rem;
+  --text-large--line-height: 1.5;
+  /* Body text: 16px. */
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  /* Field labels, weight 600: 15px. */
+  --text-label: 0.9375rem;
+  --text-label--line-height: 1.45;
+  /* Help and secondary data: 14px. */
+  --text-help: 0.875rem;
+  --text-help--line-height: 1.45;
+  /* Badges only, never running text: 13px. */
+  --text-mini: 0.8125rem;
+  --text-mini--line-height: 1.3;
 
-  /* --- Action green ----------------------------------------------------- */
-  /* THE PRIMARY ACTION COLOUR of the site: WhatsApp green (PRD §5). It is
-     reserved for the main action, contacting or acting; no other token of
-     this palette competes with it. Two tokens, to reach AA:
+  /* --- Corners ---------------------------------------------------------- */
+  /* Pills (buttons, chips, badges) use Tailwind's `rounded-full`. */
+  --radius-field: 10px; /* inputs, selects, textareas */
+  --radius-control: 14px; /* card-like options, notices */
+  --radius-card: 16px; /* listing cards */
+  --radius-block: 20px; /* large sections and forms */
 
-     - `action` (#25d366, WhatsApp's brand green): ONLY surfaces and accents
-       (button backgrounds with `ink` text, seals, details). NEVER as a text
-       colour on a light background: it reaches only 1.9:1.
-     - `action-strong`: the accessible dark variant, for green text and links
-       and for green buttons with white text. 5.4:1 on background, 4.9:1 on
-       surface; background (white) on it: 5.4:1. */
+  /* --- Width ------------------------------------------------------------ */
+  /* The widest the content gets (`max-w-content`). */
+  --container-content: 1120px;
+
+  /* --- Neutrals (warm) -------------------------------------------------- */
+  /* The background of every screen. */
+  --color-background: #fffbf5;
+  /* Support surfaces (sand): neutral badges, the footer of a card. */
+  --color-surface: #f6ede4;
+  /* Hover of secondary buttons, prefixes, table headers. */
+  --color-cream: #fff3e3;
+  /* Fields, cards and tiles over the background. */
+  --color-white: #ffffff;
+  /* Decorative borders and separators (cards, header, navigation pills).
+     About 1.3:1 against the background, on purpose: it never outlines a
+     control and never carries text. */
+  --color-line: #ebddd0;
+  /* Outline of form CONTROLS (input, select, textarea, checkbox, radio,
+     filters) and of the secondary button. WCAG 2.1, 1.4.11 (non-text
+     contrast) asks for at least 3:1 against what surrounds it. The
+     redesign's #cdb9a9 reaches only 1.6:1 on surface, so this is the same hue (26.7°)
+     and saturation (26%) in HSL with the lightness lowered from 73% to the
+     first value that passes everywhere: 3.39:1 on background, 3.02:1 on
+     surface, 3.50:1 on white, 3.20:1 on cream. */
+  --color-control: #a68265;
+  /* Main text, the chosen filter, the footer's background. 15.8:1 on
+     background, 14.0:1 on surface, 14.8:1 on cream, 16.2:1 on white. */
+  --color-ink: #2b1d1a;
+  /* Help and secondary data. 6.6:1 on background, 5.9:1 on surface, 6.2:1
+     on cream, 6.8:1 on white. */
+  --color-ink-muted: #6b5651;
+  /* Text on the footer (ink): 14.0:1. */
+  --color-footer-ink: #f6ede4;
+  /* Secondary text on the footer (ink): 10.1:1. */
+  --color-footer-muted: #d9c9bd;
+
+  /* --- Brand ------------------------------------------------------------ */
+  /* THE PRIMARY ACTION COLOUR of the site: wine. The main button of each
+     screen (one per screen), links and highlighted text. As text: 6.4:1 on
+     background, 5.7:1 on surface, 6.1:1 on cream, 6.6:1 on white; white on
+     it: 6.6:1. */
+  --color-brand: #a13a34;
+  /* Hover of the brand, and icons over the light category backgrounds. As
+     text: 9.0:1 on background, 8.0:1 on surface; white on it: 9.2:1. */
+  --color-brand-strong: #7e2c27;
+
+  /* --- Accents: backgrounds and details, NEVER small text --------------- */
+  --color-coral: #d24d55;
+  --color-terracotta: #d96242;
+  /* Time alerts, the border of notices. */
+  --color-orange: #f8a205;
+  /* Highlighted blocks, the route of the logo on dark. Ink on it: 8.5:1. */
+  --color-peach: #f9ab47;
+  /* The home, highlights, the pin of the logo. Ink on it: 10.2:1. */
+  --color-yellow: #ffc404;
+  /* Hover of yellow. Ink on it: 11.2:1. */
+  --color-yellow-hover: #ffd23f;
+
+  /* --- WhatsApp green: ONLY the buttons that open WhatsApp -------------- */
+  /* `action` keeps its name so the screens built before the redesign keep
+     working; they move to `brand` screen by screen, and from then on green
+     means WhatsApp alone. Three tokens:
+
+     - `action` (#25d366, WhatsApp's brand green): the background of a
+       WhatsApp button, with `whatsapp-ink` (7.5:1) or `ink` (8.2:1) text.
+       NEVER a text colour on a light background: it reaches only 1.9:1.
+     - `whatsapp-hover`: its hover. whatsapp-ink on it: 5.7:1.
+     - `whatsapp-ink`: the text and icon of a WhatsApp button. */
   --color-action: #25d366;
+  --color-whatsapp-hover: #1fb85a;
+  --color-whatsapp-ink: #0b2e1a;
+  /* The accessible dark green, for the few green texts left and green
+     buttons with white text. 5.3:1 on background, 4.7:1 on surface, 4.9:1
+     on cream, 5.4:1 on white; white on it: 5.4:1. */
   --color-action-strong: #0f7a41;
+
+  /* --- Errors and warnings ---------------------------------------------- */
+  /* The border and icon of a field with an error (an error is never colour
+     alone: border, icon and text). 6.3:1 on background, 6.5:1 on white. */
+  --color-error: #b3261e;
+  /* The text of an error. 9.0:1 on background, 8.2:1 on error-surface. */
+  --color-error-ink: #8a1c15;
+  /* The background of an error summary or notice. Ink on it: 14.3:1. */
+  --color-error-surface: #fdedeb;
+  /* The soft border of an error notice: decorative, never alone. */
+  --color-error-line: #e7a6a1;
+  /* "En revisión", the verified seal, cautions. Ink on it: 14.4:1. */
+  --color-warning-surface: #fff1c2;
+
+  /* --- Category backgrounds: icons and cards without a photo ------------ */
+  /* Named by the slug of each category (drizzle/0007_categories_trades.sql).
+     Ink on them: 13.5:1, 12.5:1, 11.5:1 and 12.0:1 (yellow, peach, pink and
+     salmon); brand-strong icons on them: at least 6.5:1. */
+  --color-category-restaurantes-y-fondas: #ffe9a8;
+  --color-category-servicios-del-hogar: #fdddb8;
+  --color-category-belleza: #f7d0d3;
+  --color-category-salud: #f9d6cc;
+  --color-category-abarrotes-y-comercio: #ffe9a8;
+  --color-category-talleres: #fdddb8;
+  --color-category-clubes-y-escuelas-deportivas: #f7d0d3;
+  --color-category-otro: #f9d6cc;
+}
+
+/*
+ * Base rules of the redesign. Titles (h1 to h3) use the title font; a
+ * component's own utilities still win, since utilities come after this layer.
+ * Every link, button, summary and focusable element shows a visible wine
+ * focus ring when focused from the keyboard (WCAG 2.1, 2.4.7); components
+ * that draw their own ring keep it.
+ */
+@layer base {
+  /* A page with the card's sticky contact bar (ContactBar.astro, below 900px)
+     keeps a focused element from landing behind it: the bar is about 77px
+     tall. CSS only. */
+  @media (width < 900px) {
+    html:has([data-testid="contact-bar"]) {
+      scroll-padding-bottom: 6rem;
+    }
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
 }

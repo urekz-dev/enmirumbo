@@ -1,32 +1,67 @@
 ---
-import { queuePath } from "../../core/review/paths.ts";
-import type { PanelLink } from "../../core/access/home.ts";
+// The sections of the panel (docs/specs/admin-review.md, "The panel header
+// names the sections a user may open, with the count of what waits (v2)"):
+// "Por revisar" with what waits, "Negocios", "Colonias", "Bitácora" and
+// "Equipo y ajustes", each only for who may open it (the sections the page
+// passes, src/core/access/home.ts), and "Salir", the same-host Cloudflare
+// Access logout. Every entry is a link at least 44px tall. The section being
+// shown is `aria-current="page"`, read from the address (`panelSections`).
+//
+// The sections are one data list, so grouping them changes the list, not the
+// markup. `pendingCount` is what the page already read with `panelHeader`
+// (src/core/access/home.ts), the queue's own queries; the navigation never
+// reads the database for it. It shows as the number, with "pendiente(s)" for
+// screen readers, and not at all at zero.
+//
+// Pages put it in the panel's header (src/components/SiteHeader.astro, slot
+// `panel-navigation` of src/layouts/BaseLayout.astro). Below 600px the
+// entries stay in one row that scrolls inside the navigation's own box, so
+// the page never scrolls sideways; from 600px they wrap. No client
+// JavaScript.
+import { panelSections, type PanelLink } from "../../core/access/home.ts";
+import Badge from "../ui/Badge.astro";
+
 interface Props {
   links: readonly PanelLink[];
+  /** The number of rows the queue shows the user, when the page read it. */
+  pendingCount?: number | undefined;
+  /** The section to mark when the address does not say it. */
+  section?: "queue" | "businesses" | undefined;
 }
+
+const { links, pendingCount, section: marked } = Astro.props;
+const sections = panelSections(links, Astro.url.pathname, pendingCount ?? 0, marked);
+
+const ENTRY =
+  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-label font-semibold no-underline";
 ---
 
-<nav aria-label="Secciones del panel" class="flex flex-wrap gap-x-5 gap-y-2">
-  <a
-    href={queuePath()}
-    class="inline-flex min-h-11 items-center px-2 font-semibold text-action-strong underline underline-offset-4"
-  >
-    Inicio del panel
-  </a>
-  {Astro.props.links
-    .filter((link) => link.href !== queuePath())
-    .map((link) => (
-      <a
-        href={link.href}
-        class="inline-flex min-h-11 items-center px-2 font-semibold text-action-strong underline underline-offset-4"
-      >
-        {link.text}
-      </a>
+<nav aria-label="Secciones del panel" class="max-w-full min-w-0">
+  <ul class="m-0 flex list-none items-center gap-1 overflow-auto p-1 min-[600px]:flex-wrap">
+    {sections.map((section) => (
+      <li class="shrink-0">
+        <a
+          href={section.href}
+          aria-current={section.current ? "page" : undefined}
+          class={`${ENTRY} text-ink hover:bg-cream aria-[current=page]:bg-ink aria-[current=page]:text-background`}
+        >
+          {section.text}
+          {section.count !== undefined && (
+            <Badge variant="count">
+              {section.count}
+              <span class="sr-only">{section.count === 1 ? " pendiente" : " pendientes"}</span>
+            </Badge>
+          )}
+        </a>
+      </li>
     ))}
-  <a
-    href="/cdn-cgi/access/logout"
-    class="inline-flex min-h-11 items-center px-2 font-semibold text-action-strong underline underline-offset-4"
-  >
-    Salir
-  </a>
+    <li class="shrink-0">
+      <a
+        href="/cdn-cgi/access/logout"
+        class={`${ENTRY} text-ink-muted hover:bg-cream hover:text-ink`}
+      >
+        Salir
+      </a>
+    </li>
+  </ul>
 </nav>

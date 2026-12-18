@@ -92,7 +92,7 @@ test("corrects a published card directly and offers its data copy in WhatsApp", 
   await expect(page.getByText(DELAY)).toBeVisible();
   await page.reload();
   await page.getByRole("link", { name: "Volver al detalle" }).click();
-  const copy = page.getByRole("link", { name: "Mandar copia de sus datos por WhatsApp" });
+  const copy = page.getByRole("link", { name: "Mandarle copia de sus datos por WhatsApp" });
   const href = (await copy.getAttribute("href"))!;
   const url = new URL(href);
   expect(url.pathname).toBe("/527719994900");
@@ -191,7 +191,7 @@ test("an edit-only user reaches a card editor from the panel home", async ({ pag
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Panel de enmirumbo");
     await page.getByRole("link", { name: "Todos los negocios", exact: true }).click();
     await page
-      .getByRole("link", { name: "Ver detalle: Ficha Rectificable 0 de Mentira", exact: true })
+      .getByRole("link", { name: "Ver detalle de Ficha Rectificable 0 de Mentira", exact: true })
       .click();
     await page.getByRole("link", { name: "Editar ficha", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/registros/${ids[0]}/editar$`));

@@ -3,15 +3,19 @@
 // legitimately create super admins concurrently in the shared test database.
 import { eq, like, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { panelHome } from "../../src/core/access/home.ts";
+import { panelHeader, panelHome, panelSections } from "../../src/core/access/home.ts";
 import {
   assignRole,
   assignedRoles,
+  CHOOSE_ROLE,
   createPanelUser,
   LAST_SUPER_ADMIN,
   panelRole,
   panelUser,
+  parseRoleChoice,
   removeRoleAssignment,
+  roleChoices,
+  roleChoiceValue,
   rolePermissionKeys,
   saveRole,
   setUserActive,
@@ -27,7 +31,7 @@ import {
   users,
 } from "../../src/core/db/schema/index.ts";
 import { managedRole, managedUser, managementRoute } from "../../src/lib/panel-management.ts";
-import { cleanup, createFixture, db, type Fixture } from "./fixtures.ts";
+import { cleanup, createFixture, db, type Fixture, insertBusiness } from "./fixtures.ts";
 
 const STATE = "70";
 const DOMAIN = "@management.enmirumbo.test";
@@ -82,20 +86,28 @@ beforeAll(async () => {
   });
 });
 afterAll(clean);
+/** A user with no assignment yet, written directly: the assignment tests give it its roles. */
 async function newUser(part: string): Promise<string> {
-  const outcome = await db((tx) =>
-    createPanelUser(tx, MANAGER, { email: `${part}${DOMAIN}`, name: `Prueba ${part}` }),
+  const [row] = await db((tx) =>
+    tx
+      .insert(users)
+      .values({ email: `${part}${DOMAIN}`, name: `Prueba ${part}` })
+      .returning({ id: users.id }),
   );
-  if (outcome.kind !== "done") throw new Error("test user not created");
-  return String(outcome.id);
+  if (!row) throw new Error("test user not created");
+  return row.id;
+}
+async function userByEmail(email: string) {
+  return db((tx) => tx.select().from(users).where(eq(users.email, email)));
 }
 
 describe("Panel users and roles from the panel (v2)", () => {
-  it("creates a lowercase unique email with a name and no assignments", async () => {
+  it("creates a lowercase unique email with a name and its role, in one step", async () => {
     const result = await db((tx) =>
       createPanelUser(tx, MANAGER, {
         email: `  Mixed${DOMAIN.toUpperCase()}  `,
         name: " Persona de prueba ",
+        role: roleChoiceValue(localityRole, f.localityA),
       }),
     );
     expect(result.kind).toBe("done");
@@ -105,18 +117,94 @@ describe("Panel users and roles from the panel (v2)", () => {
       name: "Persona de prueba",
       active: true,
     });
-    expect(await db((tx) => panelHome(tx, `mixed${DOMAIN}`))).toBeNull();
-    expect(
-      await db((tx) => createPanelUser(tx, MANAGER, { email: `MIXED${DOMAIN}`, name: "Otra" })),
-    ).toMatchObject({ kind: "invalid", errors: { email: expect.any(String) } });
+    expect(await db((tx) => assignedRoles(tx, String(result.id)))).toEqual([
+      expect.objectContaining({ roleId: localityRole, localityCode: f.localityA }),
+    ]);
+    expect(await db((tx) => can(tx, `mixed${DOMAIN}`, "users.manage", f.localityA))).toBe(true);
+    expect(await db((tx) => can(tx, `mixed${DOMAIN}`, "users.manage", f.localityB))).toBe(false);
+    const again = await db((tx) =>
+      createPanelUser(tx, MANAGER, {
+        email: `MIXED${DOMAIN}`,
+        name: "Otra",
+        role: roleChoiceValue(globalRole, null),
+      }),
+    );
+    expect(again).toMatchObject({ kind: "invalid", errors: { email: expect.any(String) } });
+    // The refused duplicate added no assignment to the existing user.
+    expect(await db((tx) => assignedRoles(tx, String(result.id)))).toHaveLength(1);
   });
-  it("validates email and name on the server", async () => {
+  it("a global role is given without a municipality", async () => {
+    const result = await db((tx) =>
+      createPanelUser(tx, MANAGER, {
+        email: `global-new${DOMAIN}`,
+        name: "Global",
+        role: roleChoiceValue(globalRole, null),
+      }),
+    );
+    if (result.kind !== "done") throw new Error("user not created");
+    expect(await db((tx) => assignedRoles(tx, String(result.id)))).toEqual([
+      expect.objectContaining({ roleId: globalRole, localityCode: null }),
+    ]);
+  });
+  it("refuses a missing, unknown or misplaced role and then creates neither the user nor the assignment", async () => {
+    for (const [index, role] of [
+      "",
+      "Elige un rol",
+      "2147483646",
+      roleChoiceValue(localityRole, null),
+      roleChoiceValue(globalRole, f.localityA),
+      roleChoiceValue(localityRole, "99999"),
+      `${localityRole}:${f.localityA}:extra`,
+    ].entries()) {
+      const email = `norole${index}${DOMAIN}`;
+      expect(
+        await db((tx) => createPanelUser(tx, MANAGER, { email, name: "Sin rol", role })),
+        role,
+      ).toEqual({ kind: "invalid", errors: { role: CHOOSE_ROLE } });
+      expect(await userByEmail(email), role).toEqual([]);
+    }
+  });
+  it("validates email, name and role on the server, all at once", async () => {
     expect(
-      await db((tx) => createPanelUser(tx, MANAGER, { email: "invalid", name: " " })),
+      await db((tx) => createPanelUser(tx, MANAGER, { email: "invalid", name: " ", role: "" })),
     ).toMatchObject({
       kind: "invalid",
-      errors: { email: expect.any(String), name: expect.any(String) },
+      errors: { email: expect.any(String), name: expect.any(String), role: CHOOSE_ROLE },
     });
+    expect(
+      await db((tx) =>
+        createPanelUser(tx, MANAGER, {
+          email: "invalid",
+          name: "Nombre",
+          role: roleChoiceValue(globalRole, null),
+        }),
+      ),
+    ).toEqual({ kind: "invalid", errors: { email: expect.any(String) } });
+  });
+  it("offers each global role once and each locality role once for each municipality of the catalogue", async () => {
+    const choices = await db((tx) => roleChoices(tx));
+    const global = choices.filter((choice) => choice.value === String(globalRole));
+    expect(global).toEqual([{ value: String(globalRole), text: "Gestión global" }]);
+    const local = choices.filter((choice) => choice.value.startsWith(`${localityRole}:`));
+    expect(local).toEqual(
+      expect.arrayContaining([
+        {
+          value: `${localityRole}:${f.localityA}`,
+          text: expect.stringMatching(/^Gestión municipal · /),
+        },
+        {
+          value: `${localityRole}:${f.localityB}`,
+          text: expect.stringMatching(/^Gestión municipal · /),
+        },
+      ]),
+    );
+    expect(new Set(local.map((choice) => choice.value)).size).toBe(local.length);
+    expect(parseRoleChoice(`${localityRole}:${f.localityA}`)).toEqual({
+      roleId: localityRole,
+      localityCode: f.localityA,
+    });
+    expect(parseRoleChoice("")).toBeNull();
+    expect(parseRoleChoice("0")).toBeNull();
   });
   it("deactivates and reactivates a user, preserving assignments", async () => {
     const id = await newUser("active");
@@ -243,7 +331,12 @@ describe("Panel users and roles from the panel (v2)", () => {
     const email = `municipal-manager${DOMAIN}`;
     const assignment = (await db((tx) => assignedRoles(tx, id)))[0]!;
     for (const run of [
-      (tx: Db) => createPanelUser(tx, email, { email: `denied${DOMAIN}`, name: "No" }),
+      (tx: Db) =>
+        createPanelUser(tx, email, {
+          email: `denied${DOMAIN}`,
+          name: "No",
+          role: roleChoiceValue(globalRole, null),
+        }),
       (tx: Db) => setUserActive(tx, email, managerId, false),
       (tx: Db) => assignRole(tx, email, id, globalRole, null),
       (tx: Db) => removeRoleAssignment(tx, email, id, assignment.id),
@@ -283,6 +376,8 @@ describe("Panel users and roles from the panel (v2)", () => {
       ],
     });
     expect(await db((tx) => panelHome(tx, `unknown${DOMAIN}`))).toBeNull();
+    await newUser("unassigned");
+    expect(await db((tx) => panelHome(tx, `unassigned${DOMAIN}`))).toBeNull();
     const id = await newUser("home");
     const [role] = await db((tx) =>
       tx
@@ -300,6 +395,49 @@ describe("Panel users and roles from the panel (v2)", () => {
     });
     await db((tx) => setUserActive(tx, MANAGER, id, false));
     expect(await db((tx) => panelHome(tx, `home${DOMAIN}`))).toBeNull();
+  });
+  it("the header counts the rows of the queue the user sees, by the queue's own scope", async () => {
+    expect(await db((tx) => panelHeader(tx, MANAGER))).toEqual({
+      links: [
+        { href: "/admin/usuarios", text: "Usuarios" },
+        { href: "/admin/roles", text: "Roles" },
+      ],
+      pendingCount: 0,
+    });
+    expect(await db((tx) => panelHeader(tx, `unknown${DOMAIN}`))).toBeNull();
+    const id = await newUser("reviewer");
+    const [role] = await db((tx) =>
+      tx
+        .insert(roles)
+        .values({ key: "managementtest_review", name: "Solo revisar", scope: "locality" })
+        .returning(),
+    );
+    await db((tx) =>
+      tx.insert(rolePermissions).values({ roleId: role!.id, permissionKey: "businesses.review" }),
+    );
+    await db((tx) => assignRole(tx, MANAGER, id, role!.id, f.localityA));
+    await insertBusiness(f, { name: "Negocio de Mentiras Uno" });
+    await insertBusiness(f, { name: "Negocio de Mentiras Dos" });
+    await insertBusiness(f, {
+      name: "Negocio de Mentiras Tres",
+      localityCode: f.localityB,
+      zoneId: f.zoneB,
+    });
+    const header = await db((tx) => panelHeader(tx, `reviewer${DOMAIN}`));
+    expect(header?.pendingCount).toBe(2);
+    expect(header && panelSections(header.links, "/admin", header.pendingCount)).toEqual([
+      { href: "/admin", text: "Por revisar", count: 2, current: true },
+      { href: "/admin/negocios", text: "Negocios", current: false },
+    ]);
+    // The detail of a card in review passes its section: "Por revisar".
+    const marks = (path: string, section?: "queue" | "businesses") =>
+      header &&
+      panelSections(header.links, path, 0, section).flatMap((entry) =>
+        entry.current ? [entry.text] : [],
+      );
+    expect(marks("/admin/registros/x")).toEqual(["Negocios"]);
+    expect(marks("/admin/registros/x", "queue")).toEqual(["Por revisar"]);
+    expect(marks("/admin/registros/x", "businesses")).toEqual(["Negocios"]);
   });
   it("user and role changes do not write the card-only audit log", async () => {
     expect(

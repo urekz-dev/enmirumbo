@@ -3,7 +3,8 @@
 // (docs/specs/public-directory.md; ADR 0007): the listing of a category
 // (`/servicios-del-hogar`, with `?colonia=<zone>` to filter it), the page of
 // a trade (`/plomeria`) and the page of a trade in a zone
-// (`/plomeria-haciendas-de-tizayuca`), 20 cards a page (`?pagina=<n>`). The
+// (`/plomeria-haciendas-de-tizayuca`), 20 cards a page (`?pagina=<n>`), each
+// able to keep only the businesses that deliver (`?domicilio=si`). The
 // middleware has already resolved the active locality, or answered 404. The
 // site's own pages (`negocio`, `buscar`, `registro`…) are static routes,
 // which Astro prefers to this one; their segments are reserved, so no
@@ -12,41 +13,46 @@
 // src/core/business/listing-page.ts decides everything, through the cached
 // HYPERDRIVE like every public read: a segment that is no category, trade
 // or trade and zone pair, a `pagina` that is not a later page, and a page
-// past the last answer the site's 404. A trade page without published cards
-// answers 200 with its empty state, `noindex` and no canonical, and nothing
-// links to it. The empty states of a category and of a trade, with or
-// without a zone, invite to register ("Registra tu negocio gratis"); a
-// category filtered by a zone only leads back to all the zones.
+// past the last answer the site's 404; a `domicilio` that is not exactly `si`
+// is no filter. A trade page without published cards answers 200 with its
+// empty state, `noindex` and no canonical, and nothing links to it. The page
+// is drawn by src/components/ResultsTemplate.astro, the one template of the
+// lists.
 //
-// No client JavaScript: the zone navigation and "Ver más" are links.
+// No client JavaScript: the zone navigation, the delivery option and "Ver más"
+// are links.
 import { env, waitUntil } from "cloudflare:workers";
 import BusinessList from "../../../components/BusinessList.astro";
 import MoreLink from "../../../components/MoreLink.astro";
-import ZoneNav from "../../../components/ZoneNav.astro";
+import ResultsTemplate from "../../../components/ResultsTemplate.astro";
+import Button from "../../../components/ui/Button.astro";
+import EmptyState from "../../../components/ui/EmptyState.astro";
 import { listingPage, PAGE_PARAM, ZONE_PARAM } from "../../../core/business/listing-page.ts";
+import { catalogueCategories } from "../../../core/catalogue/categories.ts";
 import { withDb } from "../../../core/db/client.ts";
 import { parsePage } from "../../../core/pagination.ts";
 import { registrationPath } from "../../../core/registration/paths.ts";
+import { homeDeliveryOn } from "../../../core/search/path.ts";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import { pageAnalytics } from "../../../lib/analytics.ts";
-import { PRIMARY_BUTTON } from "../../../lib/buttons.ts";
 import { notFound, requireLocality } from "../../../lib/locality.ts";
 
 const locality = requireLocality(Astro.locals);
 const page = parsePage(Astro.url.searchParams.get(PAGE_PARAM));
 if (page === null) return notFound();
-const listing = await withDb(env, "HYPERDRIVE", { waitUntil }, (db) =>
-  listingPage(db, locality, Astro.params.segment ?? "", {
+const read = await withDb(env, "HYPERDRIVE", { waitUntil }, async (db) => {
+  const found = await listingPage(db, locality, Astro.params.segment ?? "", {
     page,
     zone: Astro.url.searchParams.get(ZONE_PARAM),
-  }),
-);
-if (listing === null) return notFound();
+    homeDelivery: homeDeliveryOn(Astro.url.searchParams),
+  });
+  return found === null ? null : { found, categories: await catalogueCategories(db) };
+});
+if (read === null) return notFound();
+const { found: listing, categories } = read;
 
 const analytics = pageAnalytics(env, Astro.url, Astro.routePattern);
 const empty = listing.empty;
-const backLink =
-  "inline-flex min-h-11 items-center text-base font-semibold text-action-strong underline underline-offset-4";
 ---
 
 <BaseLayout
@@ -54,39 +60,61 @@ const backLink =
   description={listing.description}
   canonicalPath={listing.canonicalPath ?? undefined}
   noindex={!listing.indexable}
+  width="content"
 >
-  <section class="flex flex-col gap-6 py-4">
-    <h1 class="text-2xl font-bold tracking-tight break-words sm:text-3xl">{listing.heading}</h1>
-
-    {listing.zoneNav && <ZoneNav nav={listing.zoneNav} />}
-
+  <ResultsTemplate
+    breadcrumb={listing.breadcrumb}
+    heading={listing.heading}
+    icon={{ category: listing.categorySlug }}
+    total={listing.total}
+    filters={listing.filters}
+    zoneNav={listing.zoneNav}
+    categories={categories}
+    currentCategory={listing.kind === "category" ? listing.categorySlug : null}
+  >
     {empty && (
-      <div class="flex flex-col items-start gap-4 rounded-xl border border-line bg-surface p-6">
-        <p class="text-ink-muted">
-          {empty.kind === "category" && "Todavía no hay negocios publicados en esta categoría."}
-          {empty.kind === "category-zone" &&
-            "No encontramos negocios de esta categoría en esa colonia."}
-          {empty.kind === "trade" &&
-            `Todavía no hay negocios publicados de esto en ${locality.name}.`}
-          {empty.kind === "trade-zone" &&
-            "Todavía no hay negocios publicados de esto en esta colonia."}
-        </p>
-        {empty.kind !== "category-zone" && (
-          <a href={registrationPath(locality)} class={`${PRIMARY_BUTTON} px-6 py-3 text-base`}>
-            Registra tu negocio gratis
-          </a>
+      <EmptyState
+        icon="search"
+        level={2}
+        title={
+          empty.kind === "category"
+            ? "Todavía no hay negocios publicados en esta categoría."
+            : empty.kind === "category-zone"
+              ? "No encontramos negocios de esta categoría en esa colonia."
+              : empty.kind === "trade"
+                ? `Todavía no hay negocios publicados de esto en ${locality.name}.`
+                : empty.kind === "trade-zone"
+                  ? "Todavía no hay negocios publicados de esto en esta colonia."
+                  : "No hay negocios con estos filtros"
+        }
+        text={
+          empty.kind === "filters"
+            ? "Prueba con otra colonia o quita el filtro de domicilio."
+            : undefined
+        }
+      >
+        {(empty.kind === "category" || empty.kind === "trade" || empty.kind === "trade-zone") && (
+          <Button href={registrationPath(locality)}>Registra tu negocio gratis</Button>
+        )}
+        {empty.kind === "filters" && (
+          <Button href={empty.clearPath} variant="secondary">
+            Quitar filtros
+          </Button>
         )}
         {(empty.kind === "category-zone" || empty.kind === "trade-zone") &&
           empty.allZonesPath !== null && (
-            <a href={empty.allZonesPath} class={backLink}>
+            <a
+              href={empty.allZonesPath}
+              class="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4"
+            >
               Ver todas las colonias
             </a>
           )}
-      </div>
+      </EmptyState>
     )}
 
     <BusinessList businesses={listing.businesses} locality={locality} analytics={analytics} />
 
     <MoreLink href={listing.nextPath} />
-  </section>
+  </ResultsTemplate>
 </BaseLayout>

@@ -15,6 +15,7 @@
 import type { PendingEditPhotoChange } from "../db/schema/index.ts";
 import type { RegistrationCatalogue } from "../registration/catalogue.ts";
 import {
+  dataCount,
   EMPTY_REGISTRATION_DRAFT,
   type ErrorField,
   errorMessage,
@@ -22,10 +23,10 @@ import {
   type NewRegistration,
   type RegistrationDraft,
   type RegistrationValidation,
+  TURNSTILE_REFUSED_TITLE,
   validateBusinessFields,
 } from "../registration/submission.ts";
 import { OTHER_ZONE } from "../registration/zone.ts";
-import { TURNSTILE_FAILED_MESSAGE } from "../turnstile/keys.ts";
 
 /** The heading of the edit page, its only `h1`, and its title. */
 export const EDIT_HEADING = "Edita tu ficha";
@@ -49,18 +50,37 @@ export const EDIT_PRIVACY_NOTE =
 export const PENDING_EDIT_WARNING =
   "Ojo: ya tienes cambios esperando revisión. Si mandas otros, estos reemplazan a los anteriores.";
 
-/** The confirmation, its only `h1`, whatever the submission was (saved or caught by the trap). */
-export const EDIT_THANK_YOU_MESSAGE =
-  "¡Gracias! Ya recibimos tus cambios. Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.";
+/**
+ * The confirmation, whatever the submission was (saved or caught by the
+ * trap): its only `h1` and the text below it (business-registration, "The
+ * edit page shows the card's photo, and its form keeps the registration's
+ * fields in four blocks (v2)").
+ */
+export const EDIT_THANK_YOU_HEADING = "¡Gracias! Ya recibimos tus cambios";
+export const EDIT_THANK_YOU_TEXT =
+  "Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.";
+
+/** The heading of the error summary of the edit form. */
+export function editSummaryHeading(count: number): string {
+  return `Revisa ${dataCount(count)} para enviar tus cambios`;
+}
+
+/** The link to the card above the `h1` of the edit page. */
+export const EDIT_SEE_CARD = "Ver mi ficha";
+
+/** What the photo block of the edit says of a card without a photo. */
+export const EDIT_NO_PHOTO_TITLE = "Ahora no tiene foto";
+export const EDIT_NO_PHOTO_TEXT = "En el directorio se muestran sus iniciales.";
 
 /** The static title of the confirmation, which names nothing of the card. */
 export const EDIT_THANKS_TITLE = "Gracias por tus cambios";
 
 /** Why the edit form comes back, above it: the edit's own literals. */
 export const EDIT_GENERAL_ERROR_MESSAGES: Readonly<Record<GeneralError, string>> = {
-  turnstile: TURNSTILE_FAILED_MESSAGE,
+  turnstile: TURNSTILE_REFUSED_TITLE,
   quota: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
   server: "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",
+  "body-too-large": errorMessage("photo", "too-large"),
 };
 
 /**

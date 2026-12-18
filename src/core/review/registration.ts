@@ -38,7 +38,10 @@ export interface RegistrationDetail extends ShowsZone {
   localityName: string;
   timeZone: string;
   name: string;
+  /** Its category: the trades its approval offers, and the background of its initials. */
+  categoryId: number;
   categoryName: string;
+  categorySlug: string;
   /** As stored: ten digits, or what an older write left. */
   whatsapp: string;
   /** The free text of "Otra" while no catalogue zone was chosen; null otherwise. */
@@ -88,7 +91,9 @@ export async function registrationDetail(db: Db, id: string): Promise<Registrati
       localityName: municipalities.name,
       timeZone: localities.timeZone,
       name: businesses.name,
+      categoryId: businesses.categoryId,
       categoryName: categories.name,
+      categorySlug: categories.slug,
       whatsapp: businesses.whatsapp,
       zoneSlug: zones.slug,
       zoneName: zones.name,

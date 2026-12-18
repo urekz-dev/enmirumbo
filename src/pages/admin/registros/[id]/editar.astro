@@ -13,6 +13,8 @@ import { rectifiedPath, registrationPath } from "../../../../core/review/paths.t
 import { registrationDetail } from "../../../../core/review/registration.ts";
 import { RECTIFICATION_HEADING } from "../../../../core/review/texts.ts";
 import { panelScope } from "../../../../core/review/scope.ts";
+import PanelNavigation from "../../../../components/admin/PanelNavigation.astro";
+import { panelHeader } from "../../../../core/access/home.ts";
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import { forbiddenResponse } from "../../../../lib/access/admin-gate.ts";
 import { notFound, seeOther } from "../../../../lib/locality.ts";
@@ -41,7 +43,13 @@ const result = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) =
   const form = await rectificationForm(db, locality, id, detail.status === "published");
   return form === null
     ? ({ kind: "not-found" } as const)
-    : ({ kind: "form", form, detail, locality } as const);
+    : ({
+        kind: "form",
+        form,
+        detail,
+        locality,
+        header: await panelHeader(db, admin.email, env.ENVIRONMENT),
+      } as const);
 });
 if (result.kind === "forbidden") return forbiddenResponse();
 if (result.kind !== "form") return notFound();
@@ -53,6 +61,11 @@ const draft =
 ---
 
 <BaseLayout title={RECTIFICATION_HEADING}>
+  <PanelNavigation
+    slot="panel-navigation"
+    links={result.header?.links ?? []}
+    pendingCount={result.header?.pendingCount}
+  />
   <RectificationForm
     action={actions.admin.rectify.queryString}
     catalogue={result.form.catalogue}

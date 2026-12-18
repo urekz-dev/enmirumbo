@@ -18,10 +18,12 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import EditPage from "../../src/components/EditPage.astro";
+import type { EditedCard } from "../../src/core/edit/card.ts";
 import type { ServedLocality } from "../../src/core/locality/served.ts";
 import type { RegistrationCatalogue } from "../../src/core/registration/catalogue.ts";
 import {
   EMPTY_REGISTRATION_DRAFT,
+  PHOTO_POLICY,
   type GeneralError,
   type RegistrationDraft,
   type RegistrationErrors,
@@ -107,7 +109,16 @@ interface State {
   turnstile?: { siteKey: string | null } | null;
   waiting?: boolean;
   keptPhoto?: boolean;
+  card?: EditedCard;
 }
+
+/** The published card the link opens: "Plomería Güicho", without a photo. */
+const CARD: EditedCard = {
+  href: "/hidalgo/tizayuca/negocio/plomeria-guicho-b5q68b2e72",
+  name: "Plomería Güicho",
+  categorySlug: "servicios-del-hogar",
+  photoKey: null,
+};
 
 /** The edit page in one of its states. */
 function render({
@@ -117,6 +128,7 @@ function render({
   turnstile = null,
   waiting = false,
   keptPhoto = false,
+  card = CARD,
 }: State = {}): Promise<string> {
   return container.renderToString(EditPage, {
     partial: false,
@@ -129,6 +141,7 @@ function render({
       turnstile,
       waiting,
       keptPhoto,
+      card,
     },
     request: new Request(`https://enmirumbo.com${PATH}`),
     locals: { locality: TIZAYUCA } as App.Locals,
@@ -197,6 +210,36 @@ function alerts(html: string): string[] {
   );
 }
 
+/**
+ * The element that takes the focus (base-layout, "A form shows each error
+ * with a border, an icon and text, and its answer with errors opens with a
+ * summary that takes the focus (v2)"): its title, its text, and its links.
+ */
+function focused(html: string): { title: string; text: string; links: string[][] } | null {
+  const notice = /<div\b([^>]*role="alert"[^>]*)>([\s\S]*?<\/div>)\s*<\/div>/.exec(mainOf(html));
+  if (!notice) return null;
+  const [, tag = "", inner = ""] = notice;
+  expect(attribute(tag, "tabindex")).toBe("-1");
+  expect(has(tag, "autofocus")).toBe(true);
+  const paragraphs = [...inner.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, p = ""]) =>
+    readable(p),
+  );
+  return {
+    title: paragraphs[0] ?? "",
+    text: paragraphs[1] ?? "",
+    links: [...inner.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map(
+      ([, href = "", text = ""]) => [href, readable(text)],
+    ),
+  };
+}
+
+/** The error under each field, by its id, in the order of the screen. */
+function fieldErrors(html: string): string[] {
+  return [...formOf(html).matchAll(/<p\b[^>]*id="[^"]*-error"[^>]*>([\s\S]*?)<\/p>/g)].map(
+    ([, inner = ""]) => readable(inner),
+  );
+}
+
 const WARNING =
   "Ojo: ya tienes cambios esperando revisión. Si mandas otros, estos reemplazan a los anteriores.";
 
@@ -220,20 +263,30 @@ describe("The management link opens the card in edit mode with the same prefille
 
   it("the registration's fields, labels and limits, without the consent, posted to its own page", async () => {
     const html = await render();
+    // In the four blocks of the edit (business-registration, "The edit page
+    // shows the card's photo, and its form keeps the registration's fields in
+    // four blocks (v2)"), the category as option cards.
+    expect(
+      [...formOf(html).matchAll(/<legend\b[^>]*>([\s\S]*?)<\/legend>/g)].map(([, t = ""]) =>
+        readable(t),
+      ),
+    ).toEqual(["Lo básico", "¿A qué se dedica?", "Dónde está", "Detalles", "Foto"]);
     expect(labels(html)).toEqual([
       "¿Cómo se llama tu negocio?",
-      "¿A qué se dedica?",
+      "Restaurantes y fondas",
+      "Servicios del hogar",
+      "Belleza",
       "Tu WhatsApp (10 dígitos)",
+      "Teléfono fijo (opcional)",
       "Código postal",
       "¿En qué colonia estás?",
       "Si tu colonia no aparece, escribe cómo se llama",
-      "¿Qué ofreces? (opcional)",
-      "¿Haces entregas o vas a domicilio? (opcional)",
-      "Teléfono fijo (opcional)",
       "Dirección o referencias (opcional)",
+      "¿Qué ofreces? (opcional)",
       "Horario (opcional)",
       "Link de tu Facebook (opcional)",
-      "Foto de tu negocio (opcional)",
+      "¿Haces entregas o vas a domicilio? (opcional)",
+      `Foto de tu negocio (opcional)${PHOTO_POLICY}`,
       "Dejar mi ficha sin foto",
     ]);
     const names = controls(formOf(html))
@@ -243,16 +296,18 @@ describe("The management link opens the card in edit mode with the same prefille
       "website",
       "name",
       "category",
+      "category",
+      "category",
       "whatsapp",
+      "landline",
       "postalCode",
       "zone",
       "zoneOther",
-      "whatYouOffer",
-      "homeDelivery",
-      "landline",
       "address",
+      "whatYouOffer",
       "openingHours",
       "facebookUrl",
+      "homeDelivery",
       "photo",
       "removePhoto",
     ]);
@@ -280,7 +335,8 @@ describe("The management link opens the card in edit mode with the same prefille
     expect(has(control(html, "homeDelivery"), "checked")).toBe(true);
     expect(has(control(html, "removePhoto"), "checked")).toBe(false);
     const form = formOf(html);
-    expect(/<option value="servicios-del-hogar"[^>]*selected/.test(form)).toBe(true);
+    expect(/<input type="radio"[^>]*value="servicios-del-hogar"[^>]*checked/.test(form)).toBe(true);
+    expect(form.match(/<input type="radio"[^>]*checked/g)).toHaveLength(1);
     expect(
       readable(
         /<textarea[^>]*name="whatYouOffer"[^>]*>([\s\S]*?)<\/textarea>/.exec(form)?.[1] ?? "",
@@ -297,6 +353,7 @@ describe("The management link opens the card in edit mode with the same prefille
     expect(form).toContain('<optgroup label="C.P. 43815" data-postal-code="43815">');
     expect(form).toContain('<option value="colonia-el-carmen">El Carmen (Colonia)</option>');
     expect(alerts(html)).toEqual([]);
+    expect(focused(html)).toBeNull();
   });
 
   // Scenario: the edit does not ask for consent again
@@ -313,7 +370,10 @@ describe("The management link opens the card in edit mode with the same prefille
     const links = [...form.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
     expect(
       links.map(([, tag = "", text = ""]) => [attribute(tag, "href"), readable(text)]),
-    ).toEqual([["/aviso-de-privacidad", "Lee el aviso de privacidad completo"]]);
+    ).toEqual([
+      ["/aviso-de-privacidad", "Lee el aviso de privacidad completo"],
+      [CARD.href, "Cancelar"],
+    ]);
     // In the same tab.
     expect(links[0]?.[1]).not.toContain("target=");
     expect(links[0]?.[1]).toContain("min-h-11");
@@ -331,7 +391,21 @@ describe("The management link opens the card in edit mode with the same prefille
       const type = attribute(tag, "type");
       if (type === "hidden" || type === "checkbox" || attribute(tag, "name") === "website")
         continue;
-      expect(attribute(tag, "class") ?? "", tag).toMatch(/\bpy-3\b|\bmin-h-11\b/);
+      // A category's radio is hidden: its whole option card is the target.
+      if (type === "radio") {
+        expect(formOf(html)).toMatch(
+          /<label class="[^"]*\bmin-h-15\b[^"]*">\s*<input type="radio"/,
+        );
+        continue;
+      }
+      // The WhatsApp field fills the box that carries its "+52" prefix.
+      if (attribute(tag, "name") === "whatsapp") {
+        expect(formOf(html)).toMatch(
+          /<div class="flex min-h-13[^"]*">\s*<span id="registration-whatsapp-prefix"/,
+        );
+        continue;
+      }
+      expect(attribute(tag, "class") ?? "", tag).toMatch(/\bpy-3\b|\bmin-h-1[1-9]\b/);
     }
     const classes = [...html.matchAll(/\bclass="([^"]*)"/g)].map(([, value = ""]) => value);
     expect(classes.flatMap(collapseProblems)).toEqual([]);
@@ -355,9 +429,6 @@ describe("Sending changes when others are already waiting replaces the previous 
     const form = formOf(html);
     const note = /<p\b[^>]*id="registration-photo-kept"[^>]*>([\s\S]*?)<\/p>/.exec(form);
     expect(readable(note?.[1] ?? "")).toBe(KEPT);
-    expect(attribute(control(html, "photo"), "aria-describedby")).toBe(
-      "registration-photo-help registration-photo-kept",
-    );
     // By the field: after it, before "Dejar mi ficha sin foto".
     expect(form.indexOf(KEPT)).toBeGreaterThan(form.indexOf('name="photo"'));
     expect(form.indexOf(KEPT)).toBeLessThan(form.indexOf('name="removePhoto"'));
@@ -394,36 +465,56 @@ describe("The edit goes through the same validations as the registration and can
       draft: { ...CARD_DRAFT, whatsapp: "7719990160", photo: true },
       errors: { whatsapp: "taken", openingHours: "length" },
     });
-    expect(alerts(html)).toEqual([
+    expect(focused(html)).toEqual({
+      title: "Revisa 2 datos para enviar tus cambios",
+      text: "",
+      links: [
+        ["#registration-whatsapp", "Ese número ya está en otra ficha del directorio."],
+        ["#registration-openingHours", "Deja esto en 100 caracteres o menos"],
+      ],
+    });
+    expect(fieldErrors(html)).toEqual([
       "Ese número ya está en otra ficha del directorio.",
       "Deja esto en 100 caracteres o menos",
-      "Tu foto no se quedó guardada: vuelve a elegirla antes de enviar.",
     ]);
-    expect(has(control(html, "whatsapp"), "autofocus")).toBe(true);
+    expect(readable(formOf(html))).toContain(
+      "Tu foto no se quedó guardada: vuelve a elegirla antes de enviar.",
+    );
+    expect(attribute(control(html, "whatsapp"), "aria-invalid")).toBe("true");
+    expect(html.match(/\sautofocus/g)).toHaveLength(1);
     expect(attribute(control(html, "whatsapp"), "value")).toBe("7719990160");
   });
 
   it("a photo Images could not process gets the edit's own message; the other photo messages are the registration's", async () => {
-    expect(alerts(await render({ errors: { photo: "failed" } }))).toEqual([
+    // Images could not process it: an error of no field, in the notice.
+    expect(focused(await render({ errors: { photo: "failed" } }))?.title).toBe(
       "No pudimos procesar tu foto. Intenta con otra o envía tus cambios sin cambiar la foto.",
-    ]);
-    expect(alerts(await render({ errors: { photo: "too-large" } }))).toEqual([
+    );
+    expect(fieldErrors(await render({ errors: { photo: "failed" } }))).toEqual([]);
+    expect(fieldErrors(await render({ errors: { photo: "too-large" } }))).toEqual([
       "Esa foto pesa más de 5 MB. Sube una más ligera.",
     ]);
   });
 
   it("over the quota, after a failure or refused by Turnstile, the edit's messages above the form", async () => {
-    expect(alerts(await render({ general: "quota" }))).toEqual([
-      "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
-    ]);
-    expect(alerts(await render({ general: "server" }))).toEqual([
+    expect(focused(await render({ general: "quota" }))).toEqual({
+      title: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
+      text: "",
+      links: [],
+    });
+    expect(focused(await render({ general: "server" }))?.title).toBe(
       "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",
-    ]);
-    expect(
-      alerts(
-        await render({ general: "turnstile", turnstile: { siteKey: "1x00000000000000000000AA" } }),
-      )[0],
-    ).toBe("No pudimos comprobar que eres una persona. Vuelve a intentarlo.");
+    );
+    const refused = await render({
+      general: "turnstile",
+      turnstile: { siteKey: "1x00000000000000000000AA" },
+    });
+    expect(focused(refused)).toEqual({
+      title: "No pudimos comprobar que eres una persona",
+      text: "Tus datos siguen aquí. Vuelve a tocar «Enviar cambios» y, si sigue fallando, recarga la página.",
+      links: [],
+    });
+    expect(refused).not.toContain('aria-invalid="true"');
   });
 });
 
@@ -562,9 +653,10 @@ describe("Sending the edit does not touch the public card: it creates a pending 
     const main = mainOf(html);
     expect(
       [...main.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map(([, t = ""]) => readable(t)),
-    ).toEqual([
-      "¡Gracias! Ya recibimos tus cambios. Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.",
-    ]);
+    ).toEqual(["¡Gracias! Ya recibimos tus cambios"]);
+    expect(readable(main)).toContain(
+      "Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.",
+    );
     const links = [...main.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)];
     expect(links.map(([, href, text = ""]) => [href, readable(text)])).toEqual([
       ["/hidalgo/tizayuca", "Volver al inicio"],

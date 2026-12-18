@@ -1,47 +1,52 @@
 ---
 // The search box (docs/specs/public-directory.md, "Search box on the home
-// page that works without client-side JavaScript", amended in the visual
-// review batch 2): a GET form to the results page of the locality, resolved
-// by the server, so it works without JavaScript. The results page repeats it
-// at the top with what the resident typed, to correct it without going back;
-// the home page (D1) shows it empty. It adds no heading of its own: the label
-// is a visible `label`. On a phone the field and the button are stacked, each
-// at full width; from `sm` up they share a row. The button is a secondary
-// action, never the WhatsApp green, which is kept for contacting. No client
-// JavaScript.
+// page that works without client-side JavaScript" and "The home of a locality
+// opens with its search, then its categories, its sports and the call to
+// register (v2)"): a GET form to the results page of the locality, resolved by
+// the server, so it works without JavaScript. The home shows it empty in its
+// hero (`size="hero"`), the filter box of every list and the 404 show it too,
+// and the results page repeats it with what the resident typed, to correct it
+// without going back. It adds no heading of its own: the label is the visible
+// "Busca lo que necesitas" of ui/SearchField, with its search icon in a
+// rounded field, and "Buscar" is the wine button of ui/Button. On a phone the
+// field and the button are stacked, the field at full width and the hero's
+// button compact under it (still 60px tall); from `sm` up they share a row. No client JavaScript.
 import type { LocalityRef } from "../core/locality/paths.ts";
 import { QUERY_PARAM, searchPath } from "../core/search/path.ts";
-import { SECONDARY_BUTTON } from "../lib/buttons.ts";
+import Button from "./ui/Button.astro";
+import SearchField from "./ui/SearchField.astro";
 
 interface Props {
   locality: LocalityRef;
   /** What the field starts with: what the resident typed, on the results page. */
   value?: string | undefined;
+  /** The id of the field; a page with two boxes gives each its own. */
+  id?: string | undefined;
+  /** `hero` is the larger box of the home. */
+  size?: "default" | "hero";
+  class?: string | undefined;
 }
 
-const { locality, value = "" } = Astro.props;
+const { locality, value = "", id = "search-query", size = "default", class: extra } = Astro.props;
+const hero = size === "hero";
 ---
 
 <form
   action={searchPath(locality)}
   method="get"
   role="search"
-  class="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-2"
+  class:list={["flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-2", extra]}
 >
-  <div class="flex min-w-0 flex-1 flex-col gap-1">
-    <label for="search-query" class="text-sm font-semibold text-ink">
-      Busca lo que necesitas
-    </label>
-    <input
-      type="search"
-      id="search-query"
-      name={QUERY_PARAM}
-      value={value}
-      placeholder="ej. plomero, tacos, futbol infantil"
-      class="min-h-11 w-full rounded-lg border border-control bg-background px-4 text-base text-ink placeholder:text-ink-muted focus:ring-2 focus:ring-action-strong focus:outline-none"
-    />
-  </div>
-  <button type="submit" class={`${SECONDARY_BUTTON} w-full px-5 sm:w-auto`}>
+  <SearchField
+    id={id}
+    name={QUERY_PARAM}
+    label="Busca lo que necesitas"
+    value={value}
+    placeholder="ej. plomero, tacos, futbol infantil"
+    size={size}
+    class="min-w-0 flex-1"
+  />
+  <Button class={hero ? "min-h-15 self-start px-7 text-large sm:self-auto" : undefined}>
     Buscar
-  </button>
+  </Button>
 </form>

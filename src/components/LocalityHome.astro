@@ -1,97 +1,156 @@
 ---
 // The home of a locality, inside the global layout (docs/specs/
-// public-directory.md, "The home page shows the 8 categories as large
-// buttons", "Highlighted "Deporte en Tizayuca" block on the home page",
-// "Search box on the home page that works without client-side JavaScript",
-// "The home of a locality lives under it and names it from the record (v2)"
-// and "Heading levels never skip (v2)"; docs/specs/base-layout.md, "Home of
-// the site inside the layout, with the entry to registration"). The page
+// public-directory.md, "The home of a locality opens with its search, then
+// its categories, its sports and the call to register (v2)" and "The home of
+// a locality lives under it and names it from the record (v2)"; docs/specs/
+// base-layout.md, "Heading levels never skip (v2)"). The page
 // (src/pages/[state]/[municipality]/index.astro) reads the categories; this
 // renders them, so the home is tested with the Container API.
 //
-// - One h1, "¿Qué necesitas en {municipio}?", and one h2 per section:
-//   "Busca por categoría", "Deporte en {municipio}" and "¿Tienes un negocio
-//   en {municipio}?", with the same heading style. Every text that names the locality reads it from its
-//   record.
-// - The search box comes first, empty, and submits to the results page of
-//   the locality; it adds no heading of its own.
-// - The 8 categories are the large buttons of CategoryGrid, the same ones the
-//   results page offers.
-// - The sports block highlights the category "Clubes y escuelas deportivas"
-//   (SPORTS_CATEGORY_SLUG): its entry leads to the same listing as that
-//   category's button. It is a secondary action, never the WhatsApp green,
-//   which is kept for the main action.
-// - Its last section is the entry to registration: "¿Tienes un negocio en
-//   {municipio}?" and "Registra tu negocio gratis", the primary action, to
-//   the registration page of the locality.
-// - The title and the description are the site's in the locality (the
-//   layout's), and the canonical is the home's own path.
-// No client JavaScript.
+// In this order:
+// - The hero, on a yellow band the full width of the page: the one `h1`
+//   "¿Qué necesitas en {municipio}?", its phrase, the search box (the home's
+//   only wine button) and "Por ejemplo:" with three searches as links. From
+//   960px a decorative route (a point, a dotted line and a pin labelled "aquí
+//   cerquita") sits beside it, hidden from screen readers.
+// - "Busca por categoría": the 8 categories of CategoryGrid.
+// - "Deporte en {municipio}": a peach block with the sports icon at 88px, its
+//   phrase and the secondary button "Ver clubes y escuelas", which leads to
+//   the listing of SPORTS_CATEGORY_SLUG, the same one its tile leads to.
+// - The call to register, on a wine band: "¿Tienes un negocio en
+//   {municipio}?", its text and the yellow button "Registra tu negocio
+//   gratis", to the registration page of the locality.
+// Every text that names the locality reads it from its record. The title and
+// the description are the site's in the locality (the layout's), and the
+// canonical is the home's own path. No client JavaScript.
 import { SPORTS_CATEGORY_SLUG } from "../core/catalogue/categories.ts";
-import { categoryEmoji } from "../core/catalogue/category-emoji.ts";
 import type { CatalogueEntry } from "../core/catalogue/root-urls.ts";
 import { localityPath } from "../core/locality/paths.ts";
 import { registrationPath } from "../core/registration/paths.ts";
+import { searchPath } from "../core/search/path.ts";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../lib/buttons.ts";
 import { requireLocality } from "../lib/locality.ts";
 import CategoryGrid from "./CategoryGrid.astro";
 import SearchBox from "./SearchBox.astro";
+import Button from "./ui/Button.astro";
+import CategoryIcon from "./ui/CategoryIcon.astro";
+import Icon from "./ui/Icon.astro";
+import FilterChip from "./ui/FilterChip.astro";
 
 interface Props {
   /** The categories, in catalogue order (catalogueCategories). */
   categories: readonly CatalogueEntry[];
 }
 
+/** The searches the hero suggests. */
+const EXAMPLES = ["plomero", "tacos", "futbol infantil"] as const;
+
 const { categories } = Astro.props;
 const locality = requireLocality(Astro.locals);
-/** The heading of every section: the sports block sits at the categories' level. */
-const sectionHeading = "text-xl font-bold tracking-tight break-words";
+/** The container of every section: the design's 1120px with 24px at the sides. */
+const container = "mx-auto w-full max-w-content px-4 sm:px-6";
+const sectionHeading = "font-display text-section font-bold break-words";
 ---
 
-<BaseLayout canonicalPath={localityPath(locality)}>
-  <div class="flex flex-col gap-10 py-6">
-    <section class="flex flex-col gap-3 text-center">
-      <h1 class="text-3xl font-bold tracking-tight break-words sm:text-4xl">
-        {`¿Qué necesitas en ${locality.name}?`}
-      </h1>
-      <p class="text-lg text-ink-muted">
-        Encuentra negocios y servicios de aquí cerquita y contáctalos directo por WhatsApp.
-      </p>
-    </section>
-
-    <SearchBox locality={locality} />
-
-    <section class="flex flex-col gap-4">
-      <h2 class={sectionHeading}>Busca por categoría</h2>
-      <CategoryGrid locality={locality} categories={categories} />
-    </section>
-
-    <section class="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
-      {/* The emoji is the heading's sibling, so the heading reads exactly
-          "Deporte en {municipio}". */}
-      <div class="flex items-center gap-2">
-        <span aria-hidden="true" class="text-xl leading-none">
-          {categoryEmoji(SPORTS_CATEGORY_SLUG)}
-        </span>
-        <h2 class={`${sectionHeading} min-w-0`}>{`Deporte en ${locality.name}`}</h2>
-      </div>
-      <p class="text-ink-muted">
-        Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan.
-      </p>
-      <a
-        href={localityPath(locality, SPORTS_CATEGORY_SLUG)}
-        class={`${SECONDARY_BUTTON} w-fit px-6 py-3 text-base`}
+<BaseLayout canonicalPath={localityPath(locality)} width="bleed">
+  <section class="relative overflow-hidden bg-yellow">
+    <div class={`${container} relative py-12 sm:py-16 lg:py-18`}>
+      <svg
+        class="absolute top-10 right-6 hidden h-80 w-110 min-[960px]:block"
+        viewBox="0 0 440 320"
+        fill="none"
+        aria-hidden="true"
+        focusable="false"
       >
-        Ver clubes y escuelas deportivas
-      </a>
-    </section>
+        <path
+          d="M40 270C120 270 130 200 205 195S330 225 345 170S335 132 370 122"
+          class="stroke-brand"
+          stroke-width="5"
+          stroke-linecap="round"
+          stroke-dasharray="0.1 15"
+        ></path>
+        <circle cx="40" cy="270" r="14" class="fill-brand"></circle>
+        <circle cx="40" cy="270" r="6" class="fill-yellow"></circle>
+        <path
+          d="M370 112s-27-25-27-47a27 27 0 0 1 54 0c0 22-27 47-27 47z"
+          class="fill-brand"
+        ></path>
+        <circle cx="370" cy="65" r="10" class="fill-yellow"></circle>
+        <rect x="176" y="42" width="152" height="46" rx="23" class="fill-background"></rect>
+        <text
+          x="252"
+          y="71"
+          text-anchor="middle"
+          font-size="17"
+          font-weight="700"
+          class="fill-ink font-sans"
+        >
+          aquí cerquita
+        </text>
+      </svg>
+      <div class="relative flex max-w-160 flex-col gap-5">
+        <h1 class="font-display text-hero font-extrabold break-words text-ink">
+          {`¿Qué necesitas en ${locality.name}?`}
+        </h1>
+        <p class="max-w-140 text-large text-ink sm:text-xl">
+          Encuentra negocios y servicios de aquí cerquita y contáctalos directo por WhatsApp.
+        </p>
+        <SearchBox locality={locality} size="hero" class="mt-2" />
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-label font-semibold text-ink">Por ejemplo:</span>
+          {EXAMPLES.map((example) => (
+            <FilterChip href={searchPath(locality, example)} tone="onYellow">
+              {example}
+            </FilterChip>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
 
-    <section class="flex flex-col items-center gap-3 border-t border-line pt-8 text-center">
-      <h2 class={sectionHeading}>{`¿Tienes un negocio en ${locality.name}?`}</h2>
-      <a href={registrationPath(locality)} class={`${PRIMARY_BUTTON} px-6 py-3 text-base`}>
+  <section class={`${container} flex flex-col gap-6 pt-12 sm:pt-16`}>
+    <h2 class={sectionHeading}>Busca por categoría</h2>
+    <CategoryGrid locality={locality} categories={categories} />
+  </section>
+
+  <section class={`${container} pt-10`}>
+    <div class="flex flex-wrap items-center gap-6 rounded-3xl bg-category-servicios-del-hogar p-6 sm:p-8">
+      <CategoryIcon slug={SPORTS_CATEGORY_SLUG} size="lg" />
+      <div class="flex min-w-0 flex-1 basis-72 flex-col gap-2">
+        <h2 class="font-display text-subsection font-bold break-words sm:text-section">
+          {`Deporte en ${locality.name}`}
+        </h2>
+        <p class="text-large text-ink">
+          Escuelas, clubes y entrenadores para que los niños (y los grandes) se muevan.
+        </p>
+      </div>
+      <Button
+        href={localityPath(locality, SPORTS_CATEGORY_SLUG)}
+        variant="secondary"
+        class="max-sm:w-full"
+      >
+        Ver clubes y escuelas
+        <Icon name="next" size="sm" />
+      </Button>
+    </div>
+  </section>
+
+  <section class="mt-16 bg-brand text-white">
+    <div
+      class={`${container} flex flex-wrap items-center justify-between gap-x-12 gap-y-6 py-12 sm:py-14`}
+    >
+      <div class="flex max-w-xl flex-1 basis-96 flex-col gap-2.5">
+        <h2 class="font-display text-screen font-extrabold break-words text-white">
+          {`¿Tienes un negocio en ${locality.name}?`}
+        </h2>
+        <p class="text-large text-white">
+          Regístralo gratis en un par de minutos, sin cuenta ni contraseña. Te escribimos por
+          WhatsApp para confirmar y lo publicamos.
+        </p>
+      </div>
+      <Button href={registrationPath(locality)} variant="yellow" class="min-h-14 px-7 text-large">
         Registra tu negocio gratis
-      </a>
-    </section>
-  </div>
+      </Button>
+    </div>
+  </section>
 </BaseLayout>
