@@ -23,12 +23,12 @@
 import { ActionError } from "astro:actions";
 import type { ServedLocality } from "../core/locality/served.ts";
 import {
+  encodeErrors,
   ERROR_CODES,
   type ErrorField,
   type GeneralError,
   type RegistrationErrors,
 } from "../core/registration/submission.ts";
-import type { SubmitRegistrationOutcome } from "../core/registration/submit.ts";
 
 /** The route of the registration form, the only page whose submissions the action takes. */
 export const REGISTRATION_ROUTE = "/[state]/[municipality]/registro";
@@ -65,12 +65,7 @@ const FIELD_ERROR_CODES: ReadonlySet<ActionError["code"]> = new Set([
   "BAD_GATEWAY",
 ]);
 
-/** The field errors as the message of an ActionError: `name:required whatsapp:invalid`. */
-export function encodeErrors(errors: RegistrationErrors): string {
-  return Object.entries(errors)
-    .map(([field, code]) => `${field}:${code}`)
-    .join(" ");
-}
+export { encodeErrors };
 
 /** The field errors a message names, or null when it is not one encodeErrors wrote. */
 export function decodeErrors(message: string): RegistrationErrors | null {
@@ -99,9 +94,15 @@ const GENERAL: Readonly<
 };
 
 /** The error the action throws for an outcome, or null when the registration was received. */
-export function registrationActionError(outcome: SubmitRegistrationOutcome): ActionError | null {
+export function registrationActionError(
+  outcome:
+    | { kind: "created" | "resubmitted" | "saved" | ActionGeneralError }
+    | { kind: "invalid"; errors: RegistrationErrors },
+): ActionError | null {
   switch (outcome.kind) {
-    case "received":
+    case "created":
+    case "resubmitted":
+    case "saved":
       return null;
     case "invalid":
       return new ActionError({

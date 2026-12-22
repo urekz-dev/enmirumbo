@@ -106,6 +106,18 @@ export type ErrorCode<F extends ErrorField = ErrorField> = (typeof ERROR_CODES)[
 /** The error of each field that has one. */
 export type RegistrationErrors = { [F in ErrorField]?: ErrorCode<F> };
 
+/** Encodes field and error codes without the field values. */
+export function encodeErrors(errors: RegistrationErrors): string {
+  return Object.entries(errors)
+    .filter(
+      ([field, code]) =>
+        Object.hasOwn(ERROR_CODES, field) &&
+        (ERROR_CODES[field as ErrorField] as readonly string[]).includes(code),
+    )
+    .map(([field, code]) => `${field}:${code}`)
+    .join(" ");
+}
+
 /** "Deja esto en 200 caracteres o menos": the spec's literal, for any field and its limit. */
 export function lengthMessage(max: number): string {
   return `Deja esto en ${max} caracteres o menos`;

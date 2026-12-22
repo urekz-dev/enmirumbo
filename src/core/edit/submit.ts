@@ -37,14 +37,19 @@
 // Nothing here writes the token, what the owner typed, the address or
 // anything about a card to the log: a failure is logged by its kind alone.
 import type { Db } from "../db/client.ts";
-import { failureKind } from "../db/failure.ts";
+import { failureKind, type FailureKind } from "../db/failure.ts";
 import { isHoneypotFilled } from "../forms/honeypot.ts";
 import type { ServedLocality } from "../locality/served.ts";
 import { resolveManagementLink } from "../management-link/link.ts";
 import { deletePhoto, type PhotoServices, storePhoto } from "../photos/upload.ts";
 import type { QuotaDecision } from "../quota/window.ts";
 import type { PhotoRequest, RegistrationErrors } from "../registration/submission.ts";
-import { checkTurnstile, passesTurnstile, type VerifyTurnstile } from "../turnstile/check.ts";
+import {
+  checkTurnstile,
+  passesTurnstile,
+  type RefusedTurnstile,
+  type VerifyTurnstile,
+} from "../turnstile/check.ts";
 import { editForm } from "./card.ts";
 import { type EditPhotoChange, savePendingEdit } from "./save.ts";
 import { validateEdit } from "./submission.ts";
@@ -72,15 +77,14 @@ export interface EditTarget {
  * link that opens no card answers 404.
  */
 export type SubmitEditOutcome =
-  | { kind: "received" }
+  | { kind: "saved" }
   | { kind: "invalid"; errors: RegistrationErrors }
   | { kind: "trap" }
-  | { kind: "turnstile" }
+  | { kind: "turnstile"; verdict: RefusedTurnstile }
   | { kind: "quota" }
-  | { kind: "server" }
+  | { kind: "server"; failure: FailureKind }
   | { kind: "not-found" };
 
-const RECEIVED: SubmitEditOutcome = { kind: "received" };
 const NOT_FOUND: SubmitEditOutcome = { kind: "not-found" };
 
 /** What the save does to the photo, once an uploaded one is stored; or why it was turned away. */
@@ -106,7 +110,7 @@ export async function submitEdit(
       if (link === null) return NOT_FOUND;
       if (isHoneypotFilled(form)) return { kind: "trap" };
       const turnstile = await checkTurnstile(db, form, "edit", deps.verifyTurnstile);
-      if (!passesTurnstile(turnstile)) return { kind: "turnstile" };
+      if (!passesTurnstile(turnstile)) return { kind: "turnstile", verdict: turnstile };
       const edit = await editForm(db, target.locality, link);
       if (edit === null) return NOT_FOUND;
       const validation = validateEdit(form, edit.catalogue);
@@ -139,10 +143,11 @@ export async function submitEdit(
       if (saved.droppedPhotoKey !== null) {
         await deletePhoto(deps.photos.bucket, saved.droppedPhotoKey);
       }
-      return RECEIVED;
+      return { kind: "saved" };
     });
   } catch (error) {
-    console.error(`edit: an edit could not be saved (${failureKind(error)})`);
-    return { kind: "server" };
+    const failure = failureKind(error);
+    console.error(`edit: an edit could not be saved (${failure})`);
+    return { kind: "server", failure };
   }
 }

@@ -489,7 +489,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
   it("a valid token lets a valid registration through", async () => {
     const data = submission(TURNSTILE_DUMMY_TOKEN);
     const { calls, deps } = counted(local);
-    expect(await submitRegistration(data, locality, deps)).toEqual({ kind: "received" });
+    expect(await submitRegistration(data, locality, deps)).toEqual({ kind: "created" });
     expect(calls).toEqual({ quota: 1, turnstile: 1 });
     expect(await db((tx) => savedWith(whatsappOf(data), tx))).toHaveLength(1);
   });
@@ -498,17 +498,18 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
   it("no token, an invalid one or no answer from Cloudflare: refused, nothing saved and no quota spent", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const verdicts: [string | undefined, VerifyTurnstile][] = [
-      [undefined, local],
-      ["a-forged-token", local],
-      [TURNSTILE_DUMMY_TOKEN, async () => "invalid"],
-      [TURNSTILE_DUMMY_TOKEN, async () => "unavailable"],
-    ];
-    for (const [token, verify] of verdicts) {
+    const verdicts = [
+      [undefined, local, "missing"],
+      ["a-forged-token", local, "invalid"],
+      [TURNSTILE_DUMMY_TOKEN, async () => "invalid", "invalid"],
+      [TURNSTILE_DUMMY_TOKEN, async () => "unavailable", "unavailable"],
+    ] as const satisfies readonly [string | undefined, VerifyTurnstile, string][];
+    for (const [token, verify, verdict] of verdicts) {
       const data = submission(token);
       const { calls, deps } = counted(verify);
       expect(await submitRegistration(data, locality, deps), String(token)).toEqual({
         kind: "turnstile",
+        verdict,
       });
       expect(calls.quota, String(token)).toBe(0);
       expect(await db((tx) => savedWith(whatsappOf(data), tx))).toEqual([]);
@@ -531,7 +532,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
     const wrong = counted(local);
     expect(
       await submitRegistration(submission(undefined, { [F.name]: "" }), locality, wrong.deps),
-    ).toEqual({ kind: "turnstile" });
+    ).toEqual({ kind: "turnstile", verdict: "missing" });
     // With a token, the fields.
     expect(
       await submitRegistration(
@@ -565,7 +566,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
       return { first, saved: saved.length, trap, fourth, calls };
     });
     expect(outcome).toEqual({
-      first: { kind: "received" },
+      first: { kind: "created" },
       saved: 1,
       trap: { kind: "trap" },
       fourth: { kind: "quota" },

@@ -70,6 +70,7 @@
   // .wrangler/state, and the local Worker serves it under /_media/
   // (src/lib/photos.ts).
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "enmirumbo-media-local" }],
+  "analytics_engine_datasets": [{ "binding": "EVENT_LOG", "dataset": "enmirumbo_events_local" }],
   // Cloudflare Images (ADR 0011): the registration transforms an uploaded
   // photo into the two WebP variants it stores in MEDIA
   // (src/core/photos/upload.ts). Locally, and in the tests, Wrangler runs an
@@ -149,6 +150,7 @@
       },
       // The public media: the bucket and hostname it shares with stage, whose database dev copies.
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "enmirumbo-media-dev" }],
+      "analytics_engine_datasets": [{ "binding": "EVENT_LOG", "dataset": "enmirumbo_events_dev" }],
       // Cloudflare Images, which transforms the uploaded photos.
       "images": { "binding": "IMAGES" },
       "vars": {
@@ -208,6 +210,9 @@
       },
       // The public media: the bucket and hostname it shares with dev.
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "enmirumbo-media-dev" }],
+      "analytics_engine_datasets": [
+        { "binding": "EVENT_LOG", "dataset": "enmirumbo_events_stage" },
+      ],
       // Cloudflare Images, which transforms the uploaded photos.
       "images": { "binding": "IMAGES" },
       "vars": {
@@ -263,6 +268,7 @@
       },
       // The public media: its own bucket and hostname, which no other environment reaches.
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "enmirumbo-media" }],
+      "analytics_engine_datasets": [{ "binding": "EVENT_LOG", "dataset": "enmirumbo_events_prod" }],
       // Cloudflare Images, which transforms the uploaded photos.
       "images": { "binding": "IMAGES" },
       "vars": {

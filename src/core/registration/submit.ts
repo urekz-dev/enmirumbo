@@ -36,12 +36,17 @@
 // Nothing here writes what the owner typed, the address or anything about a
 // card to the log: a failure is logged by its kind alone.
 import type { Db } from "../db/client.ts";
-import { failureKind } from "../db/failure.ts";
+import { failureKind, type FailureKind } from "../db/failure.ts";
 import { isHoneypotFilled } from "../forms/honeypot.ts";
 import type { ServedLocality } from "../locality/served.ts";
 import { deletePhoto, type PhotoServices, storePhoto } from "../photos/upload.ts";
 import type { QuotaDecision } from "../quota/window.ts";
-import { checkTurnstile, passesTurnstile, type VerifyTurnstile } from "../turnstile/check.ts";
+import {
+  checkTurnstile,
+  passesTurnstile,
+  type RefusedTurnstile,
+  type VerifyTurnstile,
+} from "../turnstile/check.ts";
 import { registrationCatalogue } from "./catalogue.ts";
 import { type PhotoChange, saveRegistration } from "./save.ts";
 import { type PhotoRequest, type RegistrationErrors, validateRegistration } from "./submission.ts";
@@ -63,14 +68,12 @@ export interface SubmitRegistrationDeps {
  * Turnstile, the quota or a failure to save.
  */
 export type SubmitRegistrationOutcome =
-  | { kind: "received" }
+  | { kind: "created" | "resubmitted" }
   | { kind: "invalid"; errors: RegistrationErrors }
   | { kind: "trap" }
-  | { kind: "turnstile" }
+  | { kind: "turnstile"; verdict: RefusedTurnstile }
   | { kind: "quota" }
-  | { kind: "server" };
-
-const RECEIVED: SubmitRegistrationOutcome = { kind: "received" };
+  | { kind: "server"; failure: FailureKind };
 
 /** What the save does to the photo, once an uploaded one is stored; or why it was turned away. */
 async function photoChange(
@@ -93,7 +96,7 @@ export async function submitRegistration(
   try {
     return await deps.useDb(async (db) => {
       const turnstile = await checkTurnstile(db, form, "registration", deps.verifyTurnstile);
-      if (!passesTurnstile(turnstile)) return { kind: "turnstile" };
+      if (!passesTurnstile(turnstile)) return { kind: "turnstile", verdict: turnstile };
       const validation = validateRegistration(form, await registrationCatalogue(db, locality));
       if (validation.kind === "invalid") return validation;
       const quota = await deps.takeQuota();
@@ -116,10 +119,11 @@ export async function submitRegistration(
       if (saved.kind === "resubmitted" && saved.droppedPhotoKey !== null) {
         await deletePhoto(deps.photos.bucket, saved.droppedPhotoKey);
       }
-      return RECEIVED;
+      return { kind: saved.kind };
     });
   } catch (error) {
-    console.error(`registration: a registration could not be saved (${failureKind(error)})`);
-    return { kind: "server" };
+    const failure = failureKind(error);
+    console.error(`registration: a registration could not be saved (${failure})`);
+    return { kind: "server", failure };
   }
 }

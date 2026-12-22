@@ -1,5 +1,7 @@
 import { ActionError, defineAction, type ActionAPIContext } from "astro:actions";
+import { env } from "cloudflare:workers";
 import { failureKind } from "../core/db/failure.ts";
+import { recordFailure } from "./event-log.ts";
 
 /** Mark unexpected failures before Astro turns them into action results. */
 export function defineFormAction<Output>({
@@ -16,8 +18,10 @@ export function defineFormAction<Output>({
         return await handler(form, context);
       } catch (error) {
         if (error instanceof ActionError) throw error;
-        console.error(`action: the request failed (${failureKind(error)})`);
+        const kind = failureKind(error);
+        console.error(`action: the request failed (${kind})`);
         context.locals.unexpectedActionFailure = true;
+        recordFailure(env, context.request, "action", kind, context);
         throw new ActionError({ code: "INTERNAL_SERVER_ERROR" });
       }
     },

@@ -19,7 +19,7 @@
 //   with registrationPageFailure. The token never goes in a message.
 import { ActionError } from "astro:actions";
 import type { ServedLocality } from "../core/locality/served.ts";
-import type { EditTarget, SubmitEditOutcome } from "../core/edit/submit.ts";
+import type { EditTarget } from "../core/edit/submit.ts";
 import { registrationActionError } from "./registration.ts";
 
 /** The route of the edit page, the only page whose submissions the action takes. */
@@ -36,7 +36,9 @@ export interface EditActionContext {
  * The locality and the token a submission edits with: those of the edit
  * page's address, or null when the action was reached any other way.
  */
-export function editTarget(context: EditActionContext): EditTarget | null {
+export function editTarget(
+  context: EditActionContext,
+): (EditTarget & { locality: ServedLocality }) | null {
   const { locality } = context.locals;
   const token = context.params["token"];
   if (context.routePattern !== EDIT_ROUTE || locality === undefined || token === undefined) {
@@ -46,7 +48,9 @@ export function editTarget(context: EditActionContext): EditTarget | null {
 }
 
 /** The error the action throws for an outcome, or null when the changes were received. */
-export function editActionError(outcome: SubmitEditOutcome): ActionError | null {
+export function editActionError(
+  outcome: Parameters<typeof registrationActionError>[0] | { kind: "not-found" },
+): ActionError | null {
   return outcome.kind === "not-found"
     ? new ActionError({ code: "NOT_FOUND" })
     : registrationActionError(outcome);

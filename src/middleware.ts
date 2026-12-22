@@ -8,9 +8,11 @@
 import { defineMiddleware, sequence } from "astro:middleware";
 import { env, waitUntil } from "cloudflare:workers";
 import { withDb } from "./core/db/client.ts";
+import { failureKind } from "./core/db/failure.ts";
 import { servedLocality } from "./core/locality/served.ts";
 import { gateAdminRequest } from "./lib/access/admin-gate.ts";
 import { readAccessConfig, remoteAccessKeys } from "./lib/access/verify.ts";
+import { recordFailure, rememberEventContext } from "./lib/event-log.ts";
 import { gateLocalityRequest, type FindLocality } from "./lib/locality.ts";
 import { hiddenTaskRequest } from "./lib/manual-tasks.ts";
 
@@ -18,6 +20,16 @@ const findLocality: FindLocality = (stateSlug, municipalitySlug) =>
   withDb(env, "HYPERDRIVE", { waitUntil }, (db) => servedLocality(db, stateSlug, municipalitySlug));
 
 const gateRequest = sequence(
+  defineMiddleware(async (context, next) => {
+    try {
+      return await next();
+    } catch (error) {
+      if (!context.locals.unexpectedActionFailure) {
+        recordFailure(env, context.request, "page", failureKind(error), context);
+      }
+      throw error;
+    }
+  }),
   defineMiddleware((context, next) =>
     gateAdminRequest(context, next, { config: readAccessConfig(env), keys: remoteAccessKeys }),
   ),
@@ -40,7 +52,14 @@ const gateRequest = sequence(
 export const onRequest = defineMiddleware((context, next) => {
   // Astro 7 renders 500.astro with the original URL and locals, and supplies
   // the error as a prop. The error render can run even if a gate itself threw.
-  if (context.routePattern === "/500" && Object.hasOwn(context.props, "error")) return next();
+  if (context.routePattern === "/500" && Object.hasOwn(context.props, "error")) {
+    const error: unknown = context.props["error"];
+    if (error != null && !context.locals.unexpectedActionFailure) {
+      recordFailure(env, context.request, "page", failureKind(error));
+    }
+    return next();
+  }
 
+  rememberEventContext(context.request, context);
   return gateRequest(context, next);
 });
