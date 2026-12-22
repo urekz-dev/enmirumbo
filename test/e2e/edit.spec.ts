@@ -613,30 +613,38 @@ test.describe("A token that is not exactly the current one opens nothing and giv
 });
 
 test.describe("The edit's honeypot and per-IP quota are those of the public forms (v2)", () => {
-  /** A valid edit as posted, with the token of the widget. */
-  const posted = (whatsapp: string, extra: Record<string, string> = {}) => ({
-    [HONEYPOT_FIELD]: "",
-    [TURNSTILE_RESPONSE_FIELD]: TURNSTILE_DUMMY_TOKEN,
-    name: "Estética Posteada de Mentiras",
-    category: "belleza",
-    whatsapp,
-    postalCode: "43808",
-    zone: "huicalco",
-    ...extra,
-  });
-
   // Scenario: honeypot filled in an edit
-  test("a filled trap field lands on the same confirmation and saves nothing", async ({
-    request,
+  test("a filled trap field keeps the draft and the returned edit can be sent", async ({
+    page,
   }) => {
-    const card = await cardWithLink();
-    const answer = await request.post(`${card.path}?_action=edit`, {
-      form: posted(card.whatsapp, { [HONEYPOT_FIELD]: "https://spam.example" }),
-      maxRedirects: 0,
+    const card = await cardWithLink({ postalCode: "43808" });
+    const hours = byLabel(page, "Horario (opcional)");
+    const trap = page.locator(`[name="${HONEYPOT_FIELD}"]`);
+    await page.goto(card.path);
+    await hours.fill("Lunes de 9 a 18");
+    await trap.evaluate((input: HTMLInputElement) => {
+      input.value = "https://spam.example";
     });
-    expect(answer.status()).toBe(303);
-    expect(answer.headers()["location"]).toBe(THANKS);
+
+    const response = await send(page);
+    expect(response.status()).toBe(400);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    await expect(page.getByText("No pudimos recibir tus cambios", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(
+        "Tus datos siguen aquí. Vuelve a tocar «Enviar cambios» para enviarlo otra vez.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(hours).toHaveValue("Lunes de 9 a 18");
+    await expect(trap).toHaveValue("");
     expect(await editsOf(card.id)).toEqual([]);
+
+    expect((await send(page)).status()).toBe(303);
+    await expect(page).toHaveURL(THANKS);
+    const edits = await editsOf(card.id);
+    expect(edits).toHaveLength(1);
+    expect(edits[0]?.openingHours).toBe("Lunes de 9 a 18");
   });
 
   // Scenarios: edit quota; independent counters

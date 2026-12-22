@@ -1,0 +1,32 @@
+---
+// The site's general error page (docs/specs/base-layout.md). Astro supplies
+// the original request and any locality resolved before the failure.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { isAdminRequest } from "../lib/access/admin-gate.ts";
+import { isEditModeRequest } from "../lib/edit-mode.ts";
+import { homePath } from "../lib/site.ts";
+
+const closed =
+  isAdminRequest(Astro.url, Astro.routePattern) || isEditModeRequest(Astro.url, Astro.routePattern);
+Astro.response.status = 500;
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", closed ? "noindex, nofollow" : "noindex");
+
+const heading = "Algo falló de nuestro lado";
+const home = homePath(Astro.locals.locality);
+---
+
+<BaseLayout title={heading} noindex errorPage showLegalLinks={Astro.locals.locality !== undefined}>
+  <section class="flex flex-1 flex-col items-center justify-center gap-6 py-10 text-center sm:py-16">
+    <div class="flex max-w-xl flex-col gap-3">
+      <h1 class="font-display text-screen font-extrabold text-ink">{heading}</h1>
+      <p class="text-large text-ink-muted">No es culpa tuya. Vuelve a intentarlo en un momento.</p>
+    </div>
+    <a
+      href={home}
+      class="inline-flex min-h-11 items-center justify-center px-4 text-body font-bold text-brand underline underline-offset-4 hover:text-brand-strong"
+    >
+      Ir al inicio
+    </a>
+  </section>
+</BaseLayout>

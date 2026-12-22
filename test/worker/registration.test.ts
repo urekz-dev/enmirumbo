@@ -551,6 +551,7 @@ describe("The server validates every field and returns per-field errors in Spani
     expect(errorMessage("name", "duplicate")).toBe("");
     expect(errorMessage("name", "toString")).toBe("");
     expect(GENERAL_ERROR_MESSAGES).toEqual({
+      trap: "No pudimos recibir tu registro",
       // base-layout: a refusal of Turnstile is the title of a notice, whose
       // text says what to do (turnstileRefusedText).
       turnstile: "No pudimos comprobar que eres una persona",
@@ -1329,9 +1330,9 @@ describe("One card per WhatsApp number", () => {
   // Scenario: the resubmission goes through the same defenses
   it("a resubmission with the trap field, an invalid field or no quota changes nothing", async () => {
     const { whatsapp, before } = await rejectedCard(NOTICE_VERSION);
-    expect(await submit(valid({ [F.whatsapp]: whatsapp, [HONEYPOT_FIELD]: "bot" }))).toEqual(
-      RECEIVED,
-    );
+    expect(await submit(valid({ [F.whatsapp]: whatsapp, [HONEYPOT_FIELD]: "bot" }))).toEqual({
+      kind: "trap",
+    });
     expect(await submit(valid({ [F.whatsapp]: whatsapp, [F.name]: "" }))).toEqual({
       kind: "invalid",
       errors: { name: "required" },
@@ -1362,13 +1363,13 @@ describe("One card per WhatsApp number", () => {
 
 describe("The registration's honeypot and per-IP quota are those of the public forms (v2)", () => {
   // Scenario: honeypot filled in a registration
-  it("a filled trap field is told it was received, and nothing happens, not even a connection", async () => {
+  it("a filled trap field is refused before opening a connection", async () => {
     const whatsapp = newPhone();
     const { calls, using } = counted();
     for (const trap of ["https://spam.example", " x ", ["", "y"]]) {
       expect(
         await submit(valid({ [F.whatsapp]: whatsapp, [HONEYPOT_FIELD]: trap }), using),
-      ).toEqual(RECEIVED);
+      ).toEqual({ kind: "trap" });
     }
     expect(calls).toEqual({ connections: 0, quota: 0, turnstile: 0 });
     expect(await businessOf(whatsapp)).toBeUndefined();

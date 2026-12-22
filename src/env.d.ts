@@ -8,5 +8,7 @@ declare namespace App {
     admin?: import("./lib/access/verify.ts").AdminIdentity;
     /** Set by the middleware on every route under /{estado}/{municipio}/ (ADR 0007). */
     locality?: import("./core/locality/served.ts").ServedLocality;
+    /** An action threw before it could return a handled result. */
+    unexpectedActionFailure?: boolean;
   }
 }

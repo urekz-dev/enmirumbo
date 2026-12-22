@@ -6,6 +6,8 @@ All notable changes to this product are documented here. Format: [Keep a Changel
 
 ### Fixed
 
+- Registrations and edits refused by the trap field return the draft and a retry notice. Turnstile explains widget failures and timeouts while it retries, and unexpected page and action failures show a Spanish error page (EMR-82).
+
 - The daily admin email reaches Resend. A Worker's fetch refuses the redirect mode `error`, so every send failed before leaving the Worker and was only counted; the request now uses `manual` and treats a redirect as a failure, and a failed send or locality is logged by its HTTP status or the kind of its error (EMR-55).
 
 ### Added

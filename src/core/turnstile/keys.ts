@@ -15,13 +15,6 @@
 //   secret key accepts, and a test secret key counts only on the local Worker.
 //   So a dummy token can never pass in a deployed environment.
 
-/**
- * What a form says above it when Turnstile refused its submission, the same
- * on every form that needs it.
- */
-export const TURNSTILE_FAILED_MESSAGE =
-  "No pudimos comprobar que eres una persona. Vuelve a intentarlo.";
-
 /** The field of the form where the widget leaves its token. */
 export const TURNSTILE_RESPONSE_FIELD = "cf-turnstile-response";
 

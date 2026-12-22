@@ -92,6 +92,7 @@ type ActionGeneralError = Exclude<GeneralError, "body-too-large">;
 const GENERAL: Readonly<
   Record<ActionGeneralError, { code: ActionError["code"]; message: string }>
 > = {
+  trap: { code: "BAD_REQUEST", message: "trap" },
   turnstile: { code: "FORBIDDEN", message: "turnstile" },
   quota: { code: "TOO_MANY_REQUESTS", message: "quota" },
   server: { code: "INTERNAL_SERVER_ERROR", message: "server" },
@@ -107,6 +108,7 @@ export function registrationActionError(outcome: SubmitRegistrationOutcome): Act
         code: fieldErrorsCode(outcome.errors),
         message: encodeErrors(outcome.errors),
       });
+    case "trap":
     case "turnstile":
     case "quota":
     case "server":

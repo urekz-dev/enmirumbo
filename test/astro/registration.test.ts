@@ -711,7 +711,7 @@ describe("Turnstile is checked on the server, fails closed and has a switch in t
     const failed = /<p\b[^>]*data-turnstile-failed[^>]*>([\s\S]*?)<\/p>/.exec(form);
     expect(has(failed?.[0] ?? "", "hidden")).toBe(true);
     expect(readable(failed?.[1] ?? "")).toBe(
-      "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
+      "No pudimos comprobar que eres una persona. Espera unos segundos y, si el botón sigue apagado, recarga la página o prueba con otro navegador.",
     );
     // Turnstile's own script is added by the widget's, never by the page.
     expect(await render(on)).not.toContain("challenges.cloudflare.com");
@@ -738,7 +738,7 @@ describe("Turnstile is checked on the server, fails closed and has a switch in t
     });
     // The widget's hidden failure message is in the markup too.
     expect(alerts(html)).toEqual([
-      "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
+      "No pudimos comprobar que eres una persona. Espera unos segundos y, si el botón sigue apagado, recarga la página o prueba con otro navegador.",
     ]);
     expect(formOf(html).indexOf("No pudimos comprobar")).toBeLessThan(
       formOf(html).indexOf('<label for="registration-name"'),
@@ -755,7 +755,7 @@ describe("Turnstile is checked on the server, fails closed and has a switch in t
 
     expect(html).not.toContain("data-turnstile-widget");
     expect(alerts(html)).toEqual([
-      "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
+      "No pudimos comprobar que eres una persona. Espera unos segundos y, si el botón sigue apagado, recarga la página o prueba con otro navegador.",
     ]);
     expect(has(button, "disabled")).toBe(true);
   });

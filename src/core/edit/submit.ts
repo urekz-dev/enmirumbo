@@ -16,7 +16,7 @@
 //    not open a published card of the locality is not found, before
 //    anything else, so the address of an edit answers the same 404 to every
 //    request that does not open it (src/core/management-link/link.ts).
-// 1. The trap field: a bot is told the changes were received, and nothing
+// 1. The trap field: the form comes back with a notice, and nothing
 //    else happens.
 // 2. Turnstile (../turnstile/check.ts) with the action `edit`, unless its
 //    switch is off: without a valid token the form comes back.
@@ -67,15 +67,14 @@ export interface EditTarget {
 }
 
 /**
- * What the owner is told: the changes were received (saved, or a bot caught
- * by the trap, which must look the same); the form comes back with errors
- * next to its fields (another card's WhatsApp and the photo's among them),
- * refused by Turnstile, over the quota, or after a failure to save; or the
- * link opens nothing, which is the site's 404.
+ * Saved changes get a confirmation. The form comes back with field errors or
+ * a notice for the trap field, Turnstile, the quota or a failure to save. A
+ * link that opens no card answers 404.
  */
 export type SubmitEditOutcome =
   | { kind: "received" }
   | { kind: "invalid"; errors: RegistrationErrors }
+  | { kind: "trap" }
   | { kind: "turnstile" }
   | { kind: "quota" }
   | { kind: "server" }
@@ -105,7 +104,7 @@ export async function submitEdit(
     return await deps.useDb(async (db) => {
       const link = await resolveManagementLink(db, target.locality.code, target.token);
       if (link === null) return NOT_FOUND;
-      if (isHoneypotFilled(form)) return RECEIVED;
+      if (isHoneypotFilled(form)) return { kind: "trap" };
       const turnstile = await checkTurnstile(db, form, "edit", deps.verifyTurnstile);
       if (!passesTurnstile(turnstile)) return { kind: "turnstile" };
       const edit = await editForm(db, target.locality, link);

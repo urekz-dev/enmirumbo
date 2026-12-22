@@ -22,15 +22,15 @@ import { runScheduledTasks } from "./scheduled.ts";
 export { QuotaCounter } from "./lib/quota/counter.ts";
 
 /**
- * A local media object, or Astro's answer, or a bare 500 when either throws,
- * so it carries the headers too.
+ * A local media object or Astro's answer, including its error page.
+ * A failure that escapes either gets a bare 500 with the Worker headers.
  */
 async function answer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   try {
     return (await serveLocalMedia(request, env)) ?? (await handle(request, env, ctx));
   } catch (error) {
     console.error("worker: the request failed", error);
-    return new Response(null, { status: 500 });
+    return new Response(null, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }
 

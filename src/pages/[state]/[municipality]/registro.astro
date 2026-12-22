@@ -5,9 +5,8 @@
 // to this same address with the action `register` (src/actions/index.ts),
 // which Astro runs before this page; then:
 //
-// 1. A received registration (a new card, a resubmission or a bot caught by
-//    the trap, which look the same) answers a 303 to the thank-you page, so
-//    reloading it sends nothing again.
+// 1. A saved registration (new card or resubmission) answers a 303 to the
+//    thank-you page, so reloading it sends nothing again.
 // 2. Any other answer of the action renders the form again from the same
 //    submission, with the error next to each field and what the owner had
 //    written: no cookie and nothing in the address. Astro gives the page the

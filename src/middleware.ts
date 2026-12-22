@@ -17,7 +17,7 @@ import { hiddenTaskRequest } from "./lib/manual-tasks.ts";
 const findLocality: FindLocality = (stateSlug, municipalitySlug) =>
   withDb(env, "HYPERDRIVE", { waitUntil }, (db) => servedLocality(db, stateSlug, municipalitySlug));
 
-export const onRequest = sequence(
+const gateRequest = sequence(
   defineMiddleware((context, next) =>
     gateAdminRequest(context, next, { config: readAccessConfig(env), keys: remoteAccessKeys }),
   ),
@@ -26,4 +26,21 @@ export const onRequest = sequence(
       hiddenTaskRequest(env.ENVIRONMENT, context.url, context.routePattern) ?? next(),
   ),
   defineMiddleware((context, next) => gateLocalityRequest(context, next, findLocality)),
+  defineMiddleware(async (context, next) => {
+    const response = await next();
+    if (!context.locals.unexpectedActionFailure) return response;
+
+    // Only a bodiless 500 invokes Astro's error route. Handled forms keep
+    // their own responses, including the registration's 500, 502 and 503.
+    await response.body?.cancel();
+    return new Response(null, { status: 500 });
+  }),
 );
+
+export const onRequest = defineMiddleware((context, next) => {
+  // Astro 7 renders 500.astro with the original URL and locals, and supplies
+  // the error as a prop. The error render can run even if a gate itself threw.
+  if (context.routePattern === "/500" && Object.hasOwn(context.props, "error")) return next();
+
+  return gateRequest(context, next);
+});

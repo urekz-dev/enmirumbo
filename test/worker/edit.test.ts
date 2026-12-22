@@ -406,6 +406,7 @@ describe("The edit mode of a locality lives under it, and lands on its confirmat
       "¡Gracias! Ya recibimos tus cambios. Los revisamos y en cuanto los aprobemos tu ficha se actualiza. Mientras tanto sigue publicada como está.",
     );
     expect(EDIT_GENERAL_ERROR_MESSAGES).toEqual({
+      trap: "No pudimos recibir tus cambios",
       turnstile: "No pudimos comprobar que eres una persona",
       quota: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
       server: "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",
@@ -938,12 +939,12 @@ describe("Sending changes when others are already waiting replaces the previous 
 
 describe("The edit's honeypot and per-IP quota are those of the public forms (v2)", () => {
   // Scenario: honeypot filled in an edit
-  it("a filled trap field is told it was received, and nothing is saved, checked or counted", async () => {
+  it("a filled trap field is refused, and nothing is saved, checked or counted", async () => {
     const { id, token } = await cardWithLink();
     const d = deps();
     expect(
       await submit(form(edited({ [HONEYPOT_FIELD]: "https://spam.example" })), token, d.using),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "trap" });
     expect(d.calls).toEqual({ quota: 0, turnstile: [], images: 0 });
     expect(await editsOf(id)).toEqual([]);
   });
@@ -1090,7 +1091,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
         if (error !== rollback) throw error;
       }
     });
-    expect(outcomes).toEqual([{ kind: "received" }, { kind: "received" }, 1]);
+    expect(outcomes).toEqual([{ kind: "received" }, { kind: "trap" }, 1]);
   });
 });
 

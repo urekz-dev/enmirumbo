@@ -7,6 +7,7 @@
 // empties it and solves again; and api.js calls the function its `onload`
 // parameter names. Every render is recorded in `window.__turnstileRenders`.
 // With SOLVE "manual" a test solves the widgets with `window.__turnstileSolve()`.
+// Tests can call `window.__turnstileFail(event)` to exercise the widget callbacks.
 (() => {
   const SOLVE = "__SOLVE__";
   const TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
@@ -24,6 +25,11 @@
   };
 
   window.__turnstileSolve = () => widgets.forEach(solve);
+  window.__turnstileFail = (event) => {
+    const widget = widgets.values().next().value;
+    widget.input.value = "";
+    return widget.options[`${event}-callback`]?.();
+  };
   window.turnstile = {
     render(container, options) {
       const id = `fake-${widgets.size + 1}`;

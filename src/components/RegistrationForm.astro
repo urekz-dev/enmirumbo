@@ -131,6 +131,7 @@ import {
   type RegistrationDraft,
   type RegistrationErrors,
   SENDING_TEXT,
+  trapRefusedText,
   turnstileRefusedText,
   UNKNOWN_POSTAL_CODE_HINT,
   ZONE_PLACEHOLDER,
@@ -229,12 +230,17 @@ const summaryHeading = (
   panel ? rectificationSummaryHeading : editing ? editSummaryHeading : registrationSummaryHeading
 )(summary.length);
 
+const generalText: Partial<Record<GeneralError, string>> = {
+  trap: trapRefusedText(submitLabel),
+  turnstile: turnstileRefusedText(submitLabel),
+};
+
 /** The notice of an error of no field: its title, and its text when it has one. */
 const notice =
   general !== null
     ? {
         title: generalMessages[general],
-        text: general === "turnstile" ? turnstileRefusedText(submitLabel) : undefined,
+        text: generalText[general],
       }
     : photoNotice && errors.photo !== undefined
       ? { title: fieldMessage("photo", errors.photo), text: undefined }

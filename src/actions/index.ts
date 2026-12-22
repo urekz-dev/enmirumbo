@@ -4,7 +4,7 @@
 // itself where it was called from and what it may do: the middleware does not
 // protect it. Admin actions live under the `admin` key and start with
 // `requireAdmin` (src/lib/access/require-admin.ts).
-import { ActionError, defineAction } from "astro:actions";
+import { ActionError } from "astro:actions";
 import { env, waitUntil } from "cloudflare:workers";
 import {
   assignRole,
@@ -46,6 +46,7 @@ import {
 import { requireAdmin } from "../lib/access/require-admin.ts";
 import { editActionError, editTarget } from "../lib/edit.ts";
 import { applyActionError, discardActionError, editReviewTarget } from "../lib/edit-review.ts";
+import { defineFormAction } from "../lib/form-action.ts";
 import { mediaBucket } from "../lib/media-bucket.ts";
 import { takeQuota } from "../lib/quota/quota.ts";
 import { registrationActionError, registrationLocality } from "../lib/registration.ts";
@@ -99,7 +100,7 @@ export const server = {
   // (src/core/report/submit.ts); a write and the reads that lead to it go
   // through HYPERDRIVE_FRESH, and the quota is the `report` purpose. Nothing
   // about the sender is read but the address the quota counts in memory.
-  report: defineAction({
+  report: defineFormAction({
     accept: "form",
     handler: async (form, context) => {
       const target = reportTarget(context);
@@ -126,7 +127,7 @@ export const server = {
   // src/lib/media-bucket.ts), only after every other check.
   // Nothing about the sender is read but the address the quota counts in
   // memory, which siteverify is never sent.
-  register: defineAction({
+  register: defineFormAction({
     accept: "form",
     handler: async (form, context) => {
       const locality = registrationLocality(context);
@@ -153,7 +154,7 @@ export const server = {
   // photo goes through IMAGES to MEDIA (mediaBucket) under a key no public
   // page names.
   // The token is never logged.
-  edit: defineAction({
+  edit: defineFormAction({
     accept: "form",
     handler: async (form, context) => {
       const target = editTarget(context);
@@ -177,7 +178,7 @@ export const server = {
   // src/core/review/edit-decision.ts, the zones with withZonesOf). Reads and
   // writes go through HYPERDRIVE_FRESH.
   admin: {
-    runTask: defineAction({
+    runTask: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -195,7 +196,7 @@ export const server = {
         return outcome;
       },
     }),
-    createUser: defineAction({
+    createUser: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -211,7 +212,7 @@ export const server = {
         );
       },
     }),
-    deactivateUser: defineAction({
+    deactivateUser: defineFormAction({
       accept: "form",
       handler: async (_form, context) => {
         const admin = await requireAdmin(context);
@@ -223,7 +224,7 @@ export const server = {
         );
       },
     }),
-    reactivateUser: defineAction({
+    reactivateUser: defineFormAction({
       accept: "form",
       handler: async (_form, context) => {
         const admin = await requireAdmin(context);
@@ -235,7 +236,7 @@ export const server = {
         );
       },
     }),
-    assignRole: defineAction({
+    assignRole: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -251,7 +252,7 @@ export const server = {
         );
       },
     }),
-    removeRole: defineAction({
+    removeRole: defineFormAction({
       accept: "form",
       handler: async (_form, context) => {
         const admin = await requireAdmin(context);
@@ -265,7 +266,7 @@ export const server = {
         );
       },
     }),
-    createRole: defineAction({
+    createRole: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -277,7 +278,7 @@ export const server = {
         );
       },
     }),
-    updateRole: defineAction({
+    updateRole: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -290,7 +291,7 @@ export const server = {
       },
     }),
 
-    rectify: defineAction({
+    rectify: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -317,7 +318,7 @@ export const server = {
     // It answers the page with the notice of its confirmation, which carries
     // the management link: the page shows it in that one answer, and it is
     // never logged or stored (src/lib/review.ts).
-    approve: defineAction({
+    approve: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -338,7 +339,7 @@ export const server = {
     // writing its entry of the audit log with the Access email in the same
     // transaction (src/core/review/rejection.ts), with `businesses.review`
     // in its locality. The page then answers a 303 to its confirmation.
-    reject: defineAction({
+    reject: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -360,7 +361,7 @@ export const server = {
     // (src/core/review/attend.ts), with `reports.manage` in its locality. The
     // card is the one of the page's address (reviewTarget); the report, the
     // one the form names. The page paints the detail again with its notice.
-    attendReport: defineAction({
+    attendReport: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -387,7 +388,7 @@ export const server = {
     // deleted once it is saved, and purged from the cache of the media
     // hostname (mediaBucket). The page then answers a 303 to its
     // confirmation.
-    applyEdit: defineAction({
+    applyEdit: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -412,7 +413,7 @@ export const server = {
     // card does not change; the new photo the edit carried is deleted once
     // it is discarded, and purged from the cache of the media hostname
     // (mediaBucket). The page then answers a 303 to its confirmation.
-    discardEdit: defineAction({
+    discardEdit: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -437,7 +438,7 @@ export const server = {
     // with the Access email in the same transaction
     // (src/core/review/unpublish.ts), with `businesses.unpublish` in its
     // locality. The page then answers a 303 to its confirmation.
-    unpublish: defineAction({
+    unpublish: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -460,7 +461,7 @@ export const server = {
     // from SITE_URL: the page shows it in that one answer, and it is never
     // logged or stored. Without a public origin nothing is issued, so the
     // owner keeps the link they have.
-    newLink: defineAction({
+    newLink: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -490,7 +491,7 @@ export const server = {
     // log in one transaction. The card is the one of that page's address
     // (deletionTarget). It answers whether the photo may still be cached;
     // the page then answers a 303 to a screen under no card's address.
-    deleteCard: defineAction({
+    deleteCard: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -519,7 +520,7 @@ export const server = {
 
     // Hides or shows a zone of the locality: only whether the registration
     // and the edit offer it.
-    setZoneVisibility: defineAction({
+    setZoneVisibility: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -538,7 +539,7 @@ export const server = {
     }),
 
     // Renames a zone of the locality; its slug and its URLs stay.
-    renameZone: defineAction({
+    renameZone: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);
@@ -554,7 +555,7 @@ export const server = {
 
     // Adds a zone to the locality, with its postal code and a slug from its
     // name that never changes.
-    addZone: defineAction({
+    addZone: defineFormAction({
       accept: "form",
       handler: async (form, context) => {
         const admin = await requireAdmin(context);

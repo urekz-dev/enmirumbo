@@ -899,7 +899,7 @@ The site MUST load the script of Umami Cloud (`https://cloud.umami.is/script.js`
 
 Added in v2 — source: ADR 0014, ADR 0007. Amended on 2026-10-18 by EMR-43: the edit mode's referrer policy is also sent as the `Referrer-Policy: strict-origin` header of every response at `/{estado}/{municipio}/editar/` and below, with `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-store`, and its pages declare it in their markup by where they live (`business-registration`, "The edit mode of a locality lives under it, and lands on its confirmation (v2)").
 
-No page of the admin panel and no screen of the edit mode MUST load the measurement script or carry an event attribute, even in production with a Website ID. The exclusion MUST follow from where a page lives, not from a list of pages: everything at `/admin` and below (whatever its case or URL encoding, and also an address there that does not exist, which answers the site's 404), the admin actions, and everything at `/{estado}/{municipio}/editar/` and below. The reasons are written next to the rule: the panel is not resident traffic and its addresses point to a person's registration; in the edit mode the address is the card's credential. Every other page, a new public page included, is measured without being listed anywhere. The panel's referrer policy of "The measurement carries no personal data or text typed by people" is also sent as the `Referrer-Policy: strict-origin` header of every panel response, with the same value and for the same reason (deployment, "Every response carries the security headers and the content security policy (v2)").
+No page of the admin panel and no screen of the edit mode MUST load the measurement script or carry an event attribute, even in production with a Website ID. The exclusion MUST follow from where a page lives, not from a list of pages: everything at `/admin` and below (whatever its case or URL encoding, and also an address there that does not exist, which answers the site's 404), the admin actions, and everything at `/{estado}/{municipio}/editar/` and below. The reasons are written next to the rule: the panel is not resident traffic and its addresses point to a person's registration; in the edit mode the address is the card's credential. The general error page also omits the script. Other public pages are measured without being listed anywhere. The panel's referrer policy of "The measurement carries no personal data or text typed by people" is also sent as the `Referrer-Policy: strict-origin` header of every panel response, with the same value and for the same reason (deployment, "Every response carries the security headers and the content security policy (v2)").
 
 #### Scenario: the panel
 
@@ -1151,3 +1151,31 @@ Outside an active locality —the root, an unknown or inactive state or municipa
 
 - **WHEN** a 404 of an unknown card and a 404 of an unknown slug of the same locality are compared
 - **THEN** their bodies are the same screen, and neither says which of the two cases it was
+
+### Requirement: Unexpected failures have a general error page (v2)
+
+Added in v2 by decision of the product owner, 2026-12-21 (EMR-82).
+
+An unexpected failure while handling a page or action MUST render the general error page inside the layout with status `500` and `Cache-Control: no-store`. Its heading is "Algo falló de nuestro lado" and its text is "No es culpa tuya. Vuelve a intentarlo en un momento." The only link in its main content is "Ir al inicio". Its touch area is at least 44px tall at 390px. The link leads to the home of the locality the middleware resolved, or to the root when there is no resolved locality.
+
+The page MUST render without database access, environment bindings or client JavaScript. It excludes the failed address and the technical details from its body and metadata. It has no canonical, share image or measurement script. The Worker still logs failures that reach it and keeps an empty `500` as its last resort. The response carries the site's security headers and `noindex`. The panel and edit mode also carry `nofollow` and the `strict-origin` referrer policy.
+
+#### Scenario: a failure after resolving a locality
+
+- **WHEN** a page of a locality throws after middleware resolved it
+- **THEN** the general error page answers `500` and links to that locality's home
+
+#### Scenario: the locality middleware fails
+
+- **WHEN** the middleware throws before it resolves a locality
+- **THEN** the general error page answers `500` and links to the root
+
+#### Scenario: a panel or edit failure
+
+- **WHEN** a page or action throws in the panel or edit mode
+- **THEN** the general error page carries the panel or edit headers and omits the error and the failed address
+
+#### Scenario: a handled failure
+
+- **WHEN** the registration returns a handled `500`, `502` or `503`, or the health check returns `503`
+- **THEN** the registration returns its form and notice, and the health check returns its plain-text response
