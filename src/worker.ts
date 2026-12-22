@@ -13,7 +13,9 @@
 // (src/lib/media.ts): a deployed environment serves its media from its media
 // hostname, without this Worker (ADR 0011).
 import { handle } from "@astrojs/cloudflare/handler";
+import { failureKind } from "./core/db/failure.ts";
 import { withEditModeHeaders } from "./lib/edit-mode.ts";
+import { recordFailure } from "./lib/event-log.ts";
 import { serveLocalMedia } from "./lib/media.ts";
 import { withRobotsPolicy } from "./lib/robots.ts";
 import { withSecurityHeaders } from "./lib/security-headers.ts";
@@ -30,6 +32,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     return (await serveLocalMedia(request, env)) ?? (await handle(request, env, ctx));
   } catch (error) {
     console.error("worker: the request failed", error);
+    recordFailure(env, request, "worker", failureKind(error));
     return new Response(null, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }

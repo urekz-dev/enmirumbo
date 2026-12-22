@@ -361,7 +361,7 @@ describe("The edit mode of a locality lives under it, and lands on its confirmat
   });
 
   it("each outcome is its answer, the registration's statuses, and 404 when the link opens nothing", () => {
-    expect(editActionError({ kind: "received" })).toBeNull();
+    expect(editActionError({ kind: "saved" })).toBeNull();
     expect(editActionError({ kind: "not-found" })?.code).toBe("NOT_FOUND");
     const taken = editActionError({ kind: "invalid", errors: { whatsapp: "taken" } });
     expect(taken?.code).toBe("BAD_REQUEST");
@@ -495,7 +495,7 @@ describe("The management link opens the card in edit mode with the same prefille
         token,
         deps().using,
       ),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
     const [edit] = await editsOf(id);
     expect(edit).toMatchObject({
       postalCode: "43899",
@@ -537,7 +537,7 @@ describe("The management link opens the card in edit mode with the same prefille
     const draft = cardDraft(view?.card as never, view?.catalogue as RegistrationCatalogue);
     expect(draft).toMatchObject({ zone: "oculta", postalCode: f.postalCodeA });
     expect(await submit(form(edited({ [F.zone]: "oculta" })), token, deps().using)).toEqual({
-      kind: "received",
+      kind: "saved",
     });
     expect((await editsOf(id))[0]).toMatchObject({ zoneId: hiddenZone, zoneOther: null });
     // The registration still does not offer it.
@@ -599,7 +599,7 @@ describe("Sending the edit does not touch the public card: it creates a pending 
         [F.facebookUrl]: "https://facebook.com/lupita",
       }),
     );
-    expect(await submit(data, token, deps().using)).toEqual({ kind: "received" });
+    expect(await submit(data, token, deps().using)).toEqual({ kind: "saved" });
 
     expect(await cardRow(id)).toEqual(before);
     const edits = await editsOf(id);
@@ -638,7 +638,7 @@ describe("Sending the edit does not touch the public card: it creates a pending 
         token,
         deps().using,
       ),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
     const found = async (q: string) =>
       (
         (await db((tx) =>
@@ -667,6 +667,7 @@ describe("Sending the edit does not touch the public card: it creates a pending 
     const before = await cardRow(id);
     expect(await submit(form(edited()), token, deps({ useDb: failing }).using)).toEqual({
       kind: "server",
+      failure: "PostgreSQL 08006",
     });
     expect(log).toHaveBeenCalledWith("edit: an edit could not be saved (PostgreSQL 08006)");
     expect(await editsOf(id)).toEqual([]);
@@ -742,7 +743,7 @@ describe("The edit goes through the same validations as the registration and can
     expect(
       await submit(form(edited({ [F.whatsapp]: ownNumber })), own.token, deps().using),
     ).toEqual({
-      kind: "received",
+      kind: "saved",
     });
     const elsewhere = newPhone();
     await insertBusiness(f, {
@@ -755,7 +756,7 @@ describe("The edit goes through the same validations as the registration and can
     const other = await cardWithLink();
     expect(
       await submit(form(edited({ [F.whatsapp]: elsewhere })), other.token, deps().using),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
   });
 
   // Scenarios: fields that are not its to set; a token only edits its own card
@@ -787,7 +788,7 @@ describe("The edit goes through the same validations as the registration and can
         nameNormalized: "otro nombre",
       }),
     );
-    expect(await submit(data, token, deps().using)).toEqual({ kind: "received" });
+    expect(await submit(data, token, deps().using)).toEqual({ kind: "saved" });
     const [edit] = await editsOf(id);
     expect(edit).toMatchObject({
       localityCode: f.localityA,
@@ -871,10 +872,10 @@ describe("Sending changes when others are already waiting replaces the previous 
     const { id, token } = await cardWithLink();
     expect(
       await submit(form(edited({ [F.openingHours]: "De 9 a 5" })), token, deps().using),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
     expect(
       await submit(form(edited({ [F.openingHours]: "De 10 a 6" })), token, deps().using),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
     const [first, second] = await editsOf(id);
     expect(first).toMatchObject({ status: "superseded", openingHours: "De 9 a 5" });
     expect(second).toMatchObject({
@@ -903,7 +904,7 @@ describe("Sending changes when others are already waiting replaces the previous 
         token,
         deps().using,
       ),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
     const view = await readOwnerForm(token);
     expect(view?.waiting).toMatchObject({ name: "Tacos del Güero Grande", photoChange: "remove" });
     const draft = waitingEditDraft(
@@ -929,7 +930,7 @@ describe("Sending changes when others are already waiting replaces the previous 
         submit(form(edited({ [F.openingHours]: `Horario ${n}` })), token, deps().using),
       ),
     );
-    expect(outcomes).toEqual([{ kind: "received" }, { kind: "received" }, { kind: "received" }]);
+    expect(outcomes).toEqual([{ kind: "saved" }, { kind: "saved" }, { kind: "saved" }]);
     const edits = await editsOf(id);
     expect(edits).toHaveLength(3);
     expect(edits.filter(({ status }) => status === "pending")).toHaveLength(1);
@@ -953,7 +954,7 @@ describe("The edit's honeypot and per-IP quota are those of the public forms (v2
   it("a trap field of only spaces is no trap", async () => {
     const { id, token } = await cardWithLink();
     expect(await submit(form(edited({ [HONEYPOT_FIELD]: "   " })), token, deps().using)).toEqual({
-      kind: "received",
+      kind: "saved",
     });
     expect(await editsOf(id)).toHaveLength(1);
   });
@@ -965,14 +966,14 @@ describe("The edit's honeypot and per-IP quota are those of the public forms (v2
     const address = newAddress();
     for (let n = 1; n <= 3; n++) {
       expect(await submit(form(edited()), token, deps({ address }).using), String(n)).toEqual({
-        kind: "received",
+        kind: "saved",
       });
     }
     const before = await editsOf(id);
     expect(await submit(form(edited()), token, deps({ address }).using)).toEqual({ kind: "quota" });
     expect(await editsOf(id)).toEqual(before);
     // Another address edits the same card.
-    expect(await submit(form(edited()), token, deps().using)).toEqual({ kind: "received" });
+    expect(await submit(form(edited()), token, deps().using)).toEqual({ kind: "saved" });
   });
 
   it("only an edit that passed the trap, Turnstile and the fields spends quota", async () => {
@@ -990,7 +991,7 @@ describe("The edit's honeypot and per-IP quota are those of the public forms (v2
     }
     for (let n = 1; n <= 3; n++) {
       expect(await submit(form(edited()), token, deps({ address }).using)).toEqual({
-        kind: "received",
+        kind: "saved",
       });
     }
   });
@@ -1010,7 +1011,7 @@ describe("The edit's honeypot and per-IP quota are those of the public forms (v2
     for (let n = 1; n <= 3; n++) await takeQuota(env, otherHeaders, "registration");
     expect((await takeQuota(env, otherHeaders, "registration")).allowed).toBe(false);
     expect(await submit(form(edited()), token, deps({ address: other }).using)).toEqual({
-      kind: "received",
+      kind: "saved",
     });
   });
 
@@ -1018,7 +1019,7 @@ describe("The edit's honeypot and per-IP quota are those of the public forms (v2
     const { token } = await cardWithLink();
     for (let n = 1; n <= 4; n++) {
       expect(await submit(form(edited()), token, deps({ address: null }).using)).toEqual({
-        kind: "received",
+        kind: "saved",
       });
     }
   });
@@ -1029,7 +1030,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
     expect(TURNSTILE_ACTIONS).toEqual(["registration", "edit"]);
     const { token } = await cardWithLink();
     const d = deps();
-    expect(await submit(form(edited()), token, d.using)).toEqual({ kind: "received" });
+    expect(await submit(form(edited()), token, d.using)).toEqual({ kind: "saved" });
     expect(d.calls.turnstile).toEqual(["edit"]);
   });
 
@@ -1038,22 +1039,24 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { id, token } = await cardWithLink();
-    const cases: [string | undefined, VerifyTurnstile][] = [
-      [undefined, local],
-      ["forged", local],
+    const cases = [
+      [undefined, local, "missing"],
+      ["forged", local, "invalid"],
       [
         TURNSTILE_DUMMY_TOKEN,
         async (_token, action) => (action === "registration" ? "valid" : "invalid"),
+        "invalid",
       ],
-      [TURNSTILE_DUMMY_TOKEN, async () => "unavailable"],
-    ];
-    for (const [turnstileToken, verify] of cases) {
+      [TURNSTILE_DUMMY_TOKEN, async () => "unavailable", "unavailable"],
+    ] as const satisfies readonly [string | undefined, VerifyTurnstile, string][];
+    for (const [turnstileToken, verify, verdict] of cases) {
       const fields = edited({ [F.photo]: photoFile(jpeg) });
       if (turnstileToken === undefined) delete fields[TURNSTILE_RESPONSE_FIELD];
       else fields[TURNSTILE_RESPONSE_FIELD] = turnstileToken;
       const d = deps({ verify });
       expect(await submit(form(fields), token, d.using), String(turnstileToken)).toEqual({
         kind: "turnstile",
+        verdict,
       });
       expect(d.calls.quota).toBe(0);
       expect(d.calls.images).toBe(0);
@@ -1091,7 +1094,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
         if (error !== rollback) throw error;
       }
     });
-    expect(outcomes).toEqual([{ kind: "received" }, { kind: "trap" }, 1]);
+    expect(outcomes).toEqual([{ kind: "saved" }, { kind: "trap" }, 1]);
   });
 });
 
@@ -1103,7 +1106,7 @@ describe("The edit of a card may change its photo, which reaches the card only w
     const before = await cardRow(id);
     expect(await submit(form(edited({ [F.photo]: photoFile(jpeg) })), token, deps().using)).toEqual(
       {
-        kind: "received",
+        kind: "saved",
       },
     );
     const [edit] = await editsOf(id);
@@ -1128,9 +1131,9 @@ describe("The edit of a card may change its photo, which reaches the card only w
         token,
         d.using,
       ),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "saved" });
     expect(d.calls.images).toBe(0);
-    expect(await submit(form(edited()), token, deps().using)).toEqual({ kind: "received" });
+    expect(await submit(form(edited()), token, deps().using)).toEqual({ kind: "saved" });
     const [removing, keeping] = await editsOf(id);
     expect(removing).toMatchObject({
       photoChange: "remove",

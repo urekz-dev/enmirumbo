@@ -24,6 +24,7 @@ export type VerifyTurnstile = (
 
 /** What the check decided: off, or the verdict on the token. */
 export type TurnstileCheck = "off" | TurnstileVerdict;
+export type RefusedTurnstile = Exclude<TurnstileVerdict, "valid">;
 
 /** The token of a submission: the first value of its field, when it is text that is not empty. */
 export function turnstileToken(form: FormData): string | null {
@@ -32,7 +33,7 @@ export function turnstileToken(form: FormData): string | null {
 }
 
 /** Whether a submission with this check may go on. */
-export function passesTurnstile(check: TurnstileCheck): boolean {
+export function passesTurnstile(check: TurnstileCheck): check is "off" | "valid" {
   return check === "off" || check === "valid";
 }
 

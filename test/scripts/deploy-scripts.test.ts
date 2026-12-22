@@ -229,6 +229,9 @@ function build(environment: Environment, overrides: Record<string, unknown> = {}
     exports: { QuotaCounter: { type: "durable-object", storage: "sqlite" } },
     migrations: [],
     r2_buckets: [{ binding: "MEDIA", bucket_name: MEDIA[environment].bucket }],
+    analytics_engine_datasets: [
+      { binding: "EVENT_LOG", dataset: `enmirumbo_events_${environment}` },
+    ],
     ...overrides,
   };
 }
@@ -465,6 +468,23 @@ describe("Each environment is built and deployed by its own workflow (v2): the b
       expect.stringContaining("expected MEDIA bound to the R2 bucket enmirumbo-media-dev"),
     ]);
     // stage shares the bucket of dev.
+    expect(checkBuild("stage", build("stage")).status).toBe(0);
+  });
+
+  it("a build without its own Analytics Engine dataset is refused", () => {
+    const correct = { binding: "EVENT_LOG", dataset: "enmirumbo_events_stage" };
+    for (const analytics_engine_datasets of [
+      undefined,
+      [{ ...correct, dataset: "enmirumbo_events_prod" }],
+      [{ ...correct, remote: true }],
+      [correct, correct],
+    ]) {
+      expect(errors(checkBuild("stage", build("stage", { analytics_engine_datasets })))).toEqual([
+        expect.stringContaining(
+          "expected EVENT_LOG bound to the Analytics Engine dataset enmirumbo_events_stage",
+        ),
+      ]);
+    }
     expect(checkBuild("stage", build("stage")).status).toBe(0);
   });
 

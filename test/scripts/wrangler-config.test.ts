@@ -85,6 +85,7 @@ interface ResolvedConfig {
   exports?: Record<string, unknown>;
   migrations: unknown[];
   r2_buckets: { binding: string; bucket_name?: string }[];
+  analytics_engine_datasets: { binding: string; dataset: string; remote?: boolean }[];
   secrets?: { required?: string[] };
   images?: { binding: string; remote?: boolean };
 }
@@ -95,6 +96,14 @@ function read(env?: string): ResolvedConfig {
 }
 
 describe("Three deployed environments, each with its own Worker, bindings and variables (v2)", () => {
+  it.each(["local", "dev", "stage", "prod"])("%s binds its own event dataset", (env) => {
+    const expected = [{ binding: "EVENT_LOG", dataset: `enmirumbo_events_${env}` }];
+    const { rawConfig } = experimental_readRawConfig({ config: "wrangler.jsonc" });
+    const raw = env === "local" ? rawConfig : rawConfig.env?.[env];
+    expect(raw?.analytics_engine_datasets).toEqual(expected);
+    expect(read(env === "local" ? undefined : env).analytics_engine_datasets).toEqual(expected);
+  });
+
   it.for(ENVIRONMENTS)(
     "per environment: $env has its intended hostname and Version URLs off",
     ({ env, name, workersDev, routes }) => {

@@ -270,7 +270,8 @@ function counted() {
 const submit = (data: FormData, using: SubmitRegistrationDeps = deps()) =>
   submitRegistration(data, localityA, using);
 
-const RECEIVED: SubmitRegistrationOutcome = { kind: "received" };
+const CREATED: SubmitRegistrationOutcome = { kind: "created" };
+const RESUBMITTED: SubmitRegistrationOutcome = { kind: "resubmitted" };
 
 /** The business of `whatsapp` in locality A, or undefined. */
 async function businessOf(whatsapp: string, localityCode = f.localityA) {
@@ -743,7 +744,7 @@ describe("The server validates every field and returns per-field errors in Spani
         photos: PHOTOS,
       },
     );
-    expect(outcome).toEqual({ kind: "server" });
+    expect(outcome).toEqual({ kind: "server", failure: "PostgreSQL 57P01" });
     expect(log).toHaveBeenCalledTimes(1);
     const logged = JSON.stringify(log.mock.calls);
     expect(logged).toContain("PostgreSQL 57P01");
@@ -775,7 +776,7 @@ describe("Consent with a visible simplified notice and a consent record", () => 
   it("a saved registration has the moment the server saved it and the version in force", async () => {
     const whatsapp = newPhone();
     const before = Date.now();
-    expect(await submit(valid({ [F.whatsapp]: whatsapp }))).toEqual(RECEIVED);
+    expect(await submit(valid({ [F.whatsapp]: whatsapp }))).toEqual(CREATED);
     const saved = await businessOf(whatsapp);
     expect(saved?.consentedToNoticeVersion).toBe(NOTICE_VERSION);
     expect(saved?.consentedToNoticeAt.getTime()).toBe(saved?.registeredAt.getTime());
@@ -814,7 +815,7 @@ describe("Nobody consents to a notice version they did not have in front of them
     const whatsapp = newPhone();
     // With the version in force, whatever else the submission says about it.
     expect(await submit(valid({ [F.whatsapp]: whatsapp, consentedToNoticeVersion: "99" }))).toEqual(
-      RECEIVED,
+      CREATED,
     );
     expect((await businessOf(whatsapp))?.consentedToNoticeVersion).toBe(NOTICE_VERSION);
     // A server whose version is another stores its own.
@@ -979,7 +980,7 @@ describe("The zone is chosen from the zones of the postal code the business type
           [F.zoneOther]: "Sobra",
         }),
       ),
-    ).toEqual(RECEIVED);
+    ).toEqual(CREATED);
     expect(await businessOf(carmen)).toMatchObject({
       postalCode: POSTAL_CODE.carmen,
       zoneId: await zoneId("colonia-el-carmen"),
@@ -996,7 +997,7 @@ describe("The zone is chosen from the zones of the postal code the business type
           [F.zoneOther]: "  Rinconada del Venado ",
         }),
       ),
-    ).toEqual(RECEIVED);
+    ).toEqual(CREATED);
     expect(await businessOf(other)).toMatchObject({
       postalCode: POSTAL_CODE.none,
       zoneId: null,
@@ -1074,7 +1075,7 @@ describe("A successful submission queues the business and shows the thank-you sc
         [F.whatYouOffer]: "Destape de drenajes y BOMBAS de agua",
       }),
     );
-    expect(outcome).toEqual(RECEIVED);
+    expect(outcome).toEqual(CREATED);
     const saved = await businessOf(whatsapp);
     expect(saved).toMatchObject({
       localityCode: f.localityA,
@@ -1118,7 +1119,7 @@ describe("A successful submission queues the business and shows the thank-you sc
           photoKey: "aaaaaaaaaaaaaaaaaaaaaaaa",
         }),
       ),
-    ).toEqual(RECEIVED);
+    ).toEqual(CREATED);
     expect(await businessOf(whatsapp)).toMatchObject({
       status: "in_review",
       origin: "organic",
@@ -1197,7 +1198,7 @@ describe("One card per WhatsApp number", () => {
       status: "published",
       publishedAt: new Date(),
     });
-    expect(await submit(valid({ [F.whatsapp]: whatsapp }))).toEqual(RECEIVED);
+    expect(await submit(valid({ [F.whatsapp]: whatsapp }))).toEqual(CREATED);
     expect(await businessOf(whatsapp)).toBeDefined();
     expect(await businessOf(whatsapp, f.localityB)).toBeDefined();
   });
@@ -1208,7 +1209,7 @@ describe("One card per WhatsApp number", () => {
     const outcomes = await Promise.all(
       Array.from({ length: 4 }, () => submit(valid({ [F.whatsapp]: whatsapp }))),
     );
-    expect(outcomes.filter((outcome) => outcome.kind === "received")).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.kind === "created")).toHaveLength(1);
     expect(outcomes.filter((outcome) => outcome.kind === "invalid")).toEqual(
       Array.from({ length: 3 }, () => ({ kind: "invalid", errors: { whatsapp: "duplicate" } })),
     );
@@ -1262,7 +1263,7 @@ describe("One card per WhatsApp number", () => {
         trades: String(f.tradeIds[1]),
       }),
     );
-    expect(outcome).toEqual(RECEIVED);
+    expect(outcome).toEqual(RESUBMITTED);
     const after = await businessOf(whatsapp);
     expect(after).toMatchObject({
       id,
@@ -1313,7 +1314,7 @@ describe("One card per WhatsApp number", () => {
       [null, false],
     ] as const) {
       const { whatsapp, before } = await rejectedCard(version);
-      expect(await submit(valid({ [F.whatsapp]: whatsapp })), String(version)).toEqual(RECEIVED);
+      expect(await submit(valid({ [F.whatsapp]: whatsapp })), String(version)).toEqual(RESUBMITTED);
       const after = await businessOf(whatsapp);
       expect(after?.consentedToNoticeVersion, String(version)).toBe(version);
       expect(after?.consentedToNoticeAt, String(version)).toEqual(before?.consentedToNoticeAt);
@@ -1355,7 +1356,7 @@ describe("One card per WhatsApp number", () => {
       submit(valid({ [F.whatsapp]: whatsapp, [F.name]: "Segundo" })),
     ]);
     expect(outcomes).toEqual(
-      expect.arrayContaining([RECEIVED, { kind: "invalid", errors: { whatsapp: "duplicate" } }]),
+      expect.arrayContaining([RESUBMITTED, { kind: "invalid", errors: { whatsapp: "duplicate" } }]),
     );
     expect((await businessOf(whatsapp))?.status).toBe("in_review");
   });
@@ -1379,7 +1380,7 @@ describe("The registration's honeypot and per-IP quota are those of the public f
   it("a trap field of only spaces is no trap", async () => {
     const whatsapp = newPhone();
     expect(await submit(valid({ [F.whatsapp]: whatsapp, [HONEYPOT_FIELD]: "  \t " }))).toEqual(
-      RECEIVED,
+      CREATED,
     );
     expect(await businessOf(whatsapp)).toBeDefined();
   });
@@ -1389,13 +1390,13 @@ describe("The registration's honeypot and per-IP quota are those of the public f
     expect(QUOTAS.registration).toEqual({ limit: 3, windowSeconds: 3600 });
     const using = deps();
     for (let n = 0; n < 3; n++) {
-      expect(await submit(valid(), using), String(n)).toEqual(RECEIVED);
+      expect(await submit(valid(), using), String(n)).toEqual(CREATED);
     }
     const fourth = newPhone();
     expect(await submit(valid({ [F.whatsapp]: fourth }), using)).toEqual({ kind: "quota" });
     expect(await businessOf(fourth)).toBeUndefined();
     // Another address registers normally.
-    expect(await submit(valid({ [F.whatsapp]: fourth }))).toEqual(RECEIVED);
+    expect(await submit(valid({ [F.whatsapp]: fourth }))).toEqual(CREATED);
   });
 
   it("only a submission that passed the trap and the fields spends quota; a duplicate does", async () => {
@@ -1416,7 +1417,7 @@ describe("The registration's honeypot and per-IP quota are those of the public f
     const headers = new Headers({ [CLIENT_IP_HEADER]: reporter });
     for (let n = 0; n < QUOTAS.report.limit; n++) await takeQuota(env, headers, "report");
     expect((await takeQuota(env, headers, "report")).allowed).toBe(false);
-    expect(await submit(valid(), deps(reporter))).toEqual(RECEIVED);
+    expect(await submit(valid(), deps(reporter))).toEqual(CREATED);
 
     const registrant = newAddress();
     const using = deps(registrant);
@@ -1430,7 +1431,7 @@ describe("The registration's honeypot and per-IP quota are those of the public f
   it("without the address of its visitor, no registration is held back", async () => {
     const using = deps(null);
     for (let n = 0; n <= QUOTAS.registration.limit; n++) {
-      expect(await submit(valid(), using), String(n)).toEqual(RECEIVED);
+      expect(await submit(valid(), using), String(n)).toEqual(CREATED);
     }
   });
 });
@@ -1464,7 +1465,8 @@ describe("The registration page of a locality lives under it, and lands on its t
   });
 
   it("each outcome is its answer: nothing for a received one, 400, 429 or 500 otherwise", () => {
-    expect(registrationActionError({ kind: "received" })).toBeNull();
+    expect(registrationActionError(CREATED)).toBeNull();
+    expect(registrationActionError(RESUBMITTED)).toBeNull();
     const invalid = registrationActionError({
       kind: "invalid",
       errors: { name: "required", whatsapp: "duplicate" },
@@ -1505,7 +1507,11 @@ describe("The registration page of a locality lives under it, and lands on its t
       keepsDraft: true,
     });
     expect(of({ kind: "quota" })).toEqual({ errors: {}, general: "quota", keepsDraft: true });
-    expect(of({ kind: "server" })).toEqual({ errors: {}, general: "server", keepsDraft: true });
+    expect(of({ kind: "server", failure: "Error" })).toEqual({
+      errors: {},
+      general: "server",
+      keepsDraft: true,
+    });
     // A body refused unread has no field error or draft to read.
     const tooLarge = new ActionError({ code: "CONTENT_TOO_LARGE", message: "too large" });
     expect(tooLarge.status).toBe(413);

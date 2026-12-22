@@ -36,13 +36,14 @@ import { env, waitUntil } from "cloudflare:workers";
 import EditPage from "../../../../components/EditPage.astro";
 import { cardPath } from "../../../../core/business/card-path.ts";
 import { withDb } from "../../../../core/db/client.ts";
-import { failureKind } from "../../../../core/db/failure.ts";
+import { ClassifiedFailure } from "../../../../core/db/failure.ts";
 import { editForm } from "../../../../core/edit/card.ts";
 import { editThanksPath } from "../../../../core/edit/paths.ts";
 import { cardDraft, waitingEditDraft } from "../../../../core/edit/submission.ts";
 import { resolveManagementLink } from "../../../../core/management-link/link.ts";
 import { registrationDraft } from "../../../../core/registration/submission.ts";
 import { isTurnstileEnabled } from "../../../../core/settings/settings.ts";
+import { recordSubmission } from "../../../../lib/event-log.ts";
 import { notFound, requireLocality, seeOther } from "../../../../lib/locality.ts";
 import { registrationPageFailure } from "../../../../lib/registration.ts";
 import { turnstileSiteKey } from "../../../../lib/turnstile.ts";
@@ -50,6 +51,9 @@ import { turnstileSiteKey } from "../../../../lib/turnstile.ts";
 const locality = requireLocality(Astro.locals);
 const result = Astro.getActionResult(actions.edit);
 if (result && !result.error) return seeOther(editThanksPath(locality));
+if (result?.error?.code === "CONTENT_TOO_LARGE") {
+  recordSubmission(env, { source: "edit", locality, outcome: { kind: "body-too-large" } });
+}
 
 const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => {
   const link = await resolveManagementLink(db, locality.code, Astro.params.token ?? "");
@@ -58,7 +62,7 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
   return form && { ...form, id: link.businessId, turnstileOn: await isTurnstileEnabled(db) };
 }).catch((error: unknown) => {
   // Astro logs thrown errors. Database errors can include the link fingerprint.
-  throw new Error(`edit: the form could not be opened (${failureKind(error)})`);
+  throw new ClassifiedFailure("edit: the form could not be opened", error);
 });
 if (view === null) return notFound();
 

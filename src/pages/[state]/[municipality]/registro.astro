@@ -31,6 +31,7 @@ import {
   registrationDraft,
 } from "../../../core/registration/submission.ts";
 import { isTurnstileEnabled } from "../../../core/settings/settings.ts";
+import { recordSubmission } from "../../../lib/event-log.ts";
 import { requireLocality, seeOther } from "../../../lib/locality.ts";
 import { registrationPageFailure } from "../../../lib/registration.ts";
 import { turnstileSiteKey } from "../../../lib/turnstile.ts";
@@ -38,6 +39,9 @@ import { turnstileSiteKey } from "../../../lib/turnstile.ts";
 const locality = requireLocality(Astro.locals);
 const result = Astro.getActionResult(actions.register);
 if (result && !result.error) return seeOther(registrationThanksPath(locality));
+if (result?.error?.code === "CONTENT_TOO_LARGE") {
+  recordSubmission(env, { source: "registration", locality, outcome: { kind: "body-too-large" } });
+}
 
 const failure = result?.error ? registrationPageFailure(result.error) : null;
 let draft = EMPTY_REGISTRATION_DRAFT;

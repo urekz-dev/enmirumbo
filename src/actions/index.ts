@@ -46,6 +46,7 @@ import {
 import { requireAdmin } from "../lib/access/require-admin.ts";
 import { editActionError, editTarget } from "../lib/edit.ts";
 import { applyActionError, discardActionError, editReviewTarget } from "../lib/edit-review.ts";
+import { recordSubmission } from "../lib/event-log.ts";
 import { defineFormAction } from "../lib/form-action.ts";
 import { mediaBucket } from "../lib/media-bucket.ts";
 import { takeQuota } from "../lib/quota/quota.ts";
@@ -139,6 +140,7 @@ export const server = {
         photos: { images: env.IMAGES, bucket: mediaBucket(env) },
       });
       const error = registrationActionError(outcome);
+      recordSubmission(env, { source: "registration", locality, outcome });
       if (error !== null) throw error;
     },
   }),
@@ -166,6 +168,7 @@ export const server = {
         photos: { images: env.IMAGES, bucket: mediaBucket(env) },
       });
       const error = editActionError(outcome);
+      recordSubmission(env, { source: "edit", locality: target.locality, outcome });
       if (error !== null) throw error;
     },
   }),

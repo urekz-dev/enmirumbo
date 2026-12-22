@@ -14,6 +14,8 @@ The application runs as a Cloudflare Worker with Static Assets through `@astrojs
 
 Amended on 2026-10-18 (EMR-43), by decision of the product owner: Workers Logs and traces are off in every environment, declared in `wrangler.jsonc` with every key written. An invocation log keeps the URL and the metadata of each request for days, and the address of the edit mode of the management link is the key to a card; the privacy notice also keeps the visitor's address in memory only. Debugging a deployed environment uses `wrangler tail`, which is live and keeps nothing; alerts reach the admin by email (EMR-55).
 
+Amended on 2026-12-21 (EMR-83), by decision of the product owner: Workers Analytics Engine keeps anonymous registration, edit and unexpected failure outcomes for three months, in one dataset per environment. It receives fixed classifications and source route patterns. Workers Logs and traces stay off.
+
 ## Consequences
 
 No servers to operate and the same platform for DNS, storage, access control and anti-bot. The CPU limit of the free plan can throttle heavy pages before launch; we measure on `stage`. Anything that needs a Linux runtime (image processing, database dumps) runs elsewhere: Cloudflare Images for photos, GitHub Actions for dumps.

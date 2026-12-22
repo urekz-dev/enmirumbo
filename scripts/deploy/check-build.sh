@@ -20,6 +20,7 @@
 #   - MEDIA bound to the public media bucket of the environment, the one of
 #     production for prod and the one dev and stage share for them, and
 #     MEDIA_URL an https origin (ADR 0011);
+#   - EVENT_LOG bound to the Analytics Engine dataset of the environment;
 #   - TURNSTILE_SITE_KEY a real site key from Cloudflare's dashboard, never a
 #     placeholder or one of Cloudflare's test keys (ADR 0012);
 #   - secrets.required names every Worker secret the Worker reads, so the
@@ -150,6 +151,10 @@ quota_bindings="$(jq -c '[.durable_objects.bindings // [] | .[] | select(.name =
 media_bindings="$(jq -c '[.r2_buckets // [] | .[] | select(.binding == "MEDIA") | {binding, bucket_name}]' "${config}")"
 [ "${media_bindings}" = "[{\"binding\":\"MEDIA\",\"bucket_name\":\"${media_bucket}\"}]" ] ||
   error "expected MEDIA bound to the R2 bucket ${media_bucket}, found ${media_bindings}; declare it in env.${env_name}.r2_buckets of wrangler.jsonc"
+event_dataset="enmirumbo_events_${env_name}"
+event_bindings="$(jq -c '[.analytics_engine_datasets // [] | .[] | select(.binding == "EVENT_LOG") | {binding, dataset, remote}]' "${config}")"
+[ "${event_bindings}" = "[{\"binding\":\"EVENT_LOG\",\"dataset\":\"${event_dataset}\",\"remote\":null}]" ] ||
+  error "expected EVENT_LOG bound to the Analytics Engine dataset ${event_dataset}; declare it in env.${env_name}.analytics_engine_datasets of wrangler.jsonc"
 media_url="$(jq -r '.vars.MEDIA_URL // ""' "${config}")"
 [[ "${media_url}" =~ ^https://[a-z0-9.-]+$ ]] ||
   error "MEDIA_URL is '${media_url}', expected the https origin of the media hostname, without a path or trailing slash"

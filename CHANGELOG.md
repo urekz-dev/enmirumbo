@@ -12,6 +12,8 @@ All notable changes to this product are documented here. Format: [Keep a Changel
 
 ### Added
 
+- Anonymous registration and edit outcomes and unexpected request failures in Workers Analytics Engine, with one dataset per environment (EMR-83).
+
 - A database switch to pause and resume the daily admin email without a deploy (EMR-81).
 
 - A daily counts-only admin email through Resend at 08:00 in each locality's time zone, to active users with review permission: pending work, seven-day retention warnings, unfinished scheduled work and yesterday's registration alert, with panel links and no card data. Durable per-locality claims, immutable retries and Resend idempotency prevent duplicate sends; no-news days send nothing, non-production skips reserved domains, and local runs without a key preview counts only. Five bounded batches fit the hourly subrequest budget; `RESEND_API_KEY` follows the environment secret deployment path. The dev task is available from `/admin/tareas` (EMR-55).

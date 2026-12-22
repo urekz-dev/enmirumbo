@@ -782,7 +782,7 @@ describe("A registration with a photo", () => {
       ),
       d.using,
     );
-    expect(outcome).toEqual({ kind: "received" });
+    expect(outcome).toEqual({ kind: "created" });
     const saved = await businessOf(whatsapp);
     expect(isPhotoKey(saved?.photoKey)).toBe(true);
     expect(saved?.photoKey).not.toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
@@ -798,7 +798,7 @@ describe("A registration with a photo", () => {
       const d = deps();
       const fields = required({ [F.whatsapp]: whatsapp });
       const data = form(photo === undefined ? fields : { ...fields, [F.photo]: photo });
-      expect(await submit(data, d.using)).toEqual({ kind: "received" });
+      expect(await submit(data, d.using)).toEqual({ kind: "created" });
       expect((await businessOf(whatsapp))?.photoKey).toBeNull();
       expect(d.images.info + d.images.inputs).toBe(0);
     }
@@ -849,7 +849,10 @@ describe("A registration with a photo", () => {
       });
       if (token === undefined) delete fields[TURNSTILE_RESPONSE_FIELD];
       else fields[TURNSTILE_RESPONSE_FIELD] = token;
-      expect(await submit(form(fields), d.using), String(token)).toEqual({ kind: "turnstile" });
+      expect(await submit(form(fields), d.using), String(token)).toEqual({
+        kind: "turnstile",
+        verdict: token ? "invalid" : "missing",
+      });
       expect(d.images.info + d.images.inputs, String(token)).toBe(0);
       expect(d.bucket.puts, String(token)).toEqual([]);
       expect(d.calls.quota, String(token)).toBe(0);
@@ -903,7 +906,7 @@ describe("A registration with a photo", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(
       await submit(form(required({ [F.whatsapp]: whatsapp, [F.photo]: photoFile(jpeg) })), d.using),
-    ).toEqual({ kind: "server" });
+    ).toEqual({ kind: "server", failure: "PostgreSQL 08006" });
     expect(d.bucket.puts).toHaveLength(2);
     expect(d.bucket.deletes.toSorted()).toEqual(d.bucket.puts.toSorted());
     expect(log).toHaveBeenCalledWith(
@@ -955,7 +958,7 @@ describe('The registration has no "Dejar mi ficha sin foto", and a resubmission 
     const { whatsapp, photoKey } = await rejectedWithPhoto();
     const d = deps();
     const data = form(required({ [F.whatsapp]: whatsapp, [F.photo]: photoFile(png, "f.png") }));
-    expect(await submit(data, d.using)).toEqual({ kind: "received" });
+    expect(await submit(data, d.using)).toEqual({ kind: "resubmitted" });
     const after = await businessOf(whatsapp);
     expect(after?.status).toBe("in_review");
     expect(isPhotoKey(after?.photoKey)).toBe(true);
@@ -971,7 +974,7 @@ describe('The registration has no "Dejar mi ficha sin foto", and a resubmission 
     const { whatsapp, photoKey } = await rejectedWithPhoto();
     const d = deps();
     const data = form(required({ [F.whatsapp]: whatsapp, [F.openingHours]: "Lunes a viernes" }));
-    expect(await submit(data, d.using)).toEqual({ kind: "received" });
+    expect(await submit(data, d.using)).toEqual({ kind: "resubmitted" });
     expect(await businessOf(whatsapp)).toMatchObject({
       status: "in_review",
       photoKey: null,
@@ -993,7 +996,7 @@ describe('The registration has no "Dejar mi ficha sin foto", and a resubmission 
         [F.photo]: photoFile(png, "f.png"),
       }),
     );
-    expect(await submit(data, d.using)).toEqual({ kind: "received" });
+    expect(await submit(data, d.using)).toEqual({ kind: "resubmitted" });
     const after = await businessOf(whatsapp);
     expect(isPhotoKey(after?.photoKey)).toBe(true);
     expect(after?.photoKey).not.toBe(photoKey);
@@ -1026,7 +1029,7 @@ describe('The registration has no "Dejar mi ficha sin foto", and a resubmission 
   it("a new card with a crafted removePhoto field and no file is saved without a photo", async () => {
     const whatsapp = newPhone();
     const data = form(required({ [F.whatsapp]: whatsapp, [F.removePhoto]: "on" }));
-    expect(await submit(data, deps().using)).toEqual({ kind: "received" });
+    expect(await submit(data, deps().using)).toEqual({ kind: "created" });
     expect((await businessOf(whatsapp))?.photoKey).toBeNull();
   });
 });

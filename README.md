@@ -366,7 +366,7 @@ Each workflow checks the ref, builds for its environment, checks the generated c
 
 The build fixes the environment: `CLOUDFLARE_ENV=<env> vp run build` writes `dist/server/wrangler.json` for that environment only, and `wrangler deploy` refuses to deploy it to another one. Never run `wrangler deploy` by hand.
 
-Workers Logs and traces are off in every environment ([deployment](docs/specs/deployment.md), "Workers Logs and traces stay off in every environment (v2)"): each block of `wrangler.jsonc` writes `observability` with `enabled`, `logs.enabled`, `logs.invocation_logs`, `logs.persist`, `traces.enabled` and `traces.persist` all `false`, and `check-build.sh` refuses a build with anything else. An invocation log would keep the URL and the metadata of every request for days, and the address of the edit mode is the key to a card. Nothing the Worker writes is kept: to see a deployed environment's requests and log lines, run `vp exec wrangler tail <worker>` (for example `dev-enmirumbo`) with an account login, or open the Worker's real-time logs in the dashboard; both are live only. Never turn Workers Logs or traces on, in `wrangler.jsonc` or in the dashboard.
+Workers Logs and traces are off in every environment ([deployment](docs/specs/deployment.md), "Workers Logs and traces stay off in every environment (v2)"): each block of `wrangler.jsonc` writes `observability` with `enabled`, `logs.enabled`, `logs.invocation_logs`, `logs.persist`, `traces.enabled` and `traces.persist` all `false`, and `check-build.sh` refuses a build with anything else. An invocation log would keep the URL and the metadata of every request for days, and the address of the edit mode is the key to a card. To see a deployed environment’s live requests and log lines, run `vp exec wrangler tail <worker>` (for example `dev-enmirumbo`) with an account login, or open the Worker's real-time logs in the dashboard; both are live only. Never turn Workers Logs or traces on, in `wrangler.jsonc` or in the dashboard.
 
 Worker variables:
 
@@ -493,6 +493,32 @@ Every secret lives in the GitHub Environments of this repository, `dev`, `stage`
 The Worker secrets are declared by name in `secrets.required` at the top level and in each Wrangler environment of `wrangler.jsonc`, today `TURNSTILE_SECRET_KEY`, `MEDIA_ZONE_ID`, `MEDIA_CACHE_PURGE_TOKEN` and `RESEND_API_KEY`; the per-IP quotas need none, since their key lives only in the memory of the Durable Object. Their values live in the GitHub Environments. The Deploy step of each workflow gets them through its own `env:` and runs `scripts/deploy/deploy-worker.sh`, which stops if one is missing, writes them to a file in the runner's temporary directory that only its owner can read, deploys with `wrangler deploy --secrets-file` and removes the file. A new Worker secret goes in `secrets.required`, in the GitHub Environments and in the `env:` of the three Deploy steps. Changing a secret takes a new deploy of that environment. Locally no real secret is needed; a `.dev.vars` file, ignored by git, holds any local value.
 
 ## Operations
+
+### Submission and failure events
+
+Workers Analytics Engine records the result of each registration and edit and the kind of each unexpected request failure. Points contain only the directory locality and fixed diagnostic vocabulary. Reports generate no submission events. Analytics Engine retains the points for three months and records their timestamps in UTC. The `EVENT_LOG` binding uses a separate dataset in each environment: `enmirumbo_events_local`, `enmirumbo_events_dev`, `enmirumbo_events_stage` and `enmirumbo_events_prod`. Local development simulates the binding and discards its writes.
+
+| Column      | Value                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------- |
+| `timestamp` | When the Worker logged the point, in UTC                                              |
+| `index1`    | `registration`, `edit` or `failure`                                                   |
+| `blob1`     | State and municipality slugs of the resolved locality, separated by a slash, or empty |
+| `blob2`     | Form result or failure boundary (`page`, `action` or `worker`)                        |
+| `blob3`     | Field and error codes, Turnstile verdict or failure kind, as applicable               |
+| `blob4`     | Source-defined route pattern for failures when available, otherwise empty             |
+| `double1`   | 1 per point                                                                           |
+
+Send the SQL in a POST body to the Analytics Engine SQL API endpoint for the Cloudflare account with an Account Analytics Read bearer token. For estimated counts by outcome and detail over the last seven days, weight each point by `_sample_interval`. Use the dataset of the environment you are investigating. [SQL API](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/) · [Sampling](https://developers.cloudflare.com/analytics/analytics-engine/sampling/)
+
+```sql
+SELECT index1 AS source, blob1 AS locality, blob2 AS result, blob3 AS detail,
+       SUM(_sample_interval * double1) AS events
+FROM enmirumbo_events_prod
+WHERE timestamp >= NOW() - INTERVAL '7' DAY
+GROUP BY index1, blob1, blob2, blob3
+ORDER BY events DESC
+FORMAT JSON
+```
 
 ### Duties under the published legal texts
 
