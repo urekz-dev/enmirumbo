@@ -44,7 +44,6 @@ import {
   isTurnstileTestKey,
   isUsableSiteKey,
   TURNSTILE_DUMMY_TOKEN,
-  TURNSTILE_FAILED_MESSAGE,
   TURNSTILE_RESPONSE_FIELD,
   TURNSTILE_SITE_KEY_PATTERN,
   TURNSTILE_TEST_SECRET_KEYS,
@@ -525,7 +524,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
         locality,
         trapped.deps,
       ),
-    ).toEqual({ kind: "received" });
+    ).toEqual({ kind: "trap" });
     expect(trapped.calls).toEqual({ quota: 0, turnstile: 0 });
 
     // Fields wrong and no token: the form says Turnstile, not the fields.
@@ -568,7 +567,7 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
     expect(outcome).toEqual({
       first: { kind: "received" },
       saved: 1,
-      trap: { kind: "received" },
+      trap: { kind: "trap" },
       fourth: { kind: "quota" },
       calls: { quota: 4, turnstile: 0 },
     });
@@ -588,9 +587,5 @@ describe("The registration and edit forms are protected by quotas, honeypot and 
     // written, under a notice that takes the focus (v2)": the notice's title;
     // its text names the form's button (test/astro/registration.test.ts).
     expect(GENERAL_ERROR_MESSAGES.turnstile).toBe("No pudimos comprobar que eres una persona");
-    // The widget's own failure, which no submission answers, keeps its words.
-    expect(TURNSTILE_FAILED_MESSAGE).toBe(
-      "No pudimos comprobar que eres una persona. Vuelve a intentarlo.",
-    );
   });
 });

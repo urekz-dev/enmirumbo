@@ -18,8 +18,7 @@
 //   "Cancelar" lead to the card's current public address.
 // - The form is the registration's in its edit mode (EditPage.astro), posted
 //   to this same address with the action `edit` (src/actions/index.ts),
-//   which Astro runs before this page; then a received edit (saved, or a bot
-//   caught by the trap, which look the same) answers a 303 to the
+//   which Astro runs before this page. A saved edit answers a 303 to the
 //   confirmation, which carries no token, so reloading it sends nothing
 //   again; any other answer renders the form again from the same
 //   submission, with the error next to each field and what the owner had
@@ -37,6 +36,7 @@ import { env, waitUntil } from "cloudflare:workers";
 import EditPage from "../../../../components/EditPage.astro";
 import { cardPath } from "../../../../core/business/card-path.ts";
 import { withDb } from "../../../../core/db/client.ts";
+import { failureKind } from "../../../../core/db/failure.ts";
 import { editForm } from "../../../../core/edit/card.ts";
 import { editThanksPath } from "../../../../core/edit/paths.ts";
 import { cardDraft, waitingEditDraft } from "../../../../core/edit/submission.ts";
@@ -56,6 +56,9 @@ const view = await withDb(env, "HYPERDRIVE_FRESH", { waitUntil }, async (db) => 
   if (link === null) return null;
   const form = await editForm(db, locality, link);
   return form && { ...form, id: link.businessId, turnstileOn: await isTurnstileEnabled(db) };
+}).catch((error: unknown) => {
+  // Astro logs thrown errors. Database errors can include the link fingerprint.
+  throw new Error(`edit: the form could not be opened (${failureKind(error)})`);
 });
 if (view === null) return notFound();
 

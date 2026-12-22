@@ -57,6 +57,7 @@ export default defineConfig({
         "admin-phone-audit.spec.ts",
         "turnstile-real.spec.ts",
         "no-active-locality.spec.ts",
+        "error-page.spec.ts",
       ],
     },
     // A listing longer than a page (test/e2e/many-cards/): it publishes
@@ -209,13 +210,20 @@ export default defineConfig({
       testMatch: "no-active-locality.spec.ts",
       dependencies: ["phone, two localities"],
     },
+    // Run alone because these tests induce failures in the preview's database.
+    {
+      name: "phone, error page",
+      use: { ...PHONE, javaScriptEnabled: false },
+      testMatch: "error-page.spec.ts",
+      dependencies: ["phone, no active locality"],
+    },
     // The real Turnstile script under the site's policy, which needs the
     // network: only by hand, with E2E_TURNSTILE_REAL=1 (README, Registration).
     {
       name: "phone, real Turnstile",
       use: PHONE,
       testMatch: "turnstile-real.spec.ts",
-      dependencies: ["phone, no active locality"],
+      dependencies: ["phone, error page"],
     },
   ],
   webServer: {

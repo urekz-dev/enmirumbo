@@ -12,8 +12,8 @@
 // page and gives this its connection, its quota, its Turnstile check and
 // what the photo needs. In this order:
 //
-// 1. The trap field: a bot is told the registration was received, and
-//    nothing else happens, not even a connection to the database.
+// 1. The trap field: the form comes back with a notice, before a database
+//    connection is opened.
 // 2. Turnstile (../turnstile/check.ts), unless its switch is off: without a
 //    valid token the form comes back, and nothing else happens.
 // 3. Every field, against the catalogue of the locality: errors, and
@@ -58,16 +58,14 @@ export interface SubmitRegistrationDeps {
 }
 
 /**
- * What the owner is told: the registration was received (a new card, a
- * resubmission or a bot caught by the trap, which must look the same); the
- * form comes back with errors next to its fields (a duplicate number among
- * them, and the photo's: too large, unreadable, the server busy with other
- * photos or a failure to process it); or it comes back refused by
- * Turnstile, over the quota, or after a failure to save.
+ * A saved registration (new card or resubmission) gets a confirmation.
+ * The form comes back with field errors or a notice for the trap field,
+ * Turnstile, the quota or a failure to save.
  */
 export type SubmitRegistrationOutcome =
   | { kind: "received" }
   | { kind: "invalid"; errors: RegistrationErrors }
+  | { kind: "trap" }
   | { kind: "turnstile" }
   | { kind: "quota" }
   | { kind: "server" };
@@ -91,7 +89,7 @@ export async function submitRegistration(
   locality: Pick<ServedLocality, "code" | "name">,
   deps: SubmitRegistrationDeps,
 ): Promise<SubmitRegistrationOutcome> {
-  if (isHoneypotFilled(form)) return RECEIVED;
+  if (isHoneypotFilled(form)) return { kind: "trap" };
   try {
     return await deps.useDb(async (db) => {
       const turnstile = await checkTurnstile(db, form, "registration", deps.verifyTurnstile);

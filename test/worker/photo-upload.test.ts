@@ -825,7 +825,7 @@ describe("A registration with a photo", () => {
   it("caught by the trap field or over the quota, the photo is never opened and nothing is stored", async () => {
     const trapped = deps();
     const bot = form(required({ [HONEYPOT_FIELD]: "bot", [F.photo]: photoFile(jpeg) }));
-    expect(await submit(bot, trapped.using)).toEqual({ kind: "received" });
+    expect(await submit(bot, trapped.using)).toEqual({ kind: "trap" });
     const over = deps({ allowed: false });
     const whatsapp = newPhone();
     const busyIp = form(required({ [F.whatsapp]: whatsapp, [F.photo]: photoFile(jpeg) }));
@@ -1015,7 +1015,7 @@ describe('The registration has no "Dejar mi ficha sin foto", and a resubmission 
     const bot = form(
       required({ [F.whatsapp]: whatsapp, [HONEYPOT_FIELD]: "bot", [F.photo]: photoFile(jpeg) }),
     );
-    expect(await submit(bot, deps().using)).toEqual({ kind: "received" });
+    expect(await submit(bot, deps().using)).toEqual({ kind: "trap" });
     const over = deps({ allowed: false });
     const quota = form(required({ [F.whatsapp]: whatsapp, [F.removePhoto]: "on" }));
     expect(await submit(quota, over.using)).toEqual({ kind: "quota" });

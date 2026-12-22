@@ -213,13 +213,12 @@ export function errorMessage(field: ErrorField, code: string): string {
 }
 
 /** Why the whole form comes back, above it, rather than next to a field. */
-export type GeneralError = "turnstile" | "quota" | "server" | "body-too-large";
+export type GeneralError = "trap" | "turnstile" | "quota" | "server" | "body-too-large";
 
 /**
  * The title of the notice of a submission Turnstile refused (business-
  * registration, "The registration is one form in five numbered blocks, beside
- * how it works (v2)"). TURNSTILE_FAILED_MESSAGE stays by the widget alone, for
- * when its script cannot load or there is no site key.
+ * how it works (v2)"). The widget has its own message for client-side failures.
  */
 export const TURNSTILE_REFUSED_TITLE = "No pudimos comprobar que eres una persona";
 
@@ -228,11 +227,17 @@ export function turnstileRefusedText(button: string): string {
   return `Tus datos siguen aquí. Vuelve a tocar «${button}» y, si sigue fallando, recarga la página.`;
 }
 
+/** The text of the retry notice for a refused submission whose fields are still here. */
+export function trapRefusedText(button: string): string {
+  return `Tus datos siguen aquí. Vuelve a tocar «${button}» para enviarlo otra vez.`;
+}
+
 /** The submit button of the registration. */
 export const REGISTRATION_SUBMIT = "Registrar mi negocio";
 
 /** The title of the notice of each error of no field. */
 export const GENERAL_ERROR_MESSAGES: Readonly<Record<GeneralError, string>> = {
+  trap: "No pudimos recibir tu registro",
   turnstile: TURNSTILE_REFUSED_TITLE,
   quota: "Ya recibimos varios registros desde aquí. Espera un rato y vuelve a intentar.",
   server: "No pudimos guardar tu registro. Vuelve a intentarlo en un momento.",

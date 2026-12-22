@@ -15,11 +15,12 @@
 // managed mode, in Spanish. Turnstile puts its token in the hidden field
 // `cf-turnstile-response` of the form; the submit button is enabled while
 // there is a token, and disabled again when it expires or the widget fails,
-// until the widget gets a new one. A page restored from the browser's
+// until the widget gets a new one. Errors and interactive timeouts show a
+// notice while the widget retries. A page restored from the browser's
 // history asks for a new token, since the old one was spent. When api.js
 // cannot load, or the environment has no site key, the form says that the
 // check could not be done, and stays unsendable.
-import { TURNSTILE_FAILED_MESSAGE, type TurnstileAction } from "../core/turnstile/keys.ts";
+import type { TurnstileAction } from "../core/turnstile/keys.ts";
 import Icon from "./ui/Icon.astro";
 
 interface Props {
@@ -30,6 +31,8 @@ interface Props {
 }
 
 const { siteKey, action } = Astro.props;
+const failedMessage =
+  "No pudimos comprobar que eres una persona. Espera unos segundos y, si el botón sigue apagado, recarga la página o prueba con otro navegador.";
 const failed =
   "flex items-start gap-1.5 rounded-control border-[1.5px] border-error bg-error-surface px-4 py-3 text-help font-semibold text-ink";
 ---
@@ -37,14 +40,14 @@ const failed =
 {siteKey === null ? (
   <p role="alert" class={failed}>
     <Icon name="alert" size="sm" class="mt-0.5 text-error" />
-    <span class="min-w-0">{TURNSTILE_FAILED_MESSAGE}</span>
+    <span class="min-w-0">{failedMessage}</span>
   </p>
 ) : (
   <div class="flex flex-col gap-2">
     <div class="min-h-[65px]" data-turnstile-widget data-sitekey={siteKey} data-action={action} />
     <p role="alert" class={failed} hidden data-turnstile-failed>
       <Icon name="alert" size="sm" class="mt-0.5 text-error" />
-      <span class="min-w-0">{TURNSTILE_FAILED_MESSAGE}</span>
+      <span class="min-w-0">{failedMessage}</span>
     </p>
   </div>
 )}
@@ -73,9 +76,15 @@ const failed =
     }
   }
 
-  function showFailure(container: HTMLElement): void {
+  function showFailure(container: HTMLElement, visible: boolean): void {
+    container.parentElement
+      ?.querySelector("[data-turnstile-failed]")
+      ?.toggleAttribute("hidden", !visible);
+  }
+
+  function fail(container: HTMLElement): void {
     hold(container, true);
-    container.parentElement?.querySelector("[data-turnstile-failed]")?.removeAttribute("hidden");
+    showFailure(container, true);
   }
 
   if (containers.length > 0) {
@@ -88,10 +97,14 @@ const failed =
           action: container.dataset["action"],
           language: "es",
           size: "flexible",
-          callback: () => hold(container, false),
+          callback: () => {
+            showFailure(container, false);
+            hold(container, false);
+          },
           "expired-callback": () => hold(container, true),
-          "timeout-callback": () => hold(container, true),
-          "error-callback": () => hold(container, true),
+          "timeout-callback": () => fail(container),
+          // A falsy return keeps Turnstile's error logging and automatic retry.
+          "error-callback": () => fail(container),
         });
         window.addEventListener("pageshow", (event) => {
           if (!event.persisted || widget === null || widget === undefined) return;
@@ -100,6 +113,7 @@ const failed =
           // spent, so the button waits for a new one.
           setTimeout(() => {
             hold(container, true);
+            showFailure(container, false);
             turnstile.reset(widget);
           }, 0);
         });
@@ -108,7 +122,7 @@ const failed =
     const script = document.createElement("script");
     script.src = API;
     script.async = true;
-    script.addEventListener("error", () => containers.forEach(showFailure));
+    script.addEventListener("error", () => containers.forEach(fail));
     document.head.appendChild(script);
   }
 </script>

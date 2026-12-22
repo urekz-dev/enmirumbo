@@ -77,6 +77,7 @@ export const EDIT_THANKS_TITLE = "Gracias por tus cambios";
 
 /** Why the edit form comes back, above it: the edit's own literals. */
 export const EDIT_GENERAL_ERROR_MESSAGES: Readonly<Record<GeneralError, string>> = {
+  trap: "No pudimos recibir tus cambios",
   turnstile: TURNSTILE_REFUSED_TITLE,
   quota: "Ya recibimos varios cambios desde aquí. Espera un rato y vuelve a intentar.",
   server: "No pudimos guardar tus cambios. Vuelve a intentarlo en un momento.",

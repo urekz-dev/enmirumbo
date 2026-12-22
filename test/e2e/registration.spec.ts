@@ -619,14 +619,43 @@ test.describe("What a submission cannot do", () => {
 
 test.describe("The registration's honeypot and per-IP quota are those of the public forms (v2)", () => {
   // Scenario: honeypot filled in a registration
-  test("a filled trap field lands on the same thank-you page and saves nothing", async ({
-    request,
+  test("a filled trap field keeps the draft and the returned form can be sent", async ({
+    page,
   }) => {
-    const response = await post(request, posted("7719994030", { website: "https://spam.example" }));
+    const whatsapp = "7719994030";
+    await page.goto(FORM);
+    await fill(page, REQUIRED(whatsapp));
+    const trap = page.locator('[name="website"]');
+    await trap.evaluate((input: HTMLInputElement) => {
+      input.value = "https://spam.example";
+    });
+    const photo = page.locator('input[type="file"]');
+    await photo.setInputFiles({
+      name: "photo.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from("Unopened photo"),
+    });
 
-    expect(response.status()).toBe(303);
-    expect(response.headers()["location"]).toBe(THANKS);
-    expect(await businessesOf("7719994030")).toEqual([]);
+    const response = await send(page);
+    expect(response.status()).toBe(400);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    await expect(page.getByText("No pudimos recibir tu registro", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(
+        "Tus datos siguen aquí. Vuelve a tocar «Registrar mi negocio» para enviarlo otra vez.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(field(page, "whatsapp")).toHaveValue(whatsapp);
+    await expect(field(page, "consent")).not.toBeChecked();
+    await expect(photo).toHaveValue("");
+    await expect(trap).toHaveValue("");
+    expect(await businessesOf(whatsapp)).toEqual([]);
+
+    await field(page, "consent").check();
+    expect((await send(page)).status()).toBe(303);
+    await expect(page).toHaveURL(THANKS);
+    expect(await businessesOf(whatsapp)).toHaveLength(1);
   });
 
   // Scenario: honeypot with only spaces
@@ -875,6 +904,53 @@ test.describe("Turnstile is checked on the server, fails closed and has a switch
   test.describe("with the widget solved when the test says so", () => {
     test.use({ turnstileSolve: "manual" });
 
+    test("widget errors and timeouts explain the disabled button until recovery", async ({
+      page,
+    }) => {
+      await page.goto(FORM);
+      const failed = page.locator("[data-turnstile-failed]");
+      const button = submitButton(page);
+      await expect(page.locator(`[name="${TURNSTILE_RESPONSE_FIELD}"]`)).toHaveCount(1);
+      await expect(failed).toBeHidden();
+
+      const widget = async (event: "solve" | "error" | "timeout" | "expired") =>
+        page.evaluate((event) => {
+          const fake = window as typeof window & {
+            __turnstileSolve: () => void;
+            __turnstileFail: (event: string) => unknown;
+          };
+          return event === "solve" ? fake.__turnstileSolve() : fake.__turnstileFail(event);
+        }, event);
+
+      expect(await widget("error")).toBeFalsy();
+      await expect(failed).toBeVisible();
+      await expect(failed).toHaveText(
+        "No pudimos comprobar que eres una persona. Espera unos segundos y, si el botón sigue apagado, recarga la página o prueba con otro navegador.",
+      );
+      await expect(button).toBeDisabled();
+
+      await widget("solve");
+      await expect(failed).toBeHidden();
+      await expect(button).toBeEnabled();
+
+      await widget("expired");
+      await expect(button).toBeDisabled();
+      await expect(failed).toBeHidden();
+
+      await widget("solve");
+      await widget("timeout");
+      await expect(button).toBeDisabled();
+      await expect(failed).toBeVisible();
+
+      await page.evaluate(() =>
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+      );
+      await expect(failed).toBeHidden();
+      await expect(button).toBeDisabled();
+      await widget("solve");
+      await expect(button).toBeEnabled();
+    });
+
     // Scenarios: a valid Turnstile token; with JavaScript; the owner reaches
     // registration from the home page
     test("the widget renders in Spanish with the site key and the form's action, the button waits for its token, and the registration lands on the thank-you page", async ({
@@ -987,7 +1063,7 @@ test.describe("Turnstile is checked on the server, fails closed and has a switch
       // The trap field still works.
       const trapped = posted("7719994054", { website: "https://spam.example" });
       delete (trapped as Record<string, string>)[TURNSTILE_RESPONSE_FIELD];
-      expect((await post(request, trapped)).status()).toBe(303);
+      expect((await post(request, trapped)).status()).toBe(400);
       expect(await businessesOf("7719994054")).toEqual([]);
     } finally {
       await setTurnstileSwitch(true);
